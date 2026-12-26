@@ -6,6 +6,14 @@
 
 For the campaign locally, run `npm ci`, then `npm run dev`. Open [Ardea](http://127.0.0.1:5180/frontier.html) or the [street preview](http://127.0.0.1:5180/frontier.html?street=1). No local model server is required for Ardea.
 
+## Ardea development handoff · P1-R2
+
+Read the [December 26 street playtest brief](docs/ASHEN-PASS-01-R2-PLAYTEST.md) and [architectural principles v1.1](docs/ASHEN-ARCHITECTURAL-PRINCIPLES.md). The brief records a single run. Check its status before resuming. This snapshot does not certify completion or authorize a repeat.
+
+Use Node.js 22.12 or later. Run `npm ci` and `npm run dev`, then open [the local street encounter](http://127.0.0.1:5180/frontier.html?street=1). Use [the same encounter on Vercel](https://ashen-crown-playtest.vercel.app/?street=1) for comparison. The campaign and preview have separate saves. A fresh browser needs its own checkpoint.
+
+The public baseline is commit `be45356`, bundle `frontier-C1Sct4ry.js`. The brief also describes an earlier local build. Its recordings and reference images stay on the original machine. If unavailable, record a fresh baseline and label any missing comparison.
+
 ## The Five Kingdoms
 
 The Five Kingdoms is a daytime fantasy RTS about building a realm while a rival ruler does the same. Its 21 sites include five capitals, two home keeps and workshops that produce gold, timber and stone.
