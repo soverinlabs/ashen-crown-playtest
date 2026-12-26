@@ -1,5 +1,10 @@
 # Ashen Crown development checklist
 
+## Frontier startup
+
+- [x] Prepare the default audio output during graphics setup where supported. Share it between the score and movement. Fall back to regular browser audio when output selection fails.
+- [ ] Investigate the remaining island startup delay. In one paired virtual Chrome run on an M4 at 1280 × 800, the first local title appeared in 15.39 s versus 20.55 s on the public baseline. Warm loads took about 3.5 s on both builds. The island still had a 6.6 s task on cold load. Verify on target hardware before treating these as typical times.
+
 ## Implemented
 
 - [x] Independent local project and package lock; no Skirmish imports or keys.

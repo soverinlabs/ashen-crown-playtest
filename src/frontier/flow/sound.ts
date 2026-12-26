@@ -1,3 +1,4 @@
+import { gameAudio } from '../audio';
 import { SCALE, type FrontierContext } from '../types';
 import type { Point } from './camera';
 import type { Intel } from './survey';
@@ -7,14 +8,14 @@ export function sound(ctx: FrontierContext) {
   let context: AudioContext | undefined;
 
   function unlock() {
-    if (!window.AudioContext) return;
-    context ??= new AudioContext();
+    context ??= gameAudio();
+    if (!context) return;
     mix ??= orchestra(ctx, context);
     mix.resume();
   }
   function prelude() {
-    if (!window.AudioContext) return;
-    context ??= new AudioContext();
+    context ??= gameAudio();
+    if (!context) return;
     if (context.state === 'running') unlock();
     else
       context.onstatechange = () => {

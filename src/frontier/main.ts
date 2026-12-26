@@ -1,3 +1,4 @@
+import { warmAudio } from './audio';
 import { relief, loadAerial } from './world/relief';
 import { warmBeforeRelief } from './ride/loading-pass';
 import {
@@ -252,6 +253,7 @@ async function start() {
     }
     if (url.href !== location.href) history.replaceState(history.state, '', url);
   }
+  if (!query.has('moment')) void warmAudio();
   const canvas = document.querySelector('canvas')!;
   const aerial = !query.has('moment') ? loadAerial() : undefined;
   const low = query.get('quality') === 'low';

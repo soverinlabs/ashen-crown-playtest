@@ -1,3 +1,4 @@
+import { gameAudio } from '../audio';
 import { rearOffset } from '../flow/wagon';
 import { compression, gallop, migratePoint } from '../world/scale';
 import { recoverPosition } from '../world/island';
@@ -341,11 +342,8 @@ export async function mount(ctx: FrontierContext) {
     speed = 0;
     tone(105, 0.14, 0.06, 42);
   }
-  function unlock() {
-    if (!audio && window.AudioContext) audio = new AudioContext({ latencyHint: 'interactive' });
-  }
   function press(code: string) {
-    unlock();
+    audio ??= gameAudio();
     keys.press(code);
     if (ctx.wagonPush) return;
     if (code === 'KeyN') gear.shieldRaised = true;
