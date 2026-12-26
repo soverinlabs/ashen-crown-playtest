@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { stageReader } from './src/frontier/models/stage.mjs';
 const basePort = Number(process.env.ASHEN_PORT || 5180);
 const proxy = {
   '/courier/infer': {
@@ -10,19 +11,24 @@ const proxy = {
     rewrite: () => '/v1/chat/completions',
   },
 };
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  define: { __READER_STAGED__: stageReader() },
+  build: { rolldownOptions: { input: ['index.html', 'frontier.html'] } },
   optimizeDeps: { exclude: ['@mlc-ai/web-llm'] },
   server: {
+    hmr: mode === 'test' ? false : undefined,
     proxy,
     watch: {
       ignored: [
         '**/test-results/**',
         '**/playwright-report/**',
         '**/artifacts/**',
-        '**/models/**',
+        '**/next/shots/**',
+        '**/public/models/**',
+        '**/dist/models/**',
         '**/.local/**',
       ],
     },
   },
   preview: { proxy },
-});
+}));

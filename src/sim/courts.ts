@@ -40,6 +40,17 @@ export type Ruler = keyof typeof rulers;
 export type Region = Exclude<Ruler, 'veyra'>;
 export type Audience = Ruler | 'all';
 export const regions = Object.keys(rulers).filter((id): id is Region => id !== 'veyra');
+// houses: living-court trait names live with the house rules in src/sim/houses.ts
+export const courtNatures = [
+  'greedy',
+  'proud',
+  'pious',
+  'fearful',
+  'ambitious',
+  'steadfast',
+  'vengeful',
+  'generous',
+] as const;
 const goods = ['gold', 'timber', 'stone'] as const;
 type Good = (typeof goods)[number];
 export type CourtTerm =

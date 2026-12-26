@@ -1,0 +1,182 @@
+.year:has(+ #say):not(.ended) {
+  transform-origin: top center;
+  transform: scale(var(--say-scale, 1));
+}
+.year.ended + #say {
+  display: none;
+}
+#say {
+  position: absolute;
+  inset: auto 0 0;
+  height: min(176px, 26vh);
+  display: grid;
+  grid-template-columns: minmax(322px, 1.1fr) 1fr 1.3fr;
+  gap: 12px;
+  padding: 8px 14px;
+  overflow: auto;
+  background: linear-gradient(120deg, #203735, #102225 72%);
+  border-top: 1px solid #b59a6799;
+  color: #fff0cf;
+  font:
+    13px/1.4 system-ui,
+    sans-serif;
+}
+#say > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  gap: 5px;
+}
+#say header,
+#say footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#say header {
+  justify-content: space-between;
+  color: #efcc8e;
+  font-weight: 600;
+}
+#say textarea,
+#say output,
+#say ol,
+#say [role='log'] {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+#say textarea {
+  background: #0b191c;
+  color: #fff6de;
+  border: 1px solid #b59a6788;
+  border-radius: 4px;
+  padding: 6px;
+  font: 13px/1.35 monospace;
+  resize: none;
+}
+#say textarea:focus {
+  outline: 1px solid #efcc8e;
+}
+#say button {
+  font-size: 12px;
+  letter-spacing: normal;
+}
+#say-give {
+  background: #335a4e;
+  border-color: #b59a67;
+}
+#say ol {
+  padding-left: 22px;
+  flex: 2;
+}
+#say ol:empty {
+  display: none;
+}
+#say [role='log'] {
+  color: #97e3dd;
+}
+#say .error {
+  color: #ffb19d;
+}
+#say.demo {
+  height: min(204px, 31vh);
+  grid-template-rows: minmax(0, 1fr) auto;
+  row-gap: 6px;
+}
+#say.demo:has(nav:not([hidden])) {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+#say nav,
+#say aside {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+}
+#say nav button {
+  background: #243c38;
+  color: #ffe1a7;
+  border-color: #b59a6777;
+  border-radius: 16px;
+  padding: 5px 11px;
+  font-weight: 500;
+}
+#say nav button:hover {
+  background: #39564c;
+  border-color: #efcc8e;
+}
+#say.demo header label + label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  color: #dfd6be;
+  accent-color: #efcc8e;
+}
+#say.demo:has(input:not(:checked)) textarea {
+  font:
+    15px/1.35 system-ui,
+    sans-serif;
+}
+#say.demo output {
+  line-height: 1.65;
+}
+#say aside {
+  justify-content: flex-end;
+  color: #b4c7c1;
+  font-size: 11px;
+}
+#say aside span:first-child {
+  margin-right: auto;
+}
+#say aside span[id]::before {
+  content: '';
+  display: inline-block;
+  margin-right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1px solid #91a29e;
+}
+#say aside .online::before {
+  border-color: #97e3bb;
+  background: #97e3bb;
+  box-shadow: 0 0 6px #97e3bb77;
+}
+@media (max-width: 780px), (max-height: 540px) {
+  #say {
+    grid-template-columns: 1fr;
+    grid-auto-rows: max-content;
+    height: 30vh;
+    padding: 6px 10px;
+    gap: 6px;
+  }
+  #say textarea {
+    flex: none;
+    height: 58px;
+  }
+  #say output,
+  #say ol,
+  #say [role='log'] {
+    flex: none;
+    max-height: 90px;
+  }
+  #say button {
+    padding: 6px;
+  }
+  #say.demo,
+  #say.demo:has(nav:not([hidden])) {
+    grid-template-rows: none;
+    height: min(320px, 43vh);
+  }
+  #say aside {
+    justify-content: flex-start;
+  }
+}

@@ -1,12 +1,17 @@
 import { openRoyalArchive } from './ui/memory-store';
 import { courtLetter } from './ai/court-letters';
 import { FieldSchool } from './ui/field-school';
+import { readPlan } from './ai/plan-reader';
+import { readSimple } from './ai/plan-simple';
 import { letter } from './ai/letters';
 import './style.css';
+import './ui/title.css';
 import { council } from './ai/council';
+import { rulers } from './sim/courts';
 import { command, exportReplay, step } from './sim/engine';
 import { createState } from './sim/state';
 import { distance, DT } from './sim/data';
+import { canGive } from './sim/plan';
 import type { Command, Pos, State } from './sim/types';
 import { Battlefield } from './view/renderer';
 import { HUD } from './ui/hud';
@@ -21,12 +26,14 @@ let selected = new Set<string>(),
   saved = false;
 let school: FieldSchool | undefined;
 let mode: '' | 'move' | 'attack' | 'rally' = '';
+let pausedBeforePlan = false;
 let accumulator = 0,
   lastTime = performance.now(),
   uiTime = 0;
 const keys = new Set<string>(),
   groups = new Map<string, string[]>();
 let cleanupInput = () => {};
+let nextWar = false;
 
 let pending: AbortController | undefined;
 let mailInFlight = false;
@@ -74,17 +81,34 @@ async function consult(message: string) {
     if (error) hud.toast(error);
     archive.save(state);
   } catch {
-    if (match === state && !controller.signal.aborted && message)
-      if (audience !== 'veyra')
-        hud.toast('The courier returned without an answer. Send the letter again.');
-      else
-        command(state, 'enemy', {
-          type: 'letter',
-          message,
-          reply: 'My courier returned without a reply. Please send your letter again.',
-          terms: [],
-          withdraw: false,
-        });
+    if (match === state && !controller.signal.aborted && message) {
+      const reply = 'My courier returned without a reply. Please send your letter again.';
+      const error =
+        audience === 'veyra'
+          ? command(state, 'enemy', {
+              type: 'letter',
+              message,
+              reply,
+              terms: [],
+              withdraw: false,
+            })
+          : command(state, 'enemy', {
+              type: 'court-letter',
+              audience,
+              message,
+              terms: [],
+              withdraw: false,
+              replies:
+                audience === 'all'
+                  ? (Object.keys(rulers) as (keyof typeof rulers)[]).map((speaker) => ({
+                      speaker,
+                      reply,
+                    }))
+                  : [{ speaker: audience, reply }],
+            });
+      if (error) hud.toast(error);
+      else archive.save(state);
+    }
   } finally {
     if (pending === controller) {
       pending = undefined;
@@ -246,6 +270,33 @@ function setup(seed = 17, quickStart = false, practice = false) {
         return highQuality;
       },
       export: saveReplay,
+      prepare: async (text) => {
+        let reading = readSimple(text);
+        try {
+          reading = await readPlan(text, AbortSignal.timeout(4000));
+        } catch {
+          reading = readSimple(text);
+        }
+        return {
+          lines: reading.lines,
+          accept: canGive(reading),
+          steps: reading.steps,
+          rules: reading.rules,
+        };
+      },
+      commit: (text, plan) => {
+        send({ type: 'plan', text, steps: plan.steps, rules: plan.rules });
+      },
+      writing: (open, live) => {
+        if (open) {
+          if (!live) {
+            pausedBeforePlan = paused;
+            paused = true;
+            accumulator = 0;
+          } else paused = pausedBeforePlan;
+        } else if (!live && !pausedBeforePlan) paused = false;
+        hud?.update(state, selected, paused, field.pan, field.zoom);
+      },
     },
     state.sites,
   );
@@ -255,9 +306,45 @@ function setup(seed = 17, quickStart = false, practice = false) {
     hud.$('#atlas-open').addEventListener('click', () => school?.observe('atlas'));
   }
   highQuality ??= !field.softwareRendering;
+  const next = document.createElement('button');
+  next.id = 'next-war';
+  next.setAttribute('aria-label', 'The next war');
+  next.textContent = 'The next war';
+  const demo = document.createElement('button');
+  demo.id = 'play-demo';
+  demo.textContent = 'Play the demo';
+  const flags = new URLSearchParams(location.search);
+  async function launch(playDemo: boolean, clicked = false) {
+    next.disabled = demo.disabled = true;
+    if (playDemo) {
+      flags.set('demo', '1');
+      flags.set('say', '1');
+      flags.set('events', 'trained');
+      flags.set('guess', '1');
+      flags.set('speech', '1');
+    }
+    const { startYear } = await import('./ui/year');
+    nextWar = true;
+    cleanupInput();
+    field.dispose();
+    hud.dispose();
+    Reflect.deleteProperty(window, '__ASHEN__');
+    const say = flags.get('say') === '1';
+    startYear(app, flags, say ? (await import('./ui/say')).mountPlans : undefined, clicked);
+  }
+  next.onclick = () => launch(false);
+  demo.onclick = (event) => launch(true, event.isTrusted);
+  hud.$('.title-copy .eyebrow').textContent = 'THE NEXT WAR';
+  hud.$('.title-description').textContent = 'Win three oaths by the thaw or take Veyra’s keep.';
+  const wars = document.createElement('div');
+  wars.className = 'title-wars';
+  wars.append(next, demo);
+  hud.$('#learn').before(wars);
+  hud.$('.practice-note').textContent = 'Practice the Five Kingdoms while Veyra holds fire.';
   field.quality(highQuality);
   attachInput();
   if (quickStart) hud.$('#begin').click();
+  else if (flags.get('demo') === '1') demo.click();
   if (import.meta.env.DEV) {
     // A deliberate automation surface: tests use real commands and the same tick.
     (window as unknown as { __ASHEN__: unknown }).__ASHEN__ = {
@@ -465,6 +552,7 @@ function attachInput() {
         selected = new Set(state.units.filter((u) => u.side === 'player').map((u) => u.id));
       else if (key === 'c') selectCommander();
       else if (key === 'h') field.focus({ x: -31, z: 0 });
+      else if (key === 'p') hud.openPlan();
       else if (key === 'a') setMode('attack');
       else if (key === 'r') setMode('rally');
       else if (key === 'f') {
@@ -503,6 +591,7 @@ function attachInput() {
   cleanupInput = () => abort.abort();
 }
 function animate(now: number) {
+  if (nextWar) return;
   const dt = Math.min(0.15, (now - lastTime) / 1000);
   lastTime = now;
   if (started && !paused && !state.winner) {

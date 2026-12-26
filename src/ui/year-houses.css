@@ -1,0 +1,54 @@
+.house-card {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.45rem 0 0.2rem;
+  padding: 0.45rem 0.55rem;
+  border-left: 3px solid #8a6a3a;
+  background: linear-gradient(90deg, #2a2218aa, transparent);
+}
+.house-card.mourning {
+  border-left-color: #5a5a62;
+  background: linear-gradient(90deg, #1a1a22cc, transparent);
+}
+.house-card.crowning {
+  border-left-color: #d4b45a;
+}
+.house-nature {
+  display: grid;
+  gap: 0.15rem;
+  color: #e8d7b0;
+  font-size: 0.92rem;
+}
+.house-nature small {
+  color: #b9a88a;
+}
+.house-mourn,
+.house-crown,
+.house-pact,
+.house-feud {
+  font-style: normal;
+  font-size: 0.85rem;
+  color: #f0c978;
+}
+.house-mourn {
+  color: #aeb4c4;
+}
+.house-pact {
+  color: #e8c878;
+}
+.house-pact::before {
+  content: '○ ';
+}
+.house-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.house-acts button {
+  flex: 1 1 8rem;
+}
+.house-ledger {
+  color: #cbb894;
+  font-size: 0.85rem;
+  margin-top: 0.2rem;
+}

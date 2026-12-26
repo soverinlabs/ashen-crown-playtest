@@ -1,0 +1,520 @@
+.fr-edge,
+.fr-deed {
+  position: absolute;
+  background:
+    repeating-linear-gradient(115deg, #fff1cc04 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at 30% 0, #253c4b, #101e2b 60%, #0c141c);
+  border: 1px solid #c49859;
+  box-shadow:
+    0 4px 16px #0a090790,
+    inset 0 0 0 3px #161511,
+    inset 0 0 0 4px #8f7347;
+  pointer-events: auto;
+}
+.fr-edge {
+  width: calc(clamp(180px, 18vw, 300px) + 10px);
+  box-sizing: border-box;
+  bottom: calc(29px + clamp(180px, 18vw, 300px) * 0.58537);
+  right: 25px;
+  font: 15px var(--serif);
+  padding: 9px 11px 7px;
+  text-align: center;
+}
+.fr-unfolded .fr-edge,
+.fr-field:has(.fr-atlas[hidden]) .fr-edge {
+  bottom: 24px;
+}
+.fr-edge > button,
+.fr-edge > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 4px;
+}
+.fr-edge > button {
+  border-bottom: 1px solid #caa46961;
+  padding-bottom: 4px;
+  margin-bottom: 3px;
+}
+.fr-edge em {
+  color: var(--gold);
+  font-style: normal;
+}
+.fr-edge svg {
+  display: block;
+  width: 43px;
+  margin: auto;
+  stroke: #d5bb89;
+  fill: #0c1117;
+  stroke-width: 1;
+}
+.fr-edge .player {
+  fill: #72b6e4;
+  stroke: #d4eeee;
+}
+.fr-edge .enemy {
+  fill: #cf4534;
+  stroke: #ffbd94;
+}
+.fr-edge [data-act='shards'] {
+  font-size: 13px;
+}
+.fr-edge [data-act='yard'] {
+  color: #c9e4ff;
+}
+.fr-edge [data-act='dusk'] {
+  color: #ffc3a8;
+}
+.fr-thread {
+  position: absolute;
+  left: 218px;
+  top: 21px;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.fr-thread button {
+  background: #15222b;
+  border-block: 1px solid #ac895b;
+  box-shadow: 0 2px 8px #120c06a8;
+  padding: 6px 12px;
+  color: var(--gold);
+  font: 16px var(--serif);
+}
+.fr-thread [data-act='help'] {
+  border-radius: 4px;
+  border: 2px double #d2b581;
+  width: 92px;
+  height: 31px;
+  padding: 0;
+  font: 16px var(--serif);
+}
+.fr-unfolded .fr-thread {
+  left: 30px;
+  top: 31px;
+}
+.fr-deed {
+  left: 24px;
+  bottom: 24px;
+  width: min(610px, calc(100vw - 330px));
+  max-height: calc(100vh - 115px);
+  overflow: auto;
+  display: grid;
+  grid-template-columns: 152px auto;
+  gap: 17px;
+  align-items: center;
+  padding: 12px 20px 12px 12px;
+  box-sizing: border-box;
+  font: 17px/1.22 var(--serif);
+  animation: fr-signal 0.23s ease-out;
+}
+.fr-deed aside {
+  overflow: hidden;
+  color: #28201a;
+  background:
+    repeating-linear-gradient(73deg, #452a0c10 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at 50% 35%, #ffdf98 4%, #c39151 70%, #75461f);
+  box-shadow: inset 0 0 0 1px #e2bd78;
+}
+.fr-print {
+  display: block;
+  width: 100%;
+}
+.fr-deed small {
+  display: block;
+  margin-top: 3px;
+  letter-spacing: 0.13em;
+  font-size: 11px;
+  max-width: 83%;
+}
+.fr-deed h2 {
+  font: 28px/1.13 var(--serif);
+  margin: 4px 0 7px;
+}
+.fr-deed p {
+  margin: 5px 0;
+}
+.fr-deed i {
+  font: italic 16px var(--serif);
+  color: #e8cfa7;
+}
+.fr-deed nav,
+.fr-price,
+.fr-queue > div {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 14px;
+  flex-wrap: wrap;
+  margin: 7px 0;
+}
+.fr-deed nav:last-child {
+  margin-bottom: 2px;
+}
+.fr-deed button {
+  color: var(--gold);
+  border-bottom: 1px solid #b4905659;
+  padding: 2px 0;
+  font: 600 14px var(--letters);
+}
+.fr-deed > button {
+  position: absolute;
+  right: 14px;
+  top: 10px;
+  font: italic 15px var(--serif);
+}
+.fr-deed button.fr-chosen,
+.fr-deed button:hover,
+.fr-edge button:hover,
+.fr-thread button:hover {
+  color: #fff;
+  border-color: #fff;
+}
+.fr-deed
+  :is(
+    [data-act='build'],
+    [data-act='seal'],
+    [data-act='trade'],
+    [data-act='improve'],
+    .fr-remedy button
+  ) {
+  color: #ffe2a1;
+  border: 1px solid #c49859;
+  padding: 4px 11px;
+  background: #65401955;
+}
+.fr-price {
+  border-block: 1px solid #c29a5f54;
+  padding: 6px 0;
+  gap: 5px 12px;
+  font-size: 16px;
+}
+.fr-price i {
+  font-size: 14px;
+}
+.fr-deed nav.fr-plans {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px 8px;
+}
+.fr-plans button {
+  text-align: left;
+}
+.fr-progress {
+  height: 5px;
+  border-block: 1px solid #997546;
+  margin: 12px 0;
+  background: #0b151b;
+}
+.fr-progress span {
+  display: block;
+  height: 100%;
+  background: repeating-linear-gradient(115deg, #fee099 0 3px, #be924b 3px 5px);
+  transition: width 0.3s;
+}
+.fr-deed .fr-short {
+  color: #ffb08b;
+}
+.fr-notice:empty,
+.fr-field:has(.fr-stopped) .fr-notice {
+  display: none;
+}
+.fr-hunting .fr-bearing :is(span, small) {
+  pointer-events: auto;
+}
+.fr-hunting .fr-bearing svg:last-child {
+  width: 64px;
+  animation: none;
+}
+.fr-hunting .fr-bearing small {
+  letter-spacing: 0.14em;
+}
+.fr-hunting .fr-deed h2 {
+  text-wrap: balance;
+}
+.fr-hunting .fr-deed h2.fr-pair {
+  font-size: 23px;
+}
+.fr-unfolded.fr-hunting .fr-notice {
+  bottom: auto;
+  top: 15%;
+  padding: 10px 55px;
+}
+.fr-hunting .fr-bearing::before {
+  background: radial-gradient(ellipse, #0a131ddd, transparent 71%);
+}
+.fr-unseen .fr-bearing svg:last-child,
+.fr-hunting .fr-sighting {
+  visibility: hidden !important;
+}
+.fr-flow .fr-unseen .fr-bearing {
+  pointer-events: auto;
+  transform: translate(-50%, 0) !important;
+  left: 50% !important;
+  top: 12% !important;
+}
+.fr-deed :is([data-act='expedition'], [data-act='ruins'], [data-act='bearer']) {
+  border: 1px solid #bd9653;
+  padding: 4px 10px;
+}
+.fr-deed output {
+  display: block;
+  color: #e8d2a6;
+  font-style: italic;
+  margin-top: 6px;
+}
+.fr-queue {
+  max-height: 105px;
+  overflow: auto;
+  font-size: 16px;
+  border-top: 1px dashed #cdae79a1;
+}
+.fr-queue span {
+  flex: 1;
+}
+.fr-queue > div:first-child {
+  color: #ffe4a6;
+}
+.fr-field:has(.fr-deed:not([hidden])) :is(.fr-card, .fr-notice) {
+  visibility: hidden;
+}
+.fr-glass.fr-harvest {
+  z-index: 3;
+  pointer-events: none;
+}
+.fr-charge {
+  position: absolute;
+  top: 5%;
+  left: 41%;
+  transform: translateX(-50%);
+  width: 56%;
+  font: italic 22px var(--serif);
+  text-align: center;
+  animation: fr-farewell 9s both;
+  text-shadow:
+    0 1px 3px #100a03,
+    0 2px 12px #141009,
+    0 2px 16px #100b04;
+}
+.fr-field:has(.fr-deed:not([hidden])) .fr-farm {
+  display: none;
+}
+.fr-deed nav:has([data-act='kind:levy']) {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px 11px;
+}
+.fr-deed nav:has([data-act='kind:levy']) button {
+  text-align: left;
+}
+.fr-thread button:not([data-act='help']) {
+  clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 50%, 100% 100%, 0 100%, 6px 50%);
+  padding-inline: 19px;
+  background: linear-gradient(100deg, #162330, #314a5d, #162330);
+}
+.fr-edge::before,
+.fr-deed::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: calc(50% - 26px);
+  width: 52px;
+  height: 10px;
+  background: linear-gradient(#e4b56d, #f8dd9a 45%, #845635 65%, #f6db91);
+  clip-path: polygon(
+    0 50%,
+    35% 35%,
+    40% 10%,
+    44% 41%,
+    50% 0,
+    56% 41%,
+    60% 10%,
+    65% 35%,
+    100% 50%,
+    65% 65%,
+    60% 90%,
+    56% 59%,
+    50% 100%,
+    44% 59%,
+    40% 90%,
+    35% 65%
+  );
+  pointer-events: none;
+}
+.fr-charge strong {
+  display: block;
+  color: var(--bone);
+  font: 31px var(--serif);
+  margin-bottom: 6px;
+}
+@keyframes fr-farewell {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  10%,
+  78% {
+    opacity: 1;
+  }
+}
+@media (max-width: 1200px) {
+  .fr-edge {
+    width: 237px;
+    font-size: 14px;
+  }
+  .fr-deed {
+    width: min(580px, calc(100vw - 300px));
+    grid-template-columns: 124px auto;
+  }
+}
+@media (max-width: 900px) {
+  .fr-deed {
+    width: min(520px, 90vw);
+    display: block;
+    left: 10px;
+    bottom: 12px;
+    max-height: 78vh;
+    overflow: auto;
+  }
+  .fr-deed aside {
+    display: none;
+  }
+  .fr-charge {
+    top: 14%;
+    font-size: 18px;
+  }
+  .fr-edge {
+    right: 12px;
+  }
+}
+.fr-fork {
+  width: 18px;
+  height: 22px;
+  vertical-align: middle;
+  color: #fff9e7;
+  margin-right: 5px;
+}
+.fr-health .fr-tab .fr-fork {
+  position: absolute;
+  top: -16px;
+  right: -5px;
+  width: 17px;
+  height: 25px;
+  margin: 0;
+  filter: drop-shadow(0 1px 2px #071726);
+}
+
+.fr-deed[data-page='help'] {
+  z-index: 8;
+  left: 50%;
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  width: min(720px, 94vw);
+  max-height: 88vh;
+  grid-template-columns: 1fr;
+  color: #342318;
+  padding: 24px clamp(18px, 4vw, 40px);
+  border-block: 10px ridge #926436;
+  background:
+    repeating-linear-gradient(112deg, #78401008 0 1px, transparent 1px 4px),
+    radial-gradient(ellipse, #fff2cf, #ecd29e 76%, #bb8d53);
+  box-shadow:
+    inset 0 0 28px #63330875,
+    inset 0 0 0 6px #7a511746,
+    0 15px 54px #090603c0;
+  text-shadow: none;
+  animation: fr-unroll 0.28s ease-out;
+}
+@keyframes fr-unroll {
+  from {
+    clip-path: inset(48% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fr-deed[data-page='help'] {
+    animation: none;
+  }
+}
+.fr-deed[data-page='help'] aside {
+  display: none;
+}
+.fr-deed[data-page='help'] :is(small, h2, h3, summary, button, i) {
+  color: #61291c;
+  text-shadow: none;
+}
+.fr-deed[data-page='help'] :is(small, h2) {
+  display: block;
+  text-align: center;
+}
+.fr-deed[data-page='help'] h2 {
+  font: 32px var(--serif);
+  margin: 4px 0 16px;
+}
+.fr-deed[data-page='help'] summary {
+  cursor: pointer;
+  padding: 12px 0 0;
+}
+.fr-deed[data-page='help'] button:hover {
+  color: #281602;
+  text-decoration: underline;
+}
+.fr-manual {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  column-gap: 24px;
+}
+.fr-manual > div {
+  padding: 12px 0;
+  border-top: 1px solid #98663799;
+}
+.fr-manual h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 9px;
+  font: 600 20px var(--serif);
+}
+.fr-manual kbd {
+  display: inline-block;
+  background: #fff6da88;
+  border: 1px solid #9c7546;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  min-width: 15px;
+  text-align: center;
+  font: 600 15px/1.4 system-ui;
+  padding: 0 4px;
+}
+.fr-manual p {
+  margin: 6px 0;
+}
+@media (max-width: 1120px) {
+  .fr-field:not(.fr-unfolded) .fr-thread {
+    left: 18px;
+    top: 65px;
+    z-index: 2;
+  }
+}
+@media (max-height: 680px) {
+  .fr-deed[data-page='help'] {
+    padding: 12px 24px;
+    max-height: 94vh;
+  }
+  .fr-manual > div {
+    padding: 6px 0;
+  }
+}
+
+.fr-supplies {
+  margin-block: 12px;
+  border-block: 1px solid #c4985966;
+  padding: 8px 0;
+}
+.fr-supplies summary {
+  cursor: pointer;
+  color: var(--gold);
+}

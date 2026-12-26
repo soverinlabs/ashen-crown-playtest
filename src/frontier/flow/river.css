@@ -1,0 +1,346 @@
+.fr-ending li button,
+.fr-title-back {
+  font: inherit;
+  border-bottom: 1px solid #d9af6959;
+  padding: 3px 5px;
+  text-wrap: balance;
+}
+.fr-ending .fr-title-back {
+  display: block;
+  margin: 12px auto;
+  font: italic 17px var(--serif);
+  color: var(--gold);
+}
+.fr-ending li button:hover,
+.fr-title-back:hover,
+.fr-river button:hover {
+  color: white;
+  border-color: #f5dba9;
+}
+.fr-read article {
+  animation: none;
+}
+.fr-reading article,
+.fr-read .fr-verdict {
+  display: none;
+}
+.fr-river {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #060f18;
+  overflow: hidden;
+  perspective: 1600px;
+}
+.fr-leaf {
+  position: relative;
+  width: min(100vw, 160vh);
+  aspect-ratio: 8/5;
+  isolation: isolate;
+  animation: fr-turn-leaf 0.88s cubic-bezier(0.2, 0.8, 0.35, 1) both;
+}
+.fr-plate,
+.fr-plate canvas,
+.fr-counterflow,
+.fr-imprint,
+.fr-plate::after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.fr-plate canvas {
+  animation: fr-gild 1.7s ease-out both;
+}
+.fr-plate::after {
+  content: '';
+  background:
+    linear-gradient(#020913ec 3%, #040f1ab0 16%, transparent 27% 73%, #020913c7 87%, #020914ef 99%),
+    radial-gradient(ellipse at center, transparent 44%, #06131f55 67%, #030911b8 93%);
+}
+.fr-counterflow {
+  animation: fr-ebb 2.7s ease-out both;
+}
+.fr-counterflow path {
+  animation: fr-upstream 2.1s var(--lag) cubic-bezier(0.24, 0.51, 0.33, 1) both;
+}
+.fr-leaf::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 1.65% 1.1%;
+  border: 1px solid #d6b27775;
+  outline: 1px solid #d6b27744;
+  outline-offset: -5px;
+}
+.fr-river header,
+.fr-river nav,
+.fr-river footer {
+  position: absolute;
+}
+.fr-river header {
+  left: 5.2%;
+  top: 6%;
+  width: 52%;
+  text-align: left;
+}
+.fr-river h2 {
+  font: 400 clamp(21px, 2.25vw, 38px)/1.08 var(--serif);
+  margin: 9px 0;
+  max-width: 96%;
+  text-wrap: balance;
+}
+.fr-river p {
+  font: italic clamp(15px, 1.35vw, 22px)/1.2 var(--serif);
+  color: #ead6ac;
+  max-width: 92%;
+}
+.fr-river nav {
+  top: 4.5%;
+  right: 5%;
+  width: 36%;
+  display: flex;
+  justify-content: space-between;
+  padding-top: 19px;
+}
+.fr-river nav small {
+  position: absolute;
+  inset: 0 0 auto;
+}
+.fr-river nav button {
+  width: 19%;
+  font: italic clamp(14px, 1.23vw, 20px) var(--serif);
+  color: #e7c98c;
+}
+.fr-river nav button:is(:hover, [aria-pressed='true']) {
+  color: #fff2da;
+  transform: translateY(-3px);
+}
+.fr-river nav svg {
+  width: 100%;
+  height: clamp(42px, 5vw, 90px);
+  color: #2f2015;
+  overflow: visible;
+}
+.fr-river nav .fr-print {
+  transform: scale(1.35);
+  pointer-events: none;
+}
+.fr-focus,
+.fr-river .fr-hole,
+.fr-river .fr-wax {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.fr-focus {
+  width: 13%;
+  color: #f9cf77;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 3px #000);
+}
+.fr-dial {
+  display: block;
+  width: 100%;
+  animation: fr-turn 105s linear infinite;
+}
+.fr-river .fr-wax {
+  width: 4.4%;
+  translate: 0 -86%;
+  color: #ffdc90;
+  filter: drop-shadow(1px 3px 3px #060911);
+}
+.fr-wax svg {
+  display: block;
+  fill: #57452c;
+  stroke: currentColor;
+  stroke-width: 1;
+}
+.fr-wax.player svg {
+  fill: #184f91;
+}
+.fr-wax.enemy svg {
+  fill: #8e2b22;
+}
+.fr-wax path {
+  fill: #ffedbc;
+  stroke: none;
+}
+.fr-sutures {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px #000);
+}
+.fr-river .fr-hole {
+  width: 5.6%;
+  filter: drop-shadow(0 2px 4px #03070d);
+  background: radial-gradient(ellipse, #02111d 18%, #0618249c 49%, transparent 71%);
+}
+.fr-hole svg > path:first-of-type {
+  stroke: #ffe5a5;
+  stroke-width: 0.78;
+  filter: drop-shadow(0 0 1.7px #77c8ef);
+}
+.fr-hole:hover svg > path:first-of-type {
+  stroke: white;
+}
+.fr-hole pattern circle {
+  fill: #dcf3ff;
+  stroke: #cdeaff;
+  stroke-width: 0.1;
+}
+.fr-hole svg {
+  display: block;
+  width: 100%;
+  animation: fr-rip 0.65s ease-out;
+}
+.fr-river footer {
+  bottom: 6%;
+  width: 89%;
+  left: 5.5%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 2.3%;
+  padding-top: 4%;
+}
+.fr-river footer button {
+  color: var(--gold);
+  font: 600 clamp(12px, 1vw, 17px) var(--letters);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  padding: 7px 3px;
+  border-bottom: 1px solid #b493594d;
+}
+.fr-river footer button:is([aria-pressed='true'], :hover) {
+  color: white;
+  border-color: var(--bone);
+}
+.fr-river button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+.fr-verdict-back,
+.fr-again {
+  position: absolute;
+  bottom: 5%;
+}
+.fr-verdict-back {
+  left: 0;
+}
+.fr-again {
+  right: 0;
+}
+.fr-hours {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 26px;
+  display: flex;
+  align-items: center;
+}
+.fr-hours input {
+  appearance: none;
+  background: none;
+  width: 100%;
+  margin: 0;
+  cursor: ew-resize;
+  height: 32px;
+}
+.fr-hours input:focus {
+  outline: none;
+}
+.fr-hours input::-webkit-slider-runnable-track {
+  height: 2px;
+  background: #c6a266;
+}
+.fr-hours input::-webkit-slider-thumb {
+  appearance: none;
+  width: 17px;
+  height: 17px;
+  transform: rotate(45deg);
+  margin-top: -7px;
+  background: #f6d99a;
+  border: 3px double #2d2416;
+  box-shadow: 0 0 0 1px #ecc383;
+}
+.fr-hours span {
+  pointer-events: none;
+  position: absolute;
+  width: 2px;
+  background: var(--gold);
+  height: 14px;
+}
+.fr-hours .fr-loss-mark {
+  height: 23px;
+  background: #e09276;
+}
+.fr-hours .fr-promise-mark {
+  background: #9eceea;
+}
+.fr-river time {
+  font: clamp(24px, 2.7vw, 47px)/1 var(--serif);
+  font-variant-numeric: tabular-nums;
+  min-width: 10%;
+}
+.fr-river time::after {
+  content: attr(data-score);
+  display: block;
+  font: italic 16px var(--serif);
+  color: var(--gold);
+}
+@keyframes fr-upstream {
+  from {
+    stroke-dashoffset: 480;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes fr-ebb {
+  0%,
+  100% {
+    opacity: 0.05;
+  }
+  30%,
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes fr-gild {
+  0% {
+    opacity: 0;
+    clip-path: inset(100% 48% 0);
+  }
+  40% {
+    clip-path: inset(0 46% 0);
+    opacity: 1;
+  }
+  100% {
+    clip-path: inset(0);
+  }
+}
+@keyframes fr-turn-leaf {
+  from {
+    transform: rotateX(32deg) scale(0.84);
+    opacity: 0;
+  }
+}
+@keyframes fr-rip {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fr-ending * {
+    animation: none !important;
+    transition: none !important;
+  }
+  .fr-verdict,
+  .fr-counterflow {
+    display: none;
+  }
+}

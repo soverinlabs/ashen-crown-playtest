@@ -1,5 +1,13 @@
 # Ashen Crown
 
+[Play the Ardea campaign](https://ashen-crown-playtest.vercel.app/) in a desktop browser. Select **Start campaign** or **Continue**. The game stores your progress in this browser.
+
+[Try the street preview](https://ashen-crown-playtest.vercel.app/?street=1) to help Marcus with the cart. This encounter ends after the first street consequence and uses a separate save.
+
+For the campaign locally, run `npm ci`, then `npm run dev`. Open [Ardea](http://127.0.0.1:5180/frontier.html) or the [street preview](http://127.0.0.1:5180/frontier.html?street=1). No local model server is required for Ardea.
+
+## The Five Kingdoms
+
 The Five Kingdoms is a daytime fantasy RTS about building a realm while a rival ruler does the same. Its 21 sites include five capitals, two home keeps and workshops that produce gold, timber and stone.
 
 Open the letter panel and choose **All rulers** to ask who has something to offer. Choose a ruler to negotiate privately. For example, write “I offer 120 gold for one of your Lantern moth companies” to Queen Ilyen of Elderfen. Read the draft, send a revision or type **sign**. Companies arrive at the receiving keep with their current health. Regional rulers also negotiate over joining your realm. **View ruler** opens a rotatable 3D portrait.

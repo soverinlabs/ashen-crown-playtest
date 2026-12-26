@@ -1,3 +1,7 @@
+export let inferBase = '';
+export function setInferBase(url: string) {
+  inferBase = url;
+}
 let browserEngine: Awaited<typeof import('./browser-model').engine> | undefined;
 if (
   typeof location !== 'undefined' &&
@@ -36,7 +40,9 @@ export async function infer(
     });
     content = result.choices[0].message.content;
   } else {
-    const response = await fetch(channel === 'courier' ? '/courier/infer' : '/council/infer', {
+    const response = await fetch(
+      inferBase + (channel === 'courier' ? '/courier/infer' : '/council/infer'),
+      {
       method: 'POST',
       signal,
       headers: { 'Content-Type': 'application/json' },

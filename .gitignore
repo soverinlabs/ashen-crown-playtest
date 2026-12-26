@@ -7,4 +7,8 @@ playwright-report/
 .DS_Store
 artifacts/
 models/
+!src/frontier/models/
 .local/
+
+# Frontier harness output
+frontier/shots/

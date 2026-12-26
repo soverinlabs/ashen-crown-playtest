@@ -125,7 +125,29 @@ export async function recallWords(
     );
   const unknown = 'I have no letter that answers that.';
   if (!excerpts.length) return unknown;
-  const result = await infer(
+  const quote = (text: string) => 'You wrote, “' + text + '”';
+  const stop = new Set(
+    'what when where which whose did was were that have your about with will could would should told said remember recall player court from they this there the and for you our how who any can'.split(
+      ' ',
+    ),
+  );
+  const tokens = (line: string) =>
+    new Set((line.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => w.length > 2 && !stop.has(w)));
+  const asked = tokens(question);
+  const scores = excerpts.map((text) => {
+    const have = tokens(text);
+    let n = 0;
+    for (const word of asked) if (have.has(word)) n++;
+    return n;
+  });
+  const best = Math.max(...scores);
+  const winners = scores.flatMap((n, index) => (n === best && n > 0 ? [index] : []));
+  // One passage shares the question's words and the others do not. Quoting it
+  // does not ask the letter model to guess an index.
+  if (winners.length === 1) return quote(excerpts[winners[0]]);
+  let result: { passage?: number };
+  try {
+    result = await infer(
     {
       messages: [
         {
@@ -154,9 +176,14 @@ export async function recallWords(
       max_tokens: 25,
       stream: false,
     },
-    signal,
-    'courier',
-  );
-  const text = excerpts[result.passage];
-  return text ? 'You wrote, “' + text + '”' : unknown;
+      signal,
+      'courier',
+    );
+  } catch (error) {
+    if (signal.aborted) throw error;
+    result = {};
+  }
+  const text = excerpts[result.passage ?? -1];
+  if (text) return quote(text);
+  return winners.length ? quote(excerpts[winners[0]]) : unknown;
 }

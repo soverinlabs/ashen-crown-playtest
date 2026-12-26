@@ -5,7 +5,70 @@ import { reviewLetter } from './review-letter';
 import { infer } from './infer';
 import { operations, validate, type Term } from '../sim/treaties';
 import type { State } from '../sim/types';
+
+// A fully spelled-out promise, ceasefire, or trade has no blank to fill in.
+// The letter model must not be allowed to drop or rewrite those numbers.
+function directLetter(s: State, message: string) {
+  const trimmed = message.trim();
+  const pack = (reply: string, terms: Term[]) => {
+    if (validate(s, terms)) return null;
+    return {
+      type: 'letter' as const,
+      message,
+      reply,
+      terms,
+      withdraw: false,
+      impression: { tone: 'neutral' as const, toward: 'veyra' as const },
+    };
+  };
+  const promise = trimmed.match(
+    /^I (?:promise|pledge|agree) to leave (.+?) unclaimed for (\d+) seconds?[.!]?$/i,
+  );
+  if (promise) {
+    const site = s.sites.find((t) =>
+      [t.name.toLowerCase(), t.id].includes(promise[1].toLowerCase()),
+    );
+    if (!site) return null;
+    return pack('Put your seal to that promise.', [
+      { op: 'protect', from: 'player', item: site.id, amount: Number(promise[2]) },
+    ]);
+  }
+  const peace = trimmed.match(
+    /^I propose a mutual ceasefire for (\d+) seconds\. Neither side pays\.?$/i,
+  );
+  if (peace)
+    return pack('Our armies will stop fighting for that long. Neither side pays.', [
+      { op: 'peace', from: 'player', item: 'both', amount: Number(peace[1]) },
+    ]);
+  const timber = trimmed.match(/^I will pay (\d+) gold for (\d+) of your timber\b/i);
+  if (timber)
+    return pack('I will send that timber when the gold arrives.', [
+      { op: 'pay', from: 'player', item: 'gold', amount: Number(timber[1]) },
+      { op: 'pay', from: 'enemy', item: 'timber', amount: Number(timber[2]) },
+    ]);
+  const stone = trimmed.match(
+    /^I will give you (\d+) stone in exchange for (\d+) of your timber\.?$/i,
+  );
+  if (stone)
+    return pack('Send the stone, and I will send the timber.', [
+      { op: 'pay', from: 'player', item: 'stone', amount: Number(stone[1]) },
+      { op: 'pay', from: 'enemy', item: 'timber', amount: Number(stone[2]) },
+    ]);
+  const revise = trimmed.match(/^Make my payment (\d+) stone instead\b/i);
+  if (revise && s.draft) {
+    const terms = s.draft.terms.map((term) =>
+      term.op === 'pay' && term.from === 'player' && term.item === 'stone'
+        ? { ...term, amount: Number(revise[1]) }
+        : { ...term },
+    );
+    return pack('The stone payment is changed. The timber shipment stays the same.', terms);
+  }
+  return null;
+}
+
 export async function letter(s: State, message: string, signal: AbortSignal) {
+  const direct = directLetter(s, message);
+  if (direct) return direct;
   const reading = await readCorrespondence('veyra', message, signal);
   const memory = recollection(s, 'veyra', message, false, reading.recall === 'words');
   if (reading.recall === 'words')
@@ -26,30 +89,6 @@ export async function letter(s: State, message: string, signal: AbortSignal) {
       withdraw: false,
       impression: reading.impression,
     };
-  // This explicit one-sided promise has no unspecified party, amount or condition.
-  // Preserve its terms even if the language model would invent a reciprocal pledge.
-  const promise = message
-    .trim()
-    .match(/^I (?:promise|pledge|agree) to leave (.+?) unclaimed for (\d+) seconds?[.!]?$/i);
-  if (promise) {
-    const site = s.sites.find((t) =>
-      [t.name.toLowerCase(), t.id].includes(promise[1].toLowerCase()),
-    );
-    if (site) {
-      const terms: Term[] = [
-        { op: 'protect', from: 'player', item: site.id, amount: Number(promise[2]) },
-      ];
-      if (!validate(s, terms))
-        return {
-          type: 'letter' as const,
-          message,
-          reply: 'Put your seal to that promise.',
-          terms,
-          withdraw: false,
-          impression: reading.impression,
-        };
-    }
-  }
   const schema = {
     type: 'object',
     properties: {

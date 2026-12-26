@@ -1,0 +1,134 @@
+.fr-flow .fr-island-toggle,
+.fr-flow .fr-island button {
+  background: #101f26;
+  color: #ffdf9d;
+  font: 600 16px var(--letters);
+  padding: 11px 18px;
+  border: 1px solid #be9659;
+}
+.fr-flow .fr-island-toggle {
+  position: absolute;
+  right: 2vw;
+  bottom: 3vh;
+  z-index: 4;
+  display: none;
+}
+.fr-bound .fr-island-toggle {
+  display: block;
+}
+.fr-island-toggle:hover,
+.fr-flow .fr-island button:hover {
+  color: white;
+  background: #32464a;
+}
+.fr-island {
+  pointer-events: auto;
+  padding: 0;
+  border: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  background: #081f30;
+  color: var(--bone);
+}
+.fr-island header,
+.fr-island nav {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px;
+  background: #08151eee;
+  border: 1px solid #b8975c80;
+  box-shadow: 0 6px 25px #0005;
+}
+.fr-island header {
+  top: 2%;
+  left: 1.5%;
+  font: 14px var(--letters);
+}
+.fr-island header span {
+  padding: 0 12px;
+}
+.fr-island header strong {
+  display: block;
+  font:
+    16px Georgia,
+    serif;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #ffe0a5;
+}
+.fr-island nav {
+  bottom: 2%;
+  right: 1.5%;
+}
+.fr-flow .fr-island button {
+  padding: 10px 14px;
+  border-color: #be96596e;
+  white-space: nowrap;
+}
+@media (max-width: 700px), (max-height: 550px) {
+  .fr-flow .fr-island button {
+    padding: 6px 8px;
+    font-size: 14px;
+  }
+  .fr-island header strong {
+    display: none;
+  }
+}
+.fr-island svg {
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  display: block;
+  user-select: none;
+}
+.fr-island svg:active {
+  cursor: grabbing;
+}
+
+.fr-island .pin {
+  transform: scale(var(--pin-size));
+}
+.fr-island text {
+  fill: #fff3d2;
+  text-anchor: middle;
+  font:
+    600 17px Georgia,
+    serif;
+  paint-order: stroke;
+  stroke: #112226;
+  stroke-width: 3.5;
+  stroke-linejoin: round;
+}
+.fr-island .waters text {
+  fill: #a1c2c7;
+  letter-spacing: 4px;
+  font:
+    12px Georgia,
+    serif;
+  stroke: none;
+}
+.fr-island .districts text,
+.fr-island .detail {
+  font: 14px var(--letters);
+}
+.fr-island svg:not(.close) .detail,
+.fr-island svg:not(.streets) .districts,
+.fr-island .close .waters,
+.fr-island .terrain-only > g {
+  display: none;
+}
+.fr-flow .fr-island button[aria-pressed='true'] {
+  background: #423726;
+}
+.fr-island svg:not(.near) .local {
+  display: none;
+}
+.fr-island .local text {
+  font: 13px var(--letters);
+}

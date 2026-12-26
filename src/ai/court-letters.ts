@@ -11,7 +11,16 @@ import {
 } from '../sim/courts';
 import type { Command, State } from '../sim/types';
 import { STATS } from '../sim/data';
-import { describeCourt, type CourtTerm } from '../sim/courts';
+import { describeCourt, exchange, type CourtTerm } from '../sim/courts';
+
+function bargains(message: string) {
+  return (
+    /\d/.test(message) ||
+    /\b(?:offer|pay|give|send|trade|sell|buy|exchange|gold|timber|stone|company|companies)\b/i.test(
+      message,
+    )
+  );
+}
 
 export async function courtLetter(
   s: State,
@@ -19,6 +28,46 @@ export async function courtLetter(
   message: string,
   signal: AbortSignal,
 ): Promise<Command> {
+  const moth = message
+    .trim()
+    .match(/^I offer you (\d+) gold for one of your Lantern moth companies\b/i);
+  if (moth && audience !== 'all') {
+    const terms: CourtTerm[] = [
+      { op: 'pay', from: 'player', item: 'gold', amount: Number(moth[1]) },
+      { op: 'transfer', from: 'enemy', item: 'moth', amount: 1 },
+    ];
+    if (!exchange(s, audience, terms))
+      return {
+        type: 'court-letter',
+        audience,
+        message,
+        terms,
+        withdraw: false,
+        impression: { tone: 'neutral', toward: audience },
+        replies: [
+          {
+            speaker: audience,
+            reply: 'Those terms have my approval. Send your seal when you are ready.',
+          },
+        ],
+      };
+  }
+  // A request to remember a new fact is not a bargain and does not need the letter model.
+  if (
+    audience !== 'all' &&
+    /\b(?:remember|don't forget|do not forget)\b/i.test(message) &&
+    !/[?]/.test(message) &&
+    !bargains(message)
+  )
+    return {
+      type: 'court-letter',
+      audience,
+      message,
+      terms: [],
+      withdraw: false,
+      impression: { tone: 'neutral', toward: audience },
+      replies: [{ speaker: audience, reply: 'I will remember that.' }],
+    };
   const reading = await readCorrespondence(audience, message, signal);
   const council = audience === 'all';
   const speakers = council ? (Object.keys(rulers) as Ruler[]) : [audience];
@@ -88,9 +137,16 @@ export async function courtLetter(
     },
   };
   const draft = council ? null : s.courts[audience].draft?.terms;
-  if (!council && reading.recall === 'none') {
+  if (!council && reading.recall === 'none' && bargains(message)) {
     // The clerk reads the player's proposal before the ruler decides what it is worth.
-    const parsed = await infer(
+    // A courier failure falls through to a spoken reply, so the chat is not left empty.
+    let parsed: {
+      intent?: string;
+      I_give?: { asset: string; amount: number }[];
+      I_receive?: { asset: string; amount: number }[];
+    } = {};
+    try {
+      parsed = await infer(
       {
         messages: [
           {
@@ -167,6 +223,10 @@ export async function courtLetter(
       signal,
       'courier',
     );
+    } catch (error) {
+      if (signal.aborted) throw error;
+      parsed = {};
+    }
     if (
       parsed.intent === 'propose' &&
       Array.isArray(parsed.I_give) &&
@@ -218,7 +278,15 @@ export async function courtLetter(
       };
   }
   const fields = Object.fromEntries(speakers.map((id) => [id, { type: 'string' }]));
-  const voices = await infer(
+  const ownWords = (id: Ruler) => {
+    const fact = facts.find((item) => item.id === id);
+    const timber = fact?.inventory.goods.timber ?? 0;
+    const stone = fact?.inventory.goods.stone ?? 0;
+    return `I have ${timber} timber and ${stone} stone. Tell me what you want, and name the amount.`;
+  };
+  let voices: Record<string, string> = {};
+  try {
+    voices = await infer(
     {
       messages: [
         {
@@ -253,11 +321,29 @@ export async function courtLetter(
       max_tokens: council ? 600 : 160,
       stream: false,
     },
-    signal,
-    'courier',
-  );
-  if (!speakers.every((id) => typeof voices[id] === 'string' && voices[id].trim()))
-    throw Error('Incomplete correspondence');
+      signal,
+      'courier',
+    );
+  } catch (error) {
+    if (signal.aborted) throw error;
+    voices = {};
+  }
+  const privateNumbers = new Set<string>();
+  if (council)
+    for (const event of s.events) {
+      if ((event.type !== 'speech' && event.type !== 'terms') || !event.text) continue;
+      if ((event.audience ?? 'veyra') === 'all') continue;
+      for (const n of event.text.match(/\d{2,}/g) ?? []) privateNumbers.add(n);
+    }
+  for (const n of message.match(/\d{2,}/g) ?? []) privateNumbers.delete(n);
+  for (const id of speakers) {
+    const reply = voices[id];
+    const leaks =
+      council &&
+      typeof reply === 'string' &&
+      [...privateNumbers].some((n) => reply.includes(n));
+    if (typeof reply !== 'string' || !reply.trim() || leaks) voices[id] = ownWords(id);
+  }
   return {
     type: 'court-letter',
     impression: reading.impression,

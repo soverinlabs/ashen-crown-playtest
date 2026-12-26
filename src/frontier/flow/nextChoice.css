@@ -1,0 +1,73 @@
+.ard-choice.ard-next::backdrop {
+  background: linear-gradient(transparent 45%, #0b11189c);
+}
+.ard-next section {
+  position: absolute;
+  inset: auto 0 max(72px, 10vh);
+  max-height: calc(100% - max(72px, 10vh));
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 34px 16px;
+  justify-content: center;
+  overflow: auto;
+  padding: 28px 12px 10px;
+}
+.ard-choice.ard-next section button {
+  position: relative;
+  inset: auto;
+  box-sizing: border-box;
+  transform: none;
+  width: clamp(210px, 29vw, 308px);
+  padding: 22px 14px 14px;
+  text-wrap: balance;
+  background-color: #10161c;
+}
+.ard-next section b {
+  color: #ffda96;
+  white-space: nowrap;
+}
+.ard-choice.ard-next button::after {
+  display: none;
+}
+.ard-next.anchored section {
+  position: static;
+  padding: 0;
+  overflow: visible;
+}
+.ard-next.anchored section button {
+  position: absolute;
+  left: var(--anchor-x);
+  top: var(--anchor-y);
+  transform: translate(-50%, calc(-100% - 16px));
+}
+.ard-next.anchored section button::after {
+  display: block;
+  top: 100%;
+}
+.ard-choice.ard-next footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  inset: auto 0 12px;
+}
+.ard-choice.ard-next footer button {
+  position: relative;
+  transform: none;
+  width: auto;
+  padding: 7px 14px;
+}
+body:has(.ard-next[open])
+  :is(.ard-task, .ard-response, .ard-target, .ard-alternative, .fr-watch, .fr-minimap) {
+  visibility: hidden;
+}
+@media (max-width: 699px) {
+  .ard-choice.ard-next section button {
+    width: min(90vw, 340px);
+    padding: 15px 12px 8px;
+  }
+  .ard-choice.ard-next footer span {
+    display: none;
+  }
+}

@@ -1,0 +1,32 @@
+/* Veyra's face at the parley table and on her offers. */
+#parley .parley-face {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#parley .parley-portrait {
+  flex: none;
+  display: block;
+  width: 58px;
+}
+#parley .parley-portrait .effigy,
+#parley .parley-portrait svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+#parley #incoming .parley-portrait {
+  width: 40px;
+}
+#parley .parley-face small {
+  display: block;
+  font:
+    600 11px/1.2 system-ui,
+    sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f0b38f;
+}
+#parley .parley-face h2 {
+  margin: 2px 0 0;
+}

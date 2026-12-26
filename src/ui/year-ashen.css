@@ -1,0 +1,40 @@
+.base-war #ash-marker {
+  pointer-events: auto;
+  padding: 2px 7px;
+  margin-right: 7px;
+  font:
+    600 12px Georgia,
+    serif;
+  color: #e4e6fc;
+  border: 1px solid #8589a8;
+  background: linear-gradient(#343344, #191b27);
+  font-variant-numeric: tabular-nums;
+}
+.base-war #ash-marker:hover,
+.base-war #ash-marker[aria-pressed='true'] {
+  border-color: #e3efff;
+  box-shadow: inset 0 0 10px #96cfff55;
+}
+#ash-terms:not(:empty) {
+  padding: 7px;
+  margin-bottom: 8px;
+  background: #343344;
+  border-left: 2px solid #aea8e1;
+}
+#ash-terms b,
+#ash-terms small {
+  display: block;
+  margin-block: 4px;
+}
+#court .ash-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: stretch;
+  gap: 6px;
+}
+#court [data-tomb]::first-letter {
+  text-transform: uppercase;
+}
+#requests [data-plea] {
+  border-color: #aca3e3;
+}

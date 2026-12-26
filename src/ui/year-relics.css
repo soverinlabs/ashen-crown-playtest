@@ -1,0 +1,77 @@
+#court.ledger .ruin-row {
+  padding: 6px 0;
+  line-height: 1.4;
+  display: flow-root;
+  color: #dce7dc;
+}
+#court.ledger .ruin-row div {
+  float: right;
+  margin: 3px 0 2px 4px;
+  color: #8de6d1;
+  font-size: 12px;
+}
+#court.ledger .ruin-row p {
+  color: #b2c9c3;
+  clear: both;
+}
+#court .ruin-row button {
+  padding: 5px 7px;
+  margin-left: 3px;
+  font-size: 12px;
+}
+#armies .relic-badge {
+  position: absolute;
+  top: -5px;
+  right: 3px;
+  border: 1px solid #d9b377;
+  border-radius: 9px;
+  background: #1b292f;
+  color: #ffdb89;
+  padding: 1px 5px;
+  font: 14px/1.1 Georgia;
+  text-shadow: 0 0 6px #ffc659b0;
+}
+#reforging:not([hidden]) {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  top: calc(100% + 43px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  padding: 4px 11px;
+  background: #101e27f5;
+  color: #fff3ca;
+  border: 1px solid #ebc47d;
+  border-radius: 6px;
+  font: 600 13px system-ui;
+  pointer-events: none;
+}
+#reforging::before {
+  content: '';
+  width: 32px;
+  height: 24px;
+  background: linear-gradient(to top, #ffe396 var(--filled), #627582 var(--filled));
+  clip-path: polygon(
+    0 10%,
+    28% 46%,
+    50% 0,
+    72% 46%,
+    100% 10%,
+    88% 85%,
+    12% 85%,
+    12% 92%,
+    88% 92%,
+    88% 100%,
+    12% 100%
+  );
+}
+.base-war .year-bar:has(#reforging:not([hidden])) ~ #year-hint {
+  top: 166px;
+}
+@media (min-width: 1251px) {
+  .base-war:has(#reforging) #world-line {
+    max-width: 37%;
+  }
+}

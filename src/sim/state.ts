@@ -106,6 +106,7 @@ export function createState(
       state: 'exploring',
     },
     options: { ai: true, director: true, initialTrust: 55, initialGrievance: 0, ...options },
+    plan: null,
   };
   s.trust = Math.max(0, Math.min(100, s.options.initialTrust));
   s.grievance = Math.max(0, Math.min(100, s.options.initialGrievance));

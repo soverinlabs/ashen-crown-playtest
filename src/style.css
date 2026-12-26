@@ -1972,6 +1972,30 @@ kbd {
   font: 600 14px/1.4 system-ui;
   padding: 4px 0;
 }
+#next-war {
+  display: block;
+  margin: 8px 0 13px;
+  width: 285px;
+  background: linear-gradient(110deg, #ffdf99, #dea954);
+  border: 1px solid #d5b36e;
+  color: #142b2b;
+  padding: 11px 18px;
+  text-align: left;
+  font: 19px Georgia, serif;
+}
+#next-war::after {
+  content: '24 MIN  ↗';
+  float: right;
+  font: 600 11px/22px system-ui;
+  letter-spacing: 1.5px;
+}
+#next-war:hover { background: #ffe4aa; }
+.title-copy #learn { color: #ffe3a5; background: #162d2de0; border: 1px solid #d5b36e; }
+@media (max-height: 570px) {
+  #next-war { margin-top: 4px; padding: 5px 12px; }
+  .title-screen { overflow-y: auto; }
+  .title-screen .title-copy { top: 8px; transform: none; }
+}
 #field-school {
   position: absolute;
   top: 12px;
@@ -2215,4 +2239,75 @@ kbd {
   flex: 1;
   min-width: 0;
   accent-color: #c2a364;
+}
+.plan-strip,
+.captain {
+  position: absolute;
+  left: 50%;
+  z-index: 5;
+  transform: translateX(-50%);
+  width: min(560px, 92vw);
+  background: #15272be8;
+  border: 1px solid var(--line);
+  color: #ece9dc;
+  padding: 8px 10px;
+}
+.plan-strip {
+  bottom: 168px;
+}
+.captain {
+  top: 64px;
+}
+.plan-strip p,
+.captain p {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+.plan-strip button,
+.captain button {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  text-align: left;
+  font-size: 12px;
+  background: #1b2c31;
+}
+#plan-box {
+  width: min(440px, 94vw);
+  border: 1px solid var(--gold);
+  background: #15272bf5;
+  color: #ece9dc;
+  padding: 16px;
+}
+#plan-box h2 {
+  margin: 4px 0 10px;
+  font:
+    22px Georgia,
+    serif;
+}
+#plan-box textarea {
+  width: 100%;
+  min-height: 88px;
+  background: #101c23;
+  color: inherit;
+  border: 1px solid #d7b57955;
+  padding: 8px;
+  font: 14px Arial, sans-serif;
+}
+.plan-live {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0;
+  font-size: 13px;
+}
+#plan-preview {
+  min-height: 36px;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.plan-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
 }

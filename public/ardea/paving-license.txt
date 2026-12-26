@@ -1,0 +1,8 @@
+paving.jpg
+Cobblestone Floor 05 by Rob Tuytel, Poly Haven
+https://polyhaven.com/a/cobblestone_floor_05
+CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
+Source license https://polyhaven.com/license
+
+The 1K diffuse image includes a warm tint, ambient occlusion and subtle relief
+from the same material's OpenGL normal map, combined into one sRGB texture.

@@ -1,0 +1,75 @@
+dialog.fr-counter {
+  margin: auto;
+  width: min(360px, 85vw);
+  box-sizing: border-box;
+  padding: 24px;
+  background: linear-gradient(145deg, #242522, #0e1215);
+  color: #ffedce;
+  border: 1px solid #a58954;
+  box-shadow:
+    0 15px 55px #0009,
+    inset 0 0 0 5px #171812;
+  font:
+    16px Georgia,
+    serif;
+}
+.fr-counter::backdrop {
+  background: #0a0a0b55;
+}
+.fr-counter header {
+  display: flex;
+  justify-content: space-between;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #e6c184;
+  font: 12px system-ui;
+}
+.fr-counter h2 {
+  margin: 14px 0 18px;
+  font:
+    26px Georgia,
+    serif;
+}
+.fr-counter button {
+  cursor: pointer;
+  font: 15px system-ui;
+  color: inherit;
+  background: #ffffff06;
+  border: 1px solid #92724566;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  padding: 12px;
+  width: 100%;
+  margin-top: 6px;
+}
+.fr-counter svg {
+  color: #edc175;
+  flex: none;
+}
+.fr-counter footer button {
+  justify-content: center;
+  color: #d1c7b5;
+  border-color: transparent;
+  background: none;
+}
+.fr-counter button:is(:hover, :focus-visible) {
+  outline: 1px solid #ecc37c;
+  background: #d9ab5533;
+}
+.fr-counter small {
+  display: block;
+  margin-top: 4px;
+  line-height: 1.4;
+  color: #decda9;
+}
+.fr-counter button:disabled {
+  cursor: default;
+  color: #bdb9af;
+  background: transparent;
+  outline: none;
+}
+.fr-counter button:disabled svg {
+  color: #a29882;
+}

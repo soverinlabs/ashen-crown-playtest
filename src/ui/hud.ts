@@ -1,10 +1,12 @@
 import { portraitGallery } from './audience';
+import { mountChronicle } from './year-chronicle';
 import { rulers, courtStatus, describeCourt, type Audience, type Region } from '../sim/courts';
 import { describe } from '../sim/treaties';
 import { atlasMarkup, atlasDetail } from './atlas';
 import { capitals, district } from '../sim/kingdoms';
 import { ARMY_CAP, SCORE_TO_WIN, STATS, MATERIAL_COST } from '../sim/data';
 
+import { preview, stepLine, type PlanRule, type PlanStep } from '../sim/plan';
 import type { Command, Kind, Pos, State } from '../sim/types';
 
 export const icon = (kind: Kind) =>
@@ -37,6 +39,9 @@ export type Actions = {
   sound: () => boolean;
   quality: () => boolean;
   export: () => void;
+  prepare: (text: string) => Promise<{ lines: string[]; accept: boolean; steps: PlanStep[]; rules: PlanRule[] }>;
+  commit: (text: string, plan: { steps: PlanStep[]; rules: PlanRule[] }) => void;
+  writing: (open: boolean, live: boolean) => void;
 };
 export class HUD {
   readonly root: HTMLDivElement;
@@ -53,6 +58,9 @@ export class HUD {
   private selectionKey = '';
   private lastToast = 0;
   private ready = false;
+  private writing = false;
+  private planKey = '';
+  openPlan = () => {};
   constructor(
     host: HTMLElement,
     readonly actions: Actions,
@@ -79,13 +87,17 @@ export class HUD {
         .join(
           '',
         )}</select></label><button id="meet-ruler" title="View the ruler in 3D">View ruler ↗</button><div id="courier" role="status" hidden>A pigeon carries your letter…</div><div id="chat-log" class="chat-log" aria-live="polite" aria-label="Conversation"></div><div id="proposal" class="proposal" hidden></div><details id="sealed" hidden><summary>Signed terms</summary><div id="signed-terms"></div></details><form id="chat-form"><label class="sr-only" for="message">Message the queen</label><input id="message" maxlength="800" placeholder="Write to Veyra · Enter to send" autocomplete="off"/></form></div></section>
+      <section id="plan-strip" class="plan-strip" hidden></section>
+      <section id="captain" class="captain" hidden></section>
+      <dialog id="plan-box"><form><span class="eyebrow">CAPTAINS</span><h2>Tell your captains</h2><label class="sr-only" for="plan-text">Tell your captains</label><textarea id="plan-text" maxlength="400" placeholder="Hold the middle until we own Saltmere, then everyone go to Redreach."></textarea><label class="plan-live"><input id="plan-run" type="checkbox"/> Keep the battle running</label><div id="plan-preview"></div><div class="plan-actions"><button type="button" id="plan-yes" class="primary" disabled>Yes</button><button type="button" id="plan-close">Not yet</button></div></form></dialog>
       <div id="mode-hint" class="mode-hint" hidden></div>
       <div id="drag-box" class="drag-box" hidden></div>
       <div id="pause-screen" class="pause-screen" hidden><div><span class="eyebrow">THE BATTLE WAITS</span><h2>Take a breath.</h2><button id="resume" class="primary">RESUME BATTLE</button><button id="save-replay">SAVE REPLAY</button><button id="restart-pause">NEW BATTLE</button></div></div>
-      <div id="help-screen" class="modal" hidden><div><span class="eyebrow">COMMAND THE FIELD</span><h2>A few good orders.</h2><dl><dt>Select soldiers</dt><dd>Click or drag a box. Shift adds squads.</dd><dt>Move / attack</dt><dd>Right-click ground / enemies. A then click attacks along a route.</dd><dt>Queue a route</dt><dd>Shift + right-click.</dd><dt>Camera</dt><dd>Arrow keys or middle-drag. Scroll to zoom. H returns home.</dd><dt>Recruit</dt><dd>Q Stonebinders · W Kiln crews · E Lantern moths</dd><dt>Commander</dt><dd>C selects. F heals nearby allies.</dd><dt>Control groups</dt><dd>Ctrl + 1–4 saves. 1–4 selects.</dd><dt>Pause</dt><dd>Space. You can plan and give orders while paused.</dd></dl><p>On touch screens, tap a squad, then tap a destination.</p><button id="close-help" class="primary">BACK TO THE FIELD</button></div></div>
+      <div id="help-screen" class="modal" hidden><div><span class="eyebrow">COMMAND THE FIELD</span><h2>A few good orders.</h2><dl><dt>Select soldiers</dt><dd>Click or drag a box. Shift adds squads.</dd><dt>Move / attack</dt><dd>Right-click ground / enemies. A then click attacks along a route.</dd><dt>Queue a route</dt><dd>Shift + right-click.</dd><dt>Camera</dt><dd>Arrow keys or middle-drag. Scroll to zoom. H returns home.</dd><dt>Recruit</dt><dd>Q Stonebinders · W Kiln crews · E Lantern moths</dd><dt>Commander</dt><dd>C selects. F heals nearby allies.</dd><dt>Control groups</dt><dd>Ctrl + 1–4 saves. 1–4 selects.</dd><dt>Pause</dt><dd>Space. You can plan and give orders while paused.</dd><dt>Tell your captains</dt><dd>P. Write the plan in plain words, then press Yes.</dd><dt>Hold</dt><dd>Selected squads shoot and do not chase.</dd></dl><p>On touch screens, tap a squad, then tap a destination.</p><button id="close-help" class="primary">BACK TO THE FIELD</button></div></div>
       <div id="ending" class="modal ending" hidden></div>
       <div id="title-screen" class="title-screen"><div class="title-copy"><span class="eyebrow">THE FIVE KINGDOMS</span><h1>ASHEN<br/><em>CROWN</em></h1><div class="title-rule"></div><p class="title-description">Take three kingdoms and hold them for 45 seconds,<br/>or bring down the rival keep.</p><button id="learn" class="primary">Learn to play <span>↗</span></button><small class="practice-note">Practice while Veyra holds fire.</small><button id="begin" class="direct-battle">ENTER THE REALM <span>↗</span></button></div></div>
     `;
+    mountChronicle(this.$('#title-screen'));
     this.portraits = portraitGallery(this.root);
     this.$('#meet-ruler').onclick = () => {
       if (this.audience !== 'all') void this.portraits.open(this.audience);
@@ -170,6 +182,10 @@ export class HUD {
       const input = this.$<HTMLInputElement>('#message');
       this.unsent.set(this.audience, input.value);
       this.audience = id;
+      // The log still holds the previous ruler until the next frame. A check
+      // that only waits for any reply would accept her words and move on.
+      this.log.replaceChildren();
+      this.renderedAudience = undefined;
       address.value = id;
       input.value = this.unsent.get(id) ?? '';
       input.placeholder =
@@ -213,6 +229,11 @@ export class HUD {
         input.value = button.dataset.draft;
         input.focus();
       }
+      if (button.dataset.action === 'hold' && button.dataset.ids)
+        actions.send({ type: 'hold', ids: button.dataset.ids.split(',').filter(Boolean) });
+      if (button.dataset.planStep) actions.send({ type: 'plan-cancel', step: button.dataset.planStep });
+      if (button.dataset.planChoice === 'a' || button.dataset.planChoice === 'b')
+        actions.send({ type: 'plan-answer', choice: button.dataset.planChoice });
       if (
         button.dataset.action === 'move' ||
         button.dataset.action === 'attack' ||
@@ -228,6 +249,53 @@ export class HUD {
       if (button.id === 'end-again') actions.restart();
       if (button.id === 'end-replay') actions.export();
     });
+    const planBox = this.$<HTMLDialogElement>('#plan-box');
+    const planText = this.$<HTMLTextAreaElement>('#plan-text');
+    const showReading = (lines: string[], accept: boolean) => {
+      this.$('#plan-preview').textContent = lines.join(' ');
+      this.$<HTMLButtonElement>('#plan-yes').disabled = !accept;
+    };
+    let readToken = 0;
+    let shown: { text: string; steps: PlanStep[]; rules: PlanRule[] } | null = null;
+    const read = () => {
+      const token = ++readToken;
+      const text = planText.value.trim();
+      shown = null;
+      showReading([], false);
+      if (!text) return;
+      void actions.prepare(text).then((reading) => {
+        if (token !== readToken || planText.value.trim() !== text) return;
+        shown = { text, steps: reading.steps, rules: reading.rules };
+        showReading(reading.lines, reading.accept);
+      });
+    };
+    planText.addEventListener('input', read);
+    this.$('#plan-run').addEventListener('change', () => {
+      actions.writing(true, this.$<HTMLInputElement>('#plan-run').checked);
+    });
+    this.$('#plan-yes').addEventListener('click', () => {
+      const text = planText.value.trim();
+      if (!text || !shown || shown.text !== text) return;
+      actions.commit(text, { steps: shown.steps, rules: shown.rules });
+      planBox.close();
+      this.writing = false;
+      actions.writing(false, this.$<HTMLInputElement>('#plan-run').checked);
+    });
+    this.$('#plan-close').addEventListener('click', () => {
+      planBox.close();
+      this.writing = false;
+      actions.writing(false, this.$<HTMLInputElement>('#plan-run').checked);
+    });
+    planBox.addEventListener('close', () => {
+      this.writing = false;
+    });
+    this.openPlan = () => {
+      this.writing = true;
+      actions.writing(true, this.$<HTMLInputElement>('#plan-run').checked);
+      if (!planBox.open) planBox.showModal();
+      planText.focus();
+      read();
+    };
     this.$('#chat-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const input = this.$<HTMLInputElement>('#message');
@@ -364,7 +432,43 @@ export class HUD {
         ? 'Public · six rulers'
         : courtStatus(s, this.audience).mood + ' · ' + rulers[this.audience].realm,
     );
-    this.$('#pause-screen').hidden = !paused || !this.ready || !!s.winner;
+    this.$('#pause-screen').hidden = !paused || !this.ready || !!s.winner || this.writing;
+    const strip = this.$('#plan-strip');
+    const captain = this.$('#captain');
+    const question = s.plan?.question;
+    const planText = s.plan
+      ? (question ? question.text + question.a + question.b : '') +
+        stepLine(s) +
+        s.plan.steps.map((step) => step.id + s.plan!.done.includes(step.id) + s.plan!.cancelled.includes(step.id)).join()
+      : '';
+    if (planText !== this.planKey) {
+      this.planKey = planText;
+      strip.hidden = !s.plan;
+      captain.hidden = !question;
+      if (s.plan) {
+        const buttons = s.plan.steps
+          .filter((step) => !s.plan!.cancelled.includes(step.id))
+          .map((step) => {
+            const label =
+              (preview(s, { steps: [step], rules: [], cannot: [], unclear: [] })[0] ??
+                'Cancel this step') + (s.plan!.done.includes(step.id) ? ' Done.' : '');
+            return { id: step.id, label };
+          });
+        const status = stepLine(s);
+        strip.innerHTML =
+          (status && !buttons.some((button) => button.label === status)
+            ? `<p>${escape(status)}</p>`
+            : '') +
+          buttons
+            .map(
+              (button) =>
+                `<button type="button" data-plan-step="${button.id}">${escape(button.label)}</button>`,
+            )
+            .join('');
+      }
+      if (question)
+        captain.innerHTML = `<p>${escape(question.text)}</p><button type="button" data-plan-choice="a">${escape(question.a)}</button><button type="button" data-plan-choice="b">${escape(question.b)}</button>`;
+    }
     if (performance.now() - this.lastToast > 4500) this.$('#notice').hidden = true;
     if (s.journal.some((e) => e.command.type === 'order')) this.$('#coach').hidden = true;
     const pact = this.$('#pact');
@@ -395,7 +499,7 @@ export class HUD {
       this.selectionKey = key;
       const hero = units.find((u) => u.kind === 'commander');
       this.selection.innerHTML = units.length
-        ? `<div class="selected-title">${icon(units[0].kind)}<div><b>${units.length === 1 ? STATS[units[0].kind].name : `${units.length} squads selected`}</b><small>${units.length === 1 ? STATS[units[0].kind].description : 'Right-click to move · Shift to queue'}</small></div></div><div class="orders">${units.some((u) => u.kind === 'warden') ? '<button data-camp="' + units.find((u) => u.kind === 'warden')!.id + '">CAMP · 55</button>' : ''}<button data-action="move">MOVE</button><button data-action="attack">ATTACK <kbd>A</kbd></button><button data-action="rally" title="New recruits walk here automatically">RALLY POINT</button>${hero ? `<button data-heal="${hero.id}" ${hero.abilityReady > s.tick ? 'disabled' : ''}>${hero.abilityReady > s.tick ? `${Math.ceil((hero.abilityReady - s.tick) / 10)}s` : 'HEAL'} <kbd>F</kbd></button>` : ''}</div>`
+        ? `<div class="selected-title">${icon(units[0].kind)}<div><b>${units.length === 1 ? STATS[units[0].kind].name : `${units.length} squads selected`}</b><small>${units.length === 1 ? STATS[units[0].kind].description : 'Right-click to move · Shift to queue'}</small></div></div><div class="orders">${units.some((u) => u.kind === 'warden') ? '<button data-camp="' + units.find((u) => u.kind === 'warden')!.id + '">CAMP · 55</button>' : ''}<button data-action="move">MOVE</button><button data-action="attack">ATTACK <kbd>A</kbd></button><button data-action="hold" data-ids="${units.map((u) => u.id).join(',')}">HOLD</button><button data-action="rally" title="New recruits walk here automatically">RALLY POINT</button>${hero ? `<button data-heal="${hero.id}" ${hero.abilityReady > s.tick ? 'disabled' : ''}>${hero.abilityReady > s.tick ? `${Math.ceil((hero.abilityReady - s.tick) / 10)}s` : 'HEAL'} <kbd>F</kbd></button>` : ''}</div>`
         : '<span class="selection-empty">Select a squad to give orders</span><button id="select-commander">COMMANDER <kbd>C</kbd></button>';
     }
     let recall = this.selection.querySelector<HTMLButtonElement>('[data-recruit="commander"]');
@@ -471,7 +575,7 @@ export class HUD {
             : e.side === 'player'
               ? 'You'
               : rulers[e.speaker ?? 'veyra'].name;
-        p.innerHTML = `<b>${escape(by)}</b>${escape(e.text ?? '')}`;
+        p.innerHTML = `<b>${escape(by)}</b> ${escape(e.text ?? '')}`;
         this.log.append(p);
         while (this.log.children.length > 40) this.log.firstElementChild?.remove();
         this.log.scrollTop = this.log.scrollHeight;
@@ -485,7 +589,9 @@ export class HUD {
           'cache-claimed',
           'pact',
           'pact-broken',
-        ].includes(e.type)
+          'captain',
+        ].includes(e.type) &&
+        e.text !== s.plan?.question?.text
       )
         this.toast(e.text);
     }

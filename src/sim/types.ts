@@ -1,11 +1,19 @@
 import type { Impression, RoyalMemory } from './royal-memory';
 import type { Audience, Court, CourtTerm, Region, Ruler } from './courts';
 import type { Agreement, Draft, Term } from './treaties';
+import type { PlanRule, PlanStep } from './plan';
 export type Side = 'player' | 'enemy';
 export type Owner = Side | 'neutral';
 export type Kind = 'warden' | 'kiln' | 'moth' | 'commander';
 export type Pos = { x: number; z: number };
-export type Order = { type: 'move' | 'attack'; pos: Pos; target?: string; automatic?: boolean };
+export type Order = {
+  type: 'move' | 'attack';
+  pos: Pos;
+  target?: string;
+  automatic?: boolean;
+  /** Set only by a plan or the Hold button. Shoot in place. Do not chase. */
+  stance?: 'hold';
+};
 export type Unit = Pos & {
   id: string;
   side: Side;
@@ -58,7 +66,20 @@ export type Proposal = {
 };
 export type Pact = { until: number; kind: 'truce' | 'pledge'; site?: string };
 export type Command =
-  | { type: 'order'; ids: string[]; pos: Pos; attack?: boolean; queue?: boolean; target?: string }
+  | {
+      type: 'order';
+      ids: string[];
+      pos: Pos;
+      attack?: boolean;
+      queue?: boolean;
+      target?: string;
+      by?: 'plan';
+      stance?: 'hold';
+    }
+  | { type: 'hold'; ids: string[]; by?: 'plan' }
+  | { type: 'plan'; text: string; steps: PlanStep[]; rules: PlanRule[] }
+  | { type: 'plan-answer'; choice: 'a' | 'b' }
+  | { type: 'plan-cancel'; step: string }
   | { type: 'recruit'; kind: Kind }
   | { type: 'ability'; id: string }
   | { type: 'rally'; pos: Pos }
@@ -187,5 +208,33 @@ export type State = {
     director: boolean;
     initialTrust: number;
     initialGrievance: number;
+  };
+  /** Empty until a captain's plan is accepted. Old battles leave this null. */
+  plan: ActivePlan | null;
+};
+export type ActivePlan = {
+  text: string;
+  steps: PlanStep[];
+  rules: PlanRule[];
+  cancelled: string[];
+  done: string[];
+  handed: string[];
+  warned: string[];
+  asked: string[];
+  seen: string[];
+  held: string[];
+  garrison: string[];
+  anchor: Record<string, Pos>;
+  waited: Record<string, number>;
+  sawTreaty: boolean;
+  sawKeep: boolean;
+  alerted: string[];
+  question: null | {
+    key: string;
+    step?: string;
+    kind: 'gone' | 'lost' | 'fail' | 'keep' | 'afford';
+    text: string;
+    a: string;
+    b: string;
   };
 };

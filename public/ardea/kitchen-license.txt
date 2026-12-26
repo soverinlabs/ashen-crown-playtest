@@ -1,0 +1,18 @@
+Ardea kitchen material credits
+
+The original kitchen geometry uses modified diffuse and OpenGL normal textures
+from these Poly Haven assets, released under CC0 1.0 Universal.
+
+Rough Plaster Broken
+https://polyhaven.com/a/rough_plaster_broken
+
+Weathered Brown Planks
+https://polyhaven.com/a/weathered_brown_planks
+
+Source license
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+
+HelenaRelief geometry and static occlusion are original to this project.
+Rebuild with scripts/vera-kitchen.py in Blender 5.3.1. In game, the mesh
+shares the kitchen's Lime material and the CC0 textures credited above.

@@ -25,6 +25,16 @@ import {
 import { accept, breakPact, chat, councilSites, diplomacyTick, say } from './diplomacy';
 import { income, observe } from './intelligence';
 import { runDirector } from './director';
+import {
+  answerPlan,
+  blankPlan,
+  blocksChase,
+  carry,
+  focusKind,
+  leavesDistrict,
+  noteHand,
+  overReserve,
+} from './plan';
 import { route } from './path';
 import { createState, emit, spawn } from './state';
 import type { Command, Order, Pos, Side, State, Unit } from './types';
@@ -195,6 +205,8 @@ export function command(s: State, side: Side, c: Command, record = true): string
     const materials = MATERIAL_COST[c.kind];
     if (s.timber[side] < materials.timber || s.stone[side] < materials.stone)
       return 'Capture a mill for timber or a quarry for stone.';
+    const reserved = overReserve(s, side, STATS[c.kind].cost, materials.timber, materials.stone);
+    if (reserved) return reserved;
     s.timber[side] -= materials.timber;
     s.stone[side] -= materials.stone;
     s.gold[side] -= STATS[c.kind].cost;
@@ -215,6 +227,7 @@ export function command(s: State, side: Side, c: Command, record = true): string
       return 'Invalid destination.';
     const units = s.units.filter((u) => u.side === side && c.ids.includes(u.id));
     if (!units.length) return 'Select your soldiers first.';
+    if (side === 'player' && c.by !== 'plan') noteHand(s, units.map((u) => u.id), c.pos, !!c.attack);
     if (
       c.target &&
       !s.units.some((u) => u.id === c.target && u.side === other(side)) &&
@@ -238,6 +251,7 @@ export function command(s: State, side: Side, c: Command, record = true): string
         type: c.attack ? ('attack' as const) : ('move' as const),
         pos,
         ...(c.target ? { target: c.target } : {}),
+        ...(c.stance === 'hold' ? { stance: 'hold' as const } : {}),
       };
       if (!c.queue) {
         u.orders = [];
@@ -295,6 +309,8 @@ export function command(s: State, side: Side, c: Command, record = true): string
         return 'Choose an undeveloped capital you control.';
       if (s.timber[side] < 25 || s.stone[side] < 15)
         return 'Development costs 25 timber and 15 stone.';
+      const reserved = overReserve(s, side, 0, 25, 15);
+      if (reserved) return reserved;
       s.timber[side] -= 25;
       s.stone[side] -= 15;
       seat.charter = c.kind;
@@ -318,6 +334,8 @@ export function command(s: State, side: Side, c: Command, record = true): string
     if (issue) return issue;
     if (s.gold[side] < 150 || s.timber[side] < 20)
       return 'An alliance costs 150 gold and 20 timber.';
+    const reserved = overReserve(s, side, 150, 20, 0);
+    if (reserved) return reserved;
     s.gold[side] -= 150;
     s.spent[side] += 150;
     s.timber[side] -= 20;
@@ -350,6 +368,7 @@ export function command(s: State, side: Side, c: Command, record = true): string
       squad.kind !== 'warden' ||
       squad.attackTarget ||
       s.gold[side] < 55 ||
+      overReserve(s, side, 55, 0, 0) ||
       s.sites.some((t) => distance(t, squad) < 8)
     )
       return 'Station Stonebinders on open ground with 55 gold.';
@@ -480,6 +499,47 @@ export function command(s: State, side: Side, c: Command, record = true): string
     finish(s, other(side));
     return null;
   }
+  if (c.type === 'hold') {
+    if (!Array.isArray(c.ids) || c.ids.length > ARMY_CAP) return 'Select your soldiers first.';
+    const units = s.units.filter((u) => u.side === side && c.ids.includes(u.id));
+    if (!units.length) return 'Select your soldiers first.';
+    if (side === 'player' && c.by !== 'plan')
+      noteHand(
+        s,
+        units.map((u) => u.id),
+        units[0],
+        false,
+      );
+    for (const u of units) {
+      u.orders = [{ type: 'attack', pos: { x: u.x, z: u.z }, stance: 'hold' }];
+      u.path = [];
+      u.attackTarget = null;
+    }
+    emit(s, { type: 'order', side, pos: { x: units[0].x, z: units[0].z }, text: 'Hold and shoot.' });
+    return null;
+  }
+  if (c.type === 'plan') {
+    // A spoken plan can chain more than eight orders. Rejecting it leaves the
+    // captain with nothing to follow and nothing to ask about.
+    if (side !== 'player' || !Array.isArray(c.steps) || c.steps.length > 32 || !Array.isArray(c.rules) || c.rules.length > 16)
+      return 'That plan is too long to follow.';
+    const replacing = s.plan != null;
+    s.plan = blankPlan(typeof c.text === 'string' ? c.text : '', c.steps, c.rules);
+    emit(s, {
+      type: 'captain',
+      side: 'player',
+      text: replacing ? "We'll follow that, and drop the plan we had." : "We'll follow that.",
+    });
+    return null;
+  }
+  if (c.type === 'plan-answer')
+    return c.choice === 'a' || c.choice === 'b' ? answerPlan(s, c.choice, command) : 'Choose one answer.';
+  if (c.type === 'plan-cancel') {
+    if (!s.plan || !s.plan.steps.some((step) => step.id === c.step)) return 'That step is already gone.';
+    if (!s.plan.cancelled.includes(c.step)) s.plan.cancelled.push(c.step);
+    emit(s, { type: 'captain', side: 'player', text: 'That step is cancelled.' });
+    return null;
+  }
   return 'Unknown command.';
 }
 function finish(s: State, winner: State['winner']) {
@@ -549,14 +609,21 @@ function unitsTick(s: State) {
       order = undefined;
     }
     const forcedMove = order?.type === 'move';
+    const holding = order?.stance === 'hold';
     const enemies = s.units.filter((v) => v.side !== u.side && v.hp > 0);
+    const preferred = focusKind(s, u);
     const target =
       !peace && !forcedMove
         ? enemies
             .filter((v) => distance(at(u), at(v)) <= STATS[u.kind].range)
-            .sort(
-              (a, b) => distance(at(u), at(a)) - distance(at(u), at(b)) || a.id.localeCompare(b.id),
-            )[0]
+            .sort((a, b) => {
+              const bias = (v: Unit) => (preferred && v.kind === preferred ? 0 : preferred ? 1 : 0);
+              return (
+                bias(a) - bias(b) ||
+                distance(at(u), at(a)) - distance(at(u), at(b)) ||
+                a.id.localeCompare(b.id)
+              );
+            })[0]
         : undefined;
     const fort =
       !peace && !forcedMove && !target
@@ -604,7 +671,7 @@ function unitsTick(s: State) {
         });
       }
     } else {
-      if (!peace && !order && u.kind !== 'kiln' && s.tick % 10 === 0) {
+      if (!holding && !peace && !order && u.kind !== 'kiln' && s.tick % 10 === 0 && !blocksChase(s, u)) {
         const nearby = enemies
           .filter((v) => distance(at(u), at(v)) < 10)
           .sort((a, b) => distance(at(u), at(a)) - distance(at(u), at(b)))[0];
@@ -614,7 +681,7 @@ function unitsTick(s: State) {
           u.path = route(u, pos);
         }
       }
-      if (order?.target && s.tick % 10 === 0) {
+      if (!holding && order?.target && s.tick % 10 === 0) {
         const chased =
           s.units.find((v) => v.id === order.target && v.hp > 0) ??
           s.sites.find((t) => t.id === order.target);
@@ -623,7 +690,7 @@ function unitsTick(s: State) {
           u.path = route(u, order.pos);
         }
       }
-      move(u, DT * (crowns.get('elderfen') === u.side ? 1.18 : 1));
+      if (!holding) move(u, DT * (crowns.get('elderfen') === u.side ? 1.18 : 1));
     }
     const home = s.sites.find(
       (t) =>
@@ -766,7 +833,7 @@ function sitesTick(s: State) {
         });
       site.owner = side;
       if (site.kind === 'seat') {
-        annex(site, s.sites);
+        if (!leavesDistrict(s, site.id)) annex(site, s.sites);
         const court = s.courts[site.id as keyof typeof s.courts];
         court.relations = Math.max(
           15,
@@ -818,6 +885,7 @@ export function step(s: State, ticks = 1): State {
         s.ai.nextVoice = s.tick + 450;
       }
     }
+    carry(s, command);
     unitsTick(s);
     if (s.winner) break;
     sitesTick(s);

@@ -10,6 +10,35 @@ import { AudioDirector } from './audio';
 import { atmosphere } from './atmosphere';
 import { COLORS, makeSite, makeWorld, material } from './world';
 
+export class SoftwareFrames {
+  private pending: WebGLSync | null = null;
+  private started = 0;
+  private resume = 0;
+
+  constructor(private context: WebGL2RenderingContext) {}
+
+  ready(now: number) {
+    if (this.pending) {
+      const status = this.context.clientWaitSync(this.pending, 0, 0);
+      if (status === this.context.TIMEOUT_EXPIRED) return false;
+      this.dispose();
+      if (now - this.started >= 100) this.resume = now + 65;
+    }
+    if (now < this.resume) return false;
+    this.started = now;
+    return true;
+  }
+
+  submitted() {
+    this.pending = this.context.fenceSync(this.context.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  }
+
+  dispose() {
+    if (this.pending) this.context.deleteSync(this.pending);
+    this.pending = null;
+  }
+}
+
 type Fx = {
   mesh: T.Mesh;
   start: number;
@@ -46,6 +75,9 @@ export class Battlefield {
   private intention: T.Mesh;
   private pathLine: T.Line;
   private signature = '';
+  private stillFrame = '';
+  private softwareFrames?: SoftwareFrames;
+  private loading = new Set<T.Texture>();
   pan = { x: -23, z: 3 };
   zoom = 1.72;
   reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -62,6 +94,8 @@ export class Battlefield {
       /swiftshader|llvmpipe|software rasterizer/i.test(
         gl.getParameter(gpu.UNMASKED_RENDERER_WEBGL),
       );
+    if (this.softwareRendering && gl instanceof WebGL2RenderingContext)
+      this.softwareFrames = new SoftwareFrames(gl);
     this.renderer.info.autoReset = false;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     this.renderer.shadowMap.enabled = true;
@@ -130,6 +164,10 @@ export class Battlefield {
         this.scene.add(fire);
       }
     }
+    this.scene.traverse((object) => {
+      if (object instanceof T.Mesh && object.material.map && !object.material.map.image)
+        this.loading.add(object.material.map);
+    });
     this.intention = new T.Mesh(
       new T.RingGeometry(5.7, 5.78, 64),
       new T.MeshBasicMaterial({
@@ -182,6 +220,7 @@ export class Battlefield {
     this.resize();
   }
   resize() {
+    this.stillFrame = '';
     const w = this.host.clientWidth,
       h = this.host.clientHeight;
     this.renderer.setSize(w, h);
@@ -304,6 +343,22 @@ export class Battlefield {
   }
   update(s: State, selection: Set<string>, dt: number, paused: boolean, alpha: number) {
     if (!paused) this.time += dt;
+    if (this.softwareFrames && !this.softwareFrames.ready(performance.now())) return;
+    if (paused) {
+      for (const map of this.loading) if (map.image) this.loading.delete(map);
+      const frame = [
+        s.tick,
+        s.journal.length,
+        s.events.length,
+        this.pan.x,
+        this.pan.z,
+        this.zoom,
+        this.loading.size,
+        ...selection,
+      ].join(':');
+      if (frame === this.stillFrame) return;
+      this.stillFrame = frame;
+    } else this.stillFrame = '';
     this.camera.zoom = this.zoom;
     this.camera.position.set(this.pan.x + 19, 50, this.pan.z + 50);
     this.camera.lookAt(this.pan.x, 0, this.pan.z);
@@ -512,6 +567,7 @@ export class Battlefield {
     this.renderer.info.reset();
     if (this.bloom.enabled) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
+    this.softwareFrames?.submitted();
   }
   quality(high: boolean) {
     this.world.quality(high);
@@ -523,6 +579,7 @@ export class Battlefield {
     this.resize();
   }
   dispose() {
+    this.softwareFrames?.dispose();
     this.observer.disconnect();
     this.audio.dispose();
     this.army.dispose();

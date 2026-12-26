@@ -1,0 +1,10 @@
+Rigged Female Knight and Arabian Horse by Grab3D, CC0 1.0.
+https://grab3d.com/models/characters/female-knight/
+https://grab3d.com/models/animals/arabian-horse/
+https://creativecommons.org/publicdomain/zero/1.0/
+Optimized for Ashen Crown with mesh simplification, animation resampling and reduced textures.
+Bark Brown 02 by Poly Haven, CC0. https://polyhaven.com/a/bark_brown_02
+
+Veyra uses Medieval Villager by Grab3D, CC0 1.0.
+https://grab3d.com/models/characters/medieval-villager/
+Simplified mesh, resampled animation and 1024px textures for browser play.

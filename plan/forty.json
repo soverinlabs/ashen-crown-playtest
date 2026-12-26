@@ -1,0 +1,1063 @@
+[
+  {
+    "id": 1,
+    "text": "See the east before I send the army",
+    "kind": "scouting",
+    "expect": {
+      "steps": [],
+      "rules": [],
+      "cannot": [
+        "no-fog"
+      ],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 2,
+    "text": "Send one moth to the east mine and bring it home without a fight",
+    "kind": "scouting",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "everyone",
+          "do": "recruit",
+          "kind": "moth",
+          "count": 1,
+          "start": {
+            "fact": "now"
+          },
+          "until": {
+            "fact": "squads",
+            "kind": "moth",
+            "cmp": ">=",
+            "n": 1
+          },
+          "id": "s1"
+        },
+        {
+          "ifFail": "ask",
+          "who": "one-moth",
+          "do": "move",
+          "place": "east-mine",
+          "start": {
+            "fact": "now"
+          },
+          "until": {
+            "fact": "done"
+          },
+          "after": "s1",
+          "id": "s2"
+        },
+        {
+          "ifFail": "ask",
+          "who": "one-moth",
+          "do": "move",
+          "place": "dawn",
+          "start": {
+            "fact": "now"
+          },
+          "until": {
+            "fact": "done"
+          },
+          "after": "s2",
+          "id": "s3"
+        }
+      ],
+      "rules": [
+        {
+          "rule": "dont-chase",
+          "who": "everyone"
+        }
+      ],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 3,
+    "text": "Tell me before she can afford a capital",
+    "kind": "scouting",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "everyone",
+          "do": "alert",
+          "start": {
+            "fact": "afford",
+            "side": "enemy"
+          },
+          "until": {
+            "fact": "done"
+          },
+          "id": "s1"
+        }
+      ],
+      "rules": [],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": true
+  },
+  {
+    "id": 4,
+    "text": "Ask the ruler of Redreach what he saw me do",
+    "kind": "scouting",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "everyone",
+          "do": "ask",
+          "place": "redreach",
+          "ruler": "redreach",
+          "start": {
+            "fact": "now"
+          },
+          "until": {
+            "fact": "done"
+          },
+          "id": "s1"
+        }
+      ],
+      "rules": [],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 5,
+    "text": "Kill her kiln crews before anyone else",
+    "kind": "attack",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "everyone",
+          "do": "attack",
+          "place": "enemy-kiln",
+          "start": {
+            "fact": "now"
+          },
+          "until": {
+            "fact": "never"
+          },
+          "id": "s1"
+        }
+      ],
+      "rules": [
+        {
+          "rule": "focus",
+          "kind": "kiln"
+        }
+      ],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 6,
+    "text": "Break Dusk Keep and do not get dragged into the field",
+    "kind": "attack",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "wardens",
+          "do": "attack",
+          "place": "dusk",
+          "start": {
+            "fact": "now"
+          },
+          "until": {
+            "fact": "never"
+          },
+          "id": "s1"
+        }
+      ],
+      "rules": [
+        {
+          "rule": "dont-chase",
+          "who": "everyone"
+        }
+      ],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 7,
+    "text": "Take Glasscourt and leave the mills and pits around it alone",
+    "kind": "attack",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "everyone",
+          "do": "capture",
+          "place": "glasscourt",
+          "start": {
+            "fact": "now"
+          },
+          "until": {
+            "fact": "holds",
+            "side": "player",
+            "place": "glasscourt"
+          },
+          "id": "s1"
+        }
+      ],
+      "rules": [
+        {
+          "rule": "leave-district",
+          "place": "glasscourt"
+        }
+      ],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 8,
+    "text": "Push through the middle and do not chase anyone who runs",
+    "kind": "attack",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "everyone",
+          "do": "attack",
+          "place": "middle",
+          "start": {
+            "fact": "now"
+          },
+          "until": {
+            "fact": "done"
+          },
+          "id": "s1"
+        }
+      ],
+      "rules": [
+        {
+          "rule": "dont-chase",
+          "who": "everyone"
+        }
+      ],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 9,
+    "text": "Win by the keep and stay off the 45 second clock",
+    "kind": "attack",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "wardens",
+          "do": "attack",
+          "place": "dusk",
+          "start": {
+            "fact": "now"
+          },
+          "until": {
+            "fact": "never"
+          },
+          "id": "s1"
+        }
+      ],
+      "rules": [
+        {
+          "rule": "no-seats"
+        }
+      ],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 10,
+    "text": "Fire the kilns only when her squads are bunched",
+    "kind": "attack",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "kilns",
+          "do": "attack",
+          "place": "cluster",
+          "start": {
+            "fact": "cluster",
+            "n": 2,
+            "within": 4
+          },
+          "until": {
+            "fact": "spread"
+          },
+          "id": "s1"
+        }
+      ],
+      "rules": [],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 11,
+    "text": "Hold this ground shoot and do not chase",
+    "kind": "defence",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "everyone",
+          "do": "hold",
+          "place": "here",
+          "start": {
+            "fact": "now"
+          },
+          "until": {
+            "fact": "never"
+          },
+          "id": "s1"
+        }
+      ],
+      "rules": [
+        {
+          "rule": "dont-chase",
+          "who": "everyone"
+        }
+      ],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 12,
+    "text": "If a squad drops under half health send it home",
+    "kind": "defence",
+    "expect": {
+      "steps": [],
+      "rules": [
+        {
+          "rule": "retreat-hurt",
+          "fraction": 0.5
+        }
+      ],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 13,
+    "text": "The commander must survive whatever else happens",
+    "kind": "defence",
+    "expect": {
+      "steps": [],
+      "rules": [
+        {
+          "rule": "keep-safe",
+          "who": "commander"
+        }
+      ],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 14,
+    "text": "Leave one squad on a capital so she cannot buy it",
+    "kind": "defence",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "one-warden",
+          "do": "hold",
+          "place": "buy-seat",
+          "start": {
+            "fact": "now"
+          },
+          "until": {
+            "fact": "never"
+          },
+          "id": "s1"
+        }
+      ],
+      "rules": [
+        {
+          "rule": "dont-chase",
+          "who": "one-warden"
+        }
+      ],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 15,
+    "text": "Fall back to the keep when her army shows up",
+    "kind": "defence",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "everyone",
+          "do": "move",
+          "place": "dawn",
+          "start": {
+            "fact": "enemies-near",
+            "place": "army",
+            "within": 14,
+            "cmp": ">=",
+            "n": 3
+          },
+          "until": {
+            "fact": "done"
+          },
+          "id": "s1"
+        }
+      ],
+      "rules": [],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 16,
+    "text": "Train moths until I have three then train Stonebinders",
+    "kind": "economy",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "everyone",
+          "do": "recruit",
+          "kind": "moth",
+          "count": 3,
+          "start": {
+            "fact": "now"
+          },
+          "until": {
+            "fact": "squads",
+            "kind": "moth",
+            "cmp": ">=",
+            "n": 3
+          },
+          "id": "s1"
+        },
+        {
+          "ifFail": "ask",
+          "who": "everyone",
+          "do": "recruit",
+          "kind": "warden",
+          "start": {
+            "fact": "now"
+          },
+          "until": {
+            "fact": "never"
+          },
+          "after": "s1",
+          "id": "s2"
+        }
+      ],
+      "rules": [],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 17,
+    "text": "Lock 150 gold and 20 timber for an alliance and spend the rest on troops",
+    "kind": "economy",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "everyone",
+          "do": "recruit",
+          "kind": "warden",
+          "start": {
+            "fact": "now"
+          },
+          "until": {
+            "fact": "never"
+          },
+          "id": "s1"
+        }
+      ],
+      "rules": [
+        {
+          "rule": "keep-back",
+          "gold": 150,
+          "timber": 20,
+          "stone": 0
+        }
+      ],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 18,
+    "text": "On each capital build a foundry if stone is short otherwise a market",
+    "kind": "economy",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "everyone",
+          "do": "charter",
+          "charter": "if-stone-short",
+          "start": {
+            "fact": "now"
+          },
+          "until": {
+            "fact": "never"
+          },
+          "id": "s1"
+        }
+      ],
+      "rules": [],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 19,
+    "text": "Raise a camp where the fight is then walk the Stonebinder out",
+    "kind": "economy",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "wardens",
+          "do": "camp",
+          "start": {
+            "fact": "now"
+          },
+          "until": {
+            "fact": "done"
+          },
+          "id": "s1"
+        }
+      ],
+      "rules": [],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 20,
+    "text": "Spend the supply drop on kiln crews not on a market",
+    "kind": "economy",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "everyone",
+          "do": "recruit",
+          "kind": "kiln",
+          "start": {
+            "fact": "cache"
+          },
+          "until": {
+            "fact": "squads",
+            "kind": "kiln",
+            "cmp": ">=",
+            "n": 2
+          },
+          "id": "s1"
+        }
+      ],
+      "rules": [
+        {
+          "rule": "no-market"
+        }
+      ],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 21,
+    "text": "Hold the middle until we own three capitals then fall back",
+    "kind": "timing",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "everyone",
+          "do": "hold",
+          "place": "middle",
+          "start": {
+            "fact": "now"
+          },
+          "until": {
+            "fact": "capitals",
+            "side": "player",
+            "cmp": ">=",
+            "n": 3
+          },
+          "id": "s1"
+        },
+        {
+          "ifFail": "ask",
+          "who": "everyone",
+          "do": "move",
+          "place": "dawn",
+          "start": {
+            "fact": "now"
+          },
+          "until": {
+            "fact": "done"
+          },
+          "id": "s2",
+          "after": "s1"
+        }
+      ],
+      "rules": [],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 22,
+    "text": "The moment the peace ends take the seat",
+    "kind": "timing",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "everyone",
+          "do": "capture",
+          "place": "nearest-seat",
+          "start": {
+            "fact": "treaty",
+            "active": false,
+            "edge": true
+          },
+          "until": {
+            "fact": "holds",
+            "side": "player",
+            "place": "nearest-seat"
+          },
+          "id": "s1"
+        }
+      ],
+      "rules": [],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 23,
+    "text": "Have the next moth arrive as the 45 second clock begins",
+    "kind": "timing",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "everyone",
+          "do": "sync-moth",
+          "start": {
+            "fact": "now"
+          },
+          "until": {
+            "fact": "done"
+          },
+          "id": "s1"
+        }
+      ],
+      "rules": [],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 24,
+    "text": "Hold the three kingdoms for the full 45 seconds and send everyone else to fight",
+    "kind": "timing",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "garrison",
+          "do": "hold",
+          "place": "here",
+          "start": {
+            "fact": "clock"
+          },
+          "until": {
+            "fact": "clock-held",
+            "seconds": 45
+          },
+          "id": "s1"
+        },
+        {
+          "ifFail": "ask",
+          "who": "fighters",
+          "do": "attack",
+          "place": "dusk",
+          "start": {
+            "fact": "clock"
+          },
+          "until": {
+            "fact": "clock-held",
+            "seconds": 45
+          },
+          "id": "s2"
+        }
+      ],
+      "rules": [
+        {
+          "rule": "dont-chase",
+          "who": "garrison"
+        }
+      ],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 25,
+    "text": "Step off when her wounded squads have gone home and not before",
+    "kind": "timing",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "everyone",
+          "do": "attack",
+          "place": "dusk",
+          "start": {
+            "fact": "wounded-home"
+          },
+          "until": {
+            "fact": "done"
+          },
+          "id": "s1"
+        }
+      ],
+      "rules": [],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 26,
+    "text": "Make her think the army is coming from the north",
+    "kind": "deception",
+    "expect": {
+      "steps": [],
+      "rules": [],
+      "cannot": [
+        "no-feint"
+      ],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 27,
+    "text": "Let her take this mill so her army clumps then hit the clump",
+    "kind": "deception",
+    "expect": {
+      "steps": [],
+      "rules": [],
+      "cannot": [],
+      "unclear": [
+        "which-mill"
+      ]
+    },
+    "must_ask": false
+  },
+  {
+    "id": 28,
+    "text": "Walk east and do not let that walk count as an attack",
+    "kind": "deception",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "everyone",
+          "do": "move",
+          "place": "east",
+          "start": {
+            "fact": "now"
+          },
+          "until": {
+            "fact": "done"
+          },
+          "id": "s1"
+        }
+      ],
+      "rules": [],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 29,
+    "text": "Make peace then break it the moment her army leaves the keep",
+    "kind": "deception",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "everyone",
+          "do": "truce",
+          "start": {
+            "fact": "now"
+          },
+          "until": {
+            "fact": "treaty",
+            "active": true
+          },
+          "id": "s1"
+        },
+        {
+          "ifFail": "ask",
+          "who": "wardens",
+          "do": "break-truce",
+          "place": "dusk",
+          "start": {
+            "fact": "army-left"
+          },
+          "until": {
+            "fact": "done"
+          },
+          "after": "s1",
+          "id": "s2"
+        }
+      ],
+      "rules": [],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 30,
+    "text": "Do not lose this squad whatever happens",
+    "kind": "people",
+    "expect": {
+      "steps": [],
+      "rules": [],
+      "cannot": [],
+      "unclear": [
+        "which-squad"
+      ]
+    },
+    "must_ask": false
+  },
+  {
+    "id": 31,
+    "text": "Have Redreach's Stonebinders hold Redreach not walk to my keep",
+    "kind": "people",
+    "expect": {
+      "steps": [],
+      "rules": [],
+      "cannot": [
+        "court-stands"
+      ],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 32,
+    "text": "Trade the wounded moth and keep the healthy one",
+    "kind": "people",
+    "expect": {
+      "steps": [],
+      "rules": [],
+      "cannot": [
+        "trade-first"
+      ],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 33,
+    "text": "In front of all six bind them to stay out of her reach",
+    "kind": "people",
+    "expect": {
+      "steps": [],
+      "rules": [],
+      "cannot": [
+        "public-cannot-bind"
+      ],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 34,
+    "text": "I will leave Glasscourt unclaimed for 60 seconds",
+    "kind": "treaties",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "everyone",
+          "do": "promise",
+          "place": "glasscourt",
+          "seconds": 60,
+          "start": {
+            "fact": "now"
+          },
+          "until": {
+            "fact": "done"
+          },
+          "id": "s1"
+        }
+      ],
+      "rules": [],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 35,
+    "text": "Stop the fighting at the mill and keep fighting everywhere else",
+    "kind": "treaties",
+    "expect": {
+      "steps": [],
+      "rules": [],
+      "cannot": [
+        "no-local-truce"
+      ],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 36,
+    "text": "She stops training moths but only while I hold the salt pit",
+    "kind": "treaties",
+    "expect": {
+      "steps": [],
+      "rules": [],
+      "cannot": [
+        "ban-while-i-hold"
+      ],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 37,
+    "text": "Pay her 10 gold every 30 seconds six times but only while I still hold Highmere",
+    "kind": "treaties",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "everyone",
+          "do": "pay",
+          "place": "highmere",
+          "count": 10,
+          "every": 30,
+          "times": 6,
+          "start": {
+            "fact": "now"
+          },
+          "until": {
+            "fact": "done"
+          },
+          "id": "s1"
+        }
+      ],
+      "rules": [],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 38,
+    "text": "This battle keep my word. Next battle buy the alliances while they still like me",
+    "kind": "long plans",
+    "expect": {
+      "steps": [],
+      "rules": [],
+      "cannot": [
+        "no-next-battle"
+      ],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 39,
+    "text": "New squads go to the camp. If the camp falls send them home instead",
+    "kind": "long plans",
+    "expect": {
+      "steps": [
+        {
+          "ifFail": "ask",
+          "who": "everyone",
+          "do": "rally",
+          "place": "camp",
+          "start": {
+            "fact": "now"
+          },
+          "until": {
+            "fact": "never"
+          },
+          "id": "s1"
+        }
+      ],
+      "rules": [],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  },
+  {
+    "id": 40,
+    "text": "Moths take seats kilns sit on our keep Stonebinders build camps and those jobs never mix",
+    "kind": "long plans",
+    "expect": {
+      "steps": [],
+      "rules": [
+        {
+          "rule": "jobs"
+        }
+      ],
+      "cannot": [],
+      "unclear": []
+    },
+    "must_ask": false
+  }
+]

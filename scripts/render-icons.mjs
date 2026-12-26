@@ -1,22 +1,23 @@
 // Bake the actual company miniatures with studio lighting for the recruitment dock.
 import { chromium } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
-const browser = await chromium.launch();
+const browser = await chromium.launch(
+  process.env.ASHEN_BROWSER ? { executablePath: process.env.ASHEN_BROWSER } : {},
+);
+const kinds = process.argv.slice(2);
 try {
   const page = await browser.newPage();
-  await page.goto('http://127.0.0.1:5180/@vite/client');
-  const images = await page.evaluate(async () => {
+  await page.goto(`${process.env.ASHEN_URL ?? 'http://127.0.0.1:5180'}/@vite/client`);
+  const images = await page.evaluate(async (only) => {
     const { company } = await import('/src/view/companies.ts');
     const T = await import('/node_modules/.vite/deps/three.js');
     const r = new T.WebGLRenderer({ antialias: true, alpha: true });
     r.setSize(192, 192);
     r.setClearColor(0, 0);
     const results = {};
+    const troops = ['warden', 'kiln', 'moth', 'commander', 'levy', 'archer', 'ram'];
     for (const kind of [
-      'warden',
-      'kiln',
-      'moth',
-      'commander',
+      ...troops,
       'gold',
       'stone',
       'timber',
@@ -26,11 +27,9 @@ try {
       'pause',
       'home',
       'crown',
-    ]) {
+    ].filter((kind) => !only.length || only.includes(kind))) {
       const scene = new T.Scene(),
-        actor = ['warden', 'kiln', 'moth', 'commander'].includes(kind)
-          ? company(kind, 0x43a898)
-          : { root: new T.Group() };
+        actor = troops.includes(kind) ? company(kind, 0x43a898) : { root: new T.Group() };
       const add = (shape, tone, x, y, z, sx, sy, sz) => {
         const mesh = new T.Mesh(
           shape,
@@ -111,8 +110,8 @@ try {
         add(gem, 0xc4533e, 0, 1.06, 1, 0.24, 0.28, 0.12);
       }
       scene.add(actor.root);
-      const aim = kind === 'moth' ? 0.05 : kind === 'kiln' ? 0.75 : 1.22;
-      const extent = kind === 'moth' ? 1.75 : 1.55;
+      const aim = kind === 'moth' ? 0.05 : kind === 'kiln' || kind === 'ram' ? 0.75 : 1.22;
+      const extent = kind === 'moth' || kind === 'ram' ? 1.75 : 1.55;
       const camera = new T.OrthographicCamera(-extent, extent, extent, -extent, 0.1, 30);
       camera.position.set(3, aim + 1.8, 4.8);
       camera.lookAt(0, aim, 0);
@@ -127,7 +126,7 @@ try {
       results[kind] = r.domElement.toDataURL('image/png').split(',')[1];
     }
     return results;
-  });
+  }, kinds);
   await mkdir('public/companies', { recursive: true });
   for (const [kind, data] of Object.entries(images))
     await writeFile('public/companies/' + kind + '.png', Buffer.from(data, 'base64'));

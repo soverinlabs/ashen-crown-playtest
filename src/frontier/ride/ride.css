@@ -1,0 +1,43 @@
+.fr-trail {
+  position: absolute;
+  bottom: 3%;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: pre;
+  font: 500 14px/1.6 var(--letters);
+  padding: 6px 28px;
+  color: #ffe5af;
+  background: linear-gradient(90deg, transparent, #08121cef 9% 91%, transparent);
+  pointer-events: none;
+  text-shadow: 0 1px 2px #000;
+}
+@media (max-width: 960px) {
+  .fr-trail {
+    font-size: 12px;
+    white-space: normal;
+    max-width: 48%;
+    text-align: center;
+  }
+}
+.fr-queen {
+  position: absolute;
+  transform: translate(-50%, -140%);
+  color: #fff0bf;
+  background: #501529ea;
+  border: 1px solid #cc9c54;
+  font: 600 13px/1.45 var(--letters);
+  padding: 0 9px;
+  pointer-events: none;
+}
+.fr-queen::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: calc(50% - 5px);
+  border: 5px solid transparent;
+  border-top-color: #ffce72;
+}
+
+.fr-field:has(.fr-trail:not([hidden])) .fr-notice {
+  bottom: calc(3% + 64px);
+}
