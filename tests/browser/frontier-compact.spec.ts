@@ -132,3 +132,17 @@ test('startup offers a lighter retry even when the game script cannot load', asy
   await expect(page.locator('#retry-low')).toBeVisible();
   await expect(page.locator('#retry-low')).toHaveAttribute('href', /seed=28&quality=low/);
 });
+
+test('street preview and campaign link back to each other without starting a save', async ({ page }) => {
+  test.setTimeout(150000);
+  await page.goto('/frontier.html?quality=low');
+  await page.getByRole('link', { name: /Street preview/ }).click({ timeout: 90000 });
+  await expect(page).toHaveURL(/frontier.html\?quality=low&street=1$/);
+  await expect(page.locator('.fr-enter')).toHaveText('Start street preview', { timeout: 45000 });
+  await page.getByRole('link', { name: 'Back to campaign' }).click();
+  await expect(page).toHaveURL(/frontier.html\?quality=low$/);
+  await expect(page.locator('.fr-enter')).toHaveText('Start campaign', { timeout: 45000 });
+  expect(
+    await page.evaluate(() => [localStorage.getItem('ashen.frontier.war'), localStorage.getItem('ashen.street.war')]),
+  ).toEqual([null, null]);
+});

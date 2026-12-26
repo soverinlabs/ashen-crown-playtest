@@ -1,5 +1,5 @@
 import type { Year } from '../../sim/year';
-import { reportKey, unbind, warKey } from './journal';
+import { reportKey, streetPreview, unbind, warKey } from './journal';
 import './threshold.css';
 
 export function threshold(
@@ -11,7 +11,16 @@ export function threshold(
   prepareStreet: () => void,
 ) {
   const enter = root.querySelector<HTMLButtonElement>('.fr-enter')!;
+  if (streetPreview) enter.textContent = 'Start street preview';
   enter.onclick = () => start(null);
+  const switchMode = document.createElement('a');
+  switchMode.className = 'fr-mode-link';
+  const target = new URL(location.href);
+  if (streetPreview) target.searchParams.delete('street');
+  else target.searchParams.set('street', '1');
+  switchMode.href = target.href;
+  switchMode.textContent = streetPreview ? 'Back to campaign' : 'Street preview · Separate save';
+  enter.after(switchMode);
   enter.insertAdjacentHTML(
     'afterend',
     '<nav class="fr-pace" aria-label="Campaign difficulty"><button aria-pressed="true" title="Standard opponent speed">Standard</button><button aria-pressed="false" title="More time between enemy orders">Relaxed</button></nav>',
@@ -43,14 +52,16 @@ export function threshold(
       back.hidden = false;
       back.textContent = `${saved.year.winner ? 'Open report' : 'Continue'} · ${saved.summary}`;
       message.textContent = saved.business;
-      enter.textContent = 'New campaign';
+      enter.textContent = streetPreview ? 'Restart street preview' : 'New campaign';
       enter.onclick = () => {
         if (storage().getItem(warKey) !== raw) {
           message.textContent = 'Your save changed. Reload before starting.';
           return;
         }
-        if (window.confirm('Replace your saved campaign when the opening decision appears?'))
-          start(raw);
+        const confirmText = streetPreview
+          ? 'Replace your street preview save? Your campaign will stay intact.'
+          : 'Replace your saved campaign when the opening decision appears?';
+        if (window.confirm(confirmText)) start(raw);
       };
       back.onclick = () => {
         try {

@@ -343,8 +343,15 @@ export function lastDay(
           ? 'Ardea · The harbor'
           : (line?.[3] ?? '');
     caption.classList.toggle('ard-lift', turn.live);
-    if (caption.textContent !== label) {
+    if ((caption.firstChild?.nodeValue ?? '') !== label) {
       caption.textContent = label;
+      if (streetPreview && street?.phase === 'done') {
+        const back = document.createElement('a');
+        back.className = 'fr-mode-link';
+        back.href = location.pathname;
+        back.textContent = 'Back to campaign';
+        caption.append(back);
+      }
       if (line) caption.dataset.speaker = line[2];
       else delete caption.dataset.speaker;
     }

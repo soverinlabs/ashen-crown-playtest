@@ -2,7 +2,7 @@
 
 [Play the Ardea campaign](https://ashen-crown-playtest.vercel.app/) in a desktop browser. Select **Start campaign** or **Continue**. The game stores your progress in this browser.
 
-[Try the street preview](https://ashen-crown-playtest.vercel.app/?street=1) to help Marcus with the cart. This encounter ends after the first street consequence and uses a separate save.
+[Try the street preview](https://ashen-crown-playtest.vercel.app/?street=1) to help Marcus with the cart, or select **Street preview** on the campaign title. This encounter ends after the first street consequence and uses a separate save.
 
 For the campaign locally, run `npm ci`, then `npm run dev`. Open [Ardea](http://127.0.0.1:5180/frontier.html) or the [street preview](http://127.0.0.1:5180/frontier.html?street=1). No local model server is required for Ardea.
 
@@ -12,7 +12,7 @@ Read the [December 26 street playtest brief](docs/ASHEN-PASS-01-R2-PLAYTEST.md) 
 
 Use Node.js 22.12 or later. Run `npm ci` and `npm run dev`, then open [the local street encounter](http://127.0.0.1:5180/frontier.html?street=1). Use [the same encounter on Vercel](https://ashen-crown-playtest.vercel.app/?street=1) for comparison. The campaign and preview have separate saves. A fresh browser needs its own checkpoint.
 
-The public baseline is commit `be45356`, bundle `frontier-C1Sct4ry.js`. The brief also describes an earlier local build. Its recordings and reference images stay on the original machine. If unavailable, record a fresh baseline and label any missing comparison.
+The original public baseline was commit `be45356`, bundle `frontier-C1Sct4ry.js`. The brief also describes an earlier local build. Its recordings and reference images stay on the original machine. If unavailable, record a fresh baseline and label any missing comparison.
 
 ## The Five Kingdoms
 

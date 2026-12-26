@@ -168,3 +168,24 @@
     padding: 7px 10px;
   }
 }
+
+.fr-flow .fr-mode-link {
+  display: block;
+  width: fit-content;
+  margin: 1vh auto 0;
+  padding: 6px 10px;
+  font: 600 clamp(14px, 1.1vw, 18px) var(--letters);
+  color: #ffdfa5;
+  text-underline-offset: 4px;
+  pointer-events: auto;
+}
+.fr-mode-link:is(:hover, :focus-visible) {
+  color: white;
+}
+@media (max-height: 360px) {
+  .fr-flow .fr-mode-link {
+    margin: 0 auto;
+    padding: 2px;
+    font-size: 12px;
+  }
+}
