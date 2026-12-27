@@ -1,5 +1,10 @@
 # Ashen Crown development checklist
 
+## Campaign environment
+
+- [x] Bring the Ardea lighting, terrain and riverbank detail into the regular map. Add deterministic scenery at the shipyards and inland valley. Keep existing routes, story triggers and save formats.
+- [ ] Review remaining settlements and wilderness separately before extending the district treatment.
+
 ## Frontier startup
 
 - [x] Link the campaign title to the separately saved street preview. Return to the campaign from its title or ending.

@@ -1,3 +1,4 @@
+import { ardeaDetail } from './ardea-detail';
 import { prepareFaces } from './faces';
 import type { FrontierContext } from '../types';
 import { loadIsland } from './island';
@@ -20,6 +21,9 @@ export async function mount(ctx: FrontierContext) {
   const faces = ctx.sim.year.household ? prepareFaces(ctx.scene) : undefined;
   const kitchen = ctx.sim.year.household ? loadKitchen() : undefined;
   const paving = ctx.sim.year.household ? loadMarketPaving() : undefined;
+  const turf = ctx.sim.year.household
+    ? loadMarketPaving('/materials/aerial_grass_rock.webp')
+    : undefined;
   const stone =
     ctx.terrain.solids && ctx.sim.year.household
       ? loadMarketPaving('/materials/medieval_blocks_03.webp')
@@ -35,7 +39,8 @@ export async function mount(ctx: FrontierContext) {
   const flare = procession(ctx, state);
   atmosphere(ctx);
   const firstMesh = ctx.scene.children.length;
-  const lane = landscape(ctx, state, await paving);
+  const lane = landscape(ctx, state, await paving, await turf);
+  if (ctx.terrain.island && ctx.sim.year.household) ardeaDetail(ctx);
   ruins(ctx, state);
   penitents(ctx);
   const settlement = towns(ctx, state, await kitchen);

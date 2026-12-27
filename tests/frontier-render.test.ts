@@ -13,6 +13,7 @@ import {
 } from 'three/webgpu';
 import { expect, it, vi } from 'vitest';
 import type { Frame, FrontierContext } from '../src/frontier/types';
+import { ardeaDetail } from '../src/frontier/world/ardea-detail';
 import { bands } from '../src/frontier/world/bands';
 import { atmosphere, sunward } from '../src/frontier/world/light';
 
@@ -72,6 +73,11 @@ it.each(['high', 'low'])('keeps %s ground shadows aligned when riding and revers
     }
   }
   const rider = position.clone();
+  ctx.mode = 'cinematic';
+  camera.position.set(3, 6, -108);
+  frame(1 / 120, (time += 1 / 120));
+  expect(key.target.position.distanceTo(new Vector3(0, 4, -69))).toBeLessThan(0.06);
+  ctx.mode = 'ground';
   ctx.shadowFocus = new Vector3(-8, 2, -86);
   frame(1 / 120, (time += 1 / 120));
   expect(key.target.position.distanceTo(new Vector3(-8, 5, -86))).toBeLessThan(0.04);
@@ -163,4 +169,30 @@ it('keeps street walls solid through reversals, a tile change and a distant surv
   step(16);
   island.view = undefined;
   step(16);
+});
+
+it('batches Ardea detail by site and keeps cart and mill lanes clear', () => {
+  const scene = new Scene();
+  ardeaDetail({ scene, terrain: { heightAt: () => 0 } } as FrontierContext);
+  expect(scene.children).toHaveLength(3);
+  for (const object of scene.children) {
+    const mesh = object as Mesh;
+    expect(mesh.castShadow).toBe(false);
+    expect(mesh.geometry.index!.count / 3).toBeLessThan(55000);
+    const position = mesh.geometry.getAttribute('position');
+    expect(position.array.every(Number.isFinite)).toBe(true);
+    let clearance = Infinity;
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i),
+        z = position.getZ(i);
+      const gap =
+        mesh.name === 'Market drains'
+          ? Math.abs(z)
+          : mesh.name === 'Mill verges'
+            ? Math.abs(x + 219.3)
+            : Math.abs(z + 70);
+      clearance = Math.min(clearance, gap);
+    }
+    expect(clearance).toBeGreaterThan(mesh.name === 'Mill verges' ? 2 : 3.4);
+  }
 });

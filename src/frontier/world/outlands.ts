@@ -16,6 +16,7 @@ import { upperFloors } from './frontage';
 import { quarter } from './ardea';
 import { flora } from './flora';
 import { pasture } from './pasture';
+import { districtDetail, foundry, shipyards } from './district-detail';
 import { docks } from './ferries';
 import { Solids } from '../ride/solids';
 import {
@@ -250,6 +251,7 @@ export function outlands(ctx: FrontierContext, stoneMap?: Texture) {
     awnings.computeBoundingSphere();
     awnings.visible = awnings.count > 0;
   }
+  const detailed = new Map<number, ReturnType<typeof districtDetail>>();
   const plans = new Map<number, ReturnType<typeof lots>>();
   const walks = new WeakMap<ReturnType<typeof lots>, (typeof pose.matrix)[]>();
   function connect(homes: ReturnType<typeof lots>, plots: ReturnType<typeof yards>) {
@@ -425,6 +427,7 @@ export function outlands(ctx: FrontierContext, stoneMap?: Texture) {
       entrances.push(...field.valleyDoors);
     }
     for (const m of batches) m.count = 0;
+    for (const group of detailed.values()) for (const m of group) m.visible = false;
     const nearby = [];
     for (const site of sites) {
       const { x, z, span } = site;
@@ -448,6 +451,15 @@ export function outlands(ctx: FrontierContext, stoneMap?: Texture) {
       }
       if (homes !== district) {
         const plots = yards(field, site.id, homes, ctx.terrain.heightAt);
+        if (!field.local && (site.id === shipyards || site.id === foundry)) {
+          let group = detailed.get(site.id);
+          if (!group) {
+            group = districtDetail(field, site.id, homes, plots);
+            ctx.scene.add(...group);
+            detailed.set(site.id, group);
+          }
+          for (const m of group) m.visible = true;
+        }
         for (const matrix of connect(homes, plots)) {
           if (paths.count >= paths.instanceMatrix.count) break;
           paths.setMatrixAt(paths.count++, matrix);
@@ -784,6 +796,30 @@ export function outlands(ctx: FrontierContext, stoneMap?: Texture) {
             pose.updateMatrix();
             trunks.setMatrixAt(trunks.count++, pose.matrix);
             solids.add('trunk', x, z, 0.22, scale);
+            // Tie the understorey to standing timber. Never scatter a second set of trunks.
+            const grove = settlements[foundry];
+            if (Math.abs(x - grove.x) < 134 && Math.abs(z - grove.z) < 134) {
+              for (let i = 0; i < 5 && shrubs.count + 2 <= shrubs.instanceMatrix.count; i++) {
+                const a = yaw + i * 2.4,
+                  r = 0.55 + i * 0.3;
+                const east = x + Math.cos(a) * r,
+                  north = z + Math.sin(a) * r;
+                const floor = field.floor(east, north);
+                if (Math.abs(floor - y) > 0.54 || field.street(east, north) < 3.5) continue;
+                const t = noise(east, north);
+                pose.position.set(east, floor - 0.09, north);
+                pose.scale.set(1.22 + t, 0.58 + 1.12 * t, 1);
+                for (const turn of [0, Math.PI / 2]) {
+                  pose.rotation.y = a + turn;
+                  pose.updateMatrix();
+                  shrubs.setColorAt(
+                    shrubs.count,
+                    tint.setHex(i % 3 ? 0x7e9c42 : 0xb7b354).multiplyScalar(shade),
+                  );
+                  shrubs.setMatrixAt(shrubs.count++, pose.matrix);
+                }
+              }
+            }
           },
           (x, z, y, scale, shade, yaw, region) => {
             if (region === 'desert' || region === 'marsh') {

@@ -135,11 +135,19 @@ export function atmosphere(ctx: FrontierContext) {
       .set(1, altitude, azimuth - slip * (0.064 + 0.049 * cold) + joined.value * 0.078)
       .normalize();
     const field = ctx.terrain.island;
+    // In the river shot the commander is a quarter kilometre off camera.
+    const onRiver =
+      campaign &&
+      ctx.mode === 'cinematic' &&
+      !ctx.shadowFocus &&
+      Math.abs(ctx.camera.position.x) < 32 &&
+      Math.abs(ctx.camera.position.z + 93) < 32;
     if (campaign && field) {
       // Only zoom changes the projection. Walking, riding and camera bob keep
       // the same texel size and depth bias in every settlement.
-      const street =
-        ctx.mode === 'cinematic'
+      const street = onRiver
+        ? 0.94
+        : ctx.mode === 'cinematic'
           ? 1 - smooth((ctx.camera.position.distanceTo(ctx.commander.position) - 32) / 60)
           : 1 - smooth((field.altitude - 16) / 58);
       if (street !== previousStreet) {
@@ -158,10 +166,13 @@ export function atmosphere(ctx: FrontierContext) {
       fill.groundColor.lerpColors(ground, sandstone, daylight);
     }
     if (field) {
-      const p = ctx.shadowFocus ?? field.view ?? ctx.commander.position;
-      const y =
-        ctx.shadowFocus?.y ??
-        (field.view ? ctx.terrain.heightAt(p.x, p.z) : ctx.commander.position.y);
+      const p = onRiver
+        ? { x: 0, z: -69 }
+        : (ctx.shadowFocus ?? field.view ?? ctx.commander.position);
+      const y = onRiver
+        ? 1
+        : (ctx.shadowFocus?.y ??
+          (field.view ? ctx.terrain.heightAt(p.x, p.z) : ctx.commander.position.y));
       // Snap displacement in the light's projection, not world coordinates.
       // A local delta also keeps small sun rotations local far from the origin.
       const lens = key.shadow.camera;
@@ -349,7 +360,20 @@ export function atmosphere(ctx: FrontierContext) {
     .max(0)
     .mul(overhead.mul(-0.48).add(1));
   // The overview keeps its own unlit atlas.
+  // Preserve local silhouettes at water level and leave distant ridges in haze.
+  const clarity = campaign
+    ? mix(
+        smoothstep(34, 130, distance).mul(0.54).add(0.46),
+        1,
+        smoothstep(
+          50,
+          85,
+          cameraPosition.xz.distance(vec2(0, -89)).min(cameraPosition.xz.distance(vec2(-237, 8))),
+        ),
+      )
+    : 1;
   const mist = distance
+    .mul(clarity)
     .mul(hollow.mul(island ? 0.0031 : 0.00138).add(0.00095))
     .add(island ? 0.008 : 0)
     .negate()

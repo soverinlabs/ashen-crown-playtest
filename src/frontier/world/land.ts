@@ -483,7 +483,12 @@ function chaff() {
   return texture(map);
 }
 
-export function landscape(ctx: FrontierContext, witness: Witness, marketMap?: Texture) {
+export function landscape(
+  ctx: FrontierContext,
+  witness: Witness,
+  marketMap?: Texture,
+  turf?: Texture,
+) {
   const { atlas, lane, litter } = map(ctx);
   const { geometry, soundings, frozen, breach, columns, rows } = surface(ctx, witness);
   if (!ctx.terrain.island) ranges(ctx);
@@ -686,7 +691,24 @@ export function landscape(ctx: FrontierContext, witness: Witness, marketMap?: Te
       mix(vec3(1), wear, kitchen),
       mix(vec3(1), thresholdStone, forecourt),
     );
-    apronShadow = forecourt.mul(market, 0.55);
+    // Traffic polishes the raised centres of stones. Recesses collect dark silt
+    // and broken strips of sky in the gutters beneath the eaves.
+    const gutter = plaza.y.abs().sub(3.98).abs();
+    const drain = smoothstep(0.1, 0.63, gutter.add(grain.mul(0.39))).oneMinus();
+    const damp = smoothstep(0.46, 0.68, brush.g.add(fleck.r.mul(0.24), dust.r.mul(0.09))).mul(
+      drain.max(shoulder.mul(0.44)),
+      fine,
+    );
+    const low = smoothstep(0.045, 0.21, baseStone.g).oneMinus();
+    const sheen = cameraPosition.sub(positionWorld).normalize().y.abs().oneMinus().pow2();
+    const pool = smoothstep(0.36, 0.74, damp.add(low.mul(0.26))).mul(damp);
+    kitchenStone = kitchenStone
+      .mul(
+        vec3(1).sub(vec3(0.68, 0.53, 0.41).mul(damp)),
+        low.mul(-0.48, fine).add(1, polish.mul(0.38), crown.mul(fine, 0.09)),
+      )
+      .add(vec3(0.13, 0.2, 0.27).mul(pool, sheen, low.add(0.19)));
+    apronShadow = boulevard.mul(fine, 0.58);
     // Distance from the bottom tread and the iron-bound chest. Round each
     // corner inside its footprint so the shade fades around the ends.
     const tread = plaza.sub(vec2(-1.515, 5.39)).abs().sub(vec2(0.65, 0.2)).max(0).length();
@@ -883,6 +905,36 @@ export function landscape(ctx: FrontierContext, witness: Witness, marketMap?: Te
     );
     stream(ctx, land);
   }
+  if (turf) {
+    // World scale stays fixed across the flyover, street and tactical cameras.
+    // One bundled rocky meadow supplies gravel relief as well as living turf.
+    const river = smoothstep(30, 48, point.x.abs())
+      .oneMinus()
+      .mul(smoothstep(45, 76, point.y.add(70).abs()).oneMinus());
+    const town = smoothstep(54, 70, plaza.x.sub(13).abs().max(plaza.y.sub(18).abs())).oneMinus();
+    const local = town
+      .max(river)
+      .mul(
+        smoothstep(60, 144, positionWorld.distance(cameraPosition)).oneMinus(),
+        overhead.oneMinus(),
+        snow.oneMinus(),
+        smoothstep(-0.18, 0.34, height),
+      );
+    const uv = point.add(brush.rg.mul(0.71)).div(11);
+    const sod = texture(turf, uv).rgb;
+    const chip = texture(turf, vec2(point.y, point.x.negate()).div(3.75)).g;
+    const grit = sod.g.mul(3.6).add(chip.mul(1.62)).clamp(0.25, 1.86);
+    const dampBank = smoothstep(0.1, 2.65, height.add(grain.mul(1.6)))
+      .oneMinus()
+      .mul(river);
+    const verge = smoothstep(0.2, 0.67, mask.r.add(grain.mul(0.38))).oneMinus();
+    const moss = verge.mul(smoothstep(0.4, 0.68, broad.g.add(grain.mul(0.42), sod.g.mul(0.43))));
+    const mottled = mix(vec3(grit), sod.mul(vec3(4.4, 5.2, 4.8)).add(0.11), moss.mul(0.65));
+    const finish = mix(vec3(1), mottled, local.mul(market.oneMinus(), 0.91)).mul(
+      vec3(1).sub(vec3(0.64, 0.53, 0.43).mul(dampBank, local)),
+    );
+    land.colorNode = land.colorNode.mul(finish);
+  }
   const valley = new Mesh(geometry, land);
   const spread = (value: number) =>
     (value & 1) | ((value & 2) << 1) | ((value & 4) << 2) | ((value & 8) << 3);
@@ -921,22 +973,64 @@ export function landscape(ctx: FrontierContext, witness: Witness, marketMap?: Te
   const chop = paint.sample(course.mul(vec2(0.28, 0.54)).add(ripples.rg.mul(0.055))).g;
   const wake = paint.sample(course.mul(vec2(0.154, 0.032)).add(waves.rg.mul(0.09)));
   const turbulence = crest.add(chop.sub(0.5).mul(0.42), wake.r.sub(0.5).mul(0.37));
-  const reflected = view.y.abs().add(turbulence.mul(0.22)).max(0.003);
+  // A short wind wave crossing the current. Measure its signed slope rather than
+  // treating a high point on the wave as a tilted mirror.
+  const windUV = point
+    .mul(vec2(0.17, 0.72))
+    .add(point.x.mul(0.14), waves.rg.mul(0.09), vec2(clock.mul(0.037), clock.mul(-0.23)));
+  const harbor =
+    ctx.terrain.island && ctx.sim.year.household
+      ? smoothstep(44, 74, point.y.add(70).abs()).oneMinus()
+      : float(0);
+  const waveSlope = paint
+    .sample(windUV)
+    .r.sub(paint.sample(windUV.add(vec2(0, 0.029))).r)
+    .mul(0.44, harbor, smoothstep(35, 96, cameraPosition.distance(positionWorld)).oneMinus())
+    .add(turbulence.mul(harbor.mul(-0.06).add(0.22)));
+  const reflected = view.y.abs().add(waveSlope).clamp(0.003, 1);
+  const grazing = view.y.abs().add(waveSlope.mul(0.24)).clamp().oneMinus().pow(5);
+  const crestLight = waveSlope.div(waveSlope.abs().add(0.021)).mul(0.42, harbor).add(1);
   const offset = point.y.sign().mul(70).sub(point.y);
   const travel = offset.sub(view.z.sign().mul(3.3)).div(view.z.abs().max(0.01)).mul(view.z.sign());
-  const reflectedX = point.x.add(travel.mul(view.x.add(turbulence.mul(0.09))));
+  const reflectedX = point.x.add(
+    travel.mul(
+      view.x.add(
+        mix(turbulence.mul(0.09), waveSlope.mul(view.z, view.y.abs().mul(0.54).add(0.194)), harbor),
+      ),
+    ),
+  );
   const bounce = reflectedX.abs();
   const under = smoothstep(2.9, 4.8, offset.abs()).oneMinus();
   const open = smoothstep(0, 1, closedFord.mul(point.y)).oneMinus();
-  const mirrored = smoothstep(2.84, 3.31, travel.mul(reflected).add(bounce.pow2().mul(0.005)))
+  // Intersect the bent ray with the three openings, parapet and projecting piers.
+  // The back of each arch remains in shade even where the sky shows through.
+  const archHeight = bounce
+    .lessThan(7)
+    .select(bounce.pow2().mul(-0.05).add(1.57), bounce.sub(11).pow2().mul(-0.119).add(1.02));
+  const hitY = travel.mul(reflected);
+  const archShade = smoothstep(-0.16, 0.13, hitY.sub(archHeight)).mul(0.57).add(0.43);
+  const mirrored = smoothstep(
+    mix(2.84, 3.16, harbor),
+    mix(3.31, 3.48, harbor),
+    hitY.add(bounce.pow2().mul(0.005)),
+  )
     .oneMinus()
     .mul(smoothstep(0, 0.05, travel), smoothstep(16, 19, bounce).oneMinus())
+    .mul(mix(1, archShade, harbor))
     .max(under)
     .mul(open);
   const surfaceColor = mix(
-    mix(vec3(0.015, 0.026, 0.024), vec3(0.004, 0.016, 0.029), depth),
-    vec3(0.17, 0.225, 0.26),
-    reflected.mul(-6).exp().add(turbulence.mul(0.13)).mul(meander.g.mul(0.33).add(0.71)),
+    mix(
+      mix(vec3(0.015, 0.026, 0.024), vec3(0.004, 0.016, 0.029), depth),
+      vec3(0.17, 0.225, 0.26),
+      reflected.mul(-6).exp().add(turbulence.mul(0.13)).mul(meander.g.mul(0.33).add(0.71)),
+    ),
+    mix(
+      mix(vec3(0.042, 0.063, 0.041), vec3(0.009, 0.043, 0.051), depth),
+      mix(vec3(0.21, 0.36, 0.48), vec3(0.62, 0.56, 0.43), grazing),
+      grazing.mul(0.554).add(0.078).mul(meander.g.mul(0.32).add(0.8)),
+    ).mul(crestLight),
+    harbor,
   );
   const glints = smoothstep(0.36, 0.63, turbulence).mul(
     sparkle,
@@ -1143,7 +1237,7 @@ export function landscape(ctx: FrontierContext, witness: Witness, marketMap?: Te
           smoothstep(0.8, 4.9, pier.add(warp.mul(0.14))),
           shearZone.oneMinus(),
         ),
-        vec3(1, 0.49, 0.15).mul(streaks, 2.3),
+        vec3(1, 0.49, 0.15).mul(streaks, crestLight, mix(2.3, open.mul(2.55), harbor)),
       ),
     gap.select(torn, stressed),
     frozen,
@@ -1189,7 +1283,23 @@ export function landscape(ctx: FrontierContext, witness: Witness, marketMap?: Te
     );
     const shade = smoothstep(0.7, 3.7, hull).min(smoothstep(-0.28, 0.93, dock));
     const waterTint = mix(color(0x183d4b), color(0x417779), swell.g).mul(shade.mul(0.58).add(0.42));
-    sea.colorNode = mix(waterTint, color(0xa2c4b8), foam.mul(shade).max(froth)).mul(
+    // Blend out offshore. Use the existing wave field for a broken sky reflection and sun path.
+    const berth = landings[1];
+    const harborLight = smoothstep(65, 120, point.distance(vec2(berth.x, berth.z))).oneMinus();
+    const ripples = point
+      .mul(vec2(0.19, 0.63))
+      .add(wave.rg.mul(0.13), vec2(clock.mul(0.067), clock.mul(-0.17)));
+    const peak = paint.sample(ripples).r;
+    const tilt = vec2(
+      peak.sub(paint.sample(ripples.add(vec2(0.034, 0))).r),
+      peak.sub(paint.sample(ripples.add(vec2(0, 0.034))).r),
+    );
+    const angle = view.y.abs().add(tilt.dot(view.xz).mul(0.48)).clamp().oneMinus().pow(4);
+    const sky = mix(vec3(0.24, 0.42, 0.54), vec3(0.91, 0.76, 0.53), sparkle);
+    const glint = smoothstep(0.08, 0.21, tilt.y.abs()).mul(sparkle, 1.36);
+    const reflectedSea = mix(waterTint, sky, angle.mul(0.73).add(0.07)).add(glint);
+    const seaColor = mix(waterTint, reflectedSea, harborLight.mul(shade));
+    sea.colorNode = mix(seaColor, color(0xa2c4b8), foam.mul(shade).max(froth)).mul(
       nightfall.mul(-0.69).add(1),
     );
     // The two water shaders must never compete for depth during the river flyover.

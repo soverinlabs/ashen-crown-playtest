@@ -700,7 +700,36 @@ function bridges(
           [index + 1, arch(index + 1), edge],
           [index + 1, next, edge],
         );
-        span.beam(trim, [index, arch(index), edge], [index + 1, arch(index + 1), edge], 0.38, 0.34);
+        if (north === -70 && ctx.terrain.island && ctx.sim.year.household) {
+          // Keep the projecting arch stones on the same breakaway span as the wall.
+          const offset = Math.abs(index + 0.5);
+          const key = offset === 0.5 || Math.abs(offset - 11) === 0.5;
+          const face = edge + side * 0.13;
+          const stone = key ? trim : [0xad9877, 0x998773, 0xb29e86][Math.abs(index) % 3];
+          span.beam(
+            0x484239,
+            [index, arch(index), edge],
+            [index + 1, arch(index + 1), edge],
+            0.44,
+            0.26,
+          );
+          span.beam(
+            stone,
+            [index + 0.028, arch(index) + 0.07, face],
+            [index + 0.972, arch(index + 1) + 0.07, face],
+            key ? 0.73 : 0.49,
+            key ? 0.45 : 0.32,
+          );
+          span.beam(trim, [index, level - 0.15, face], [index + 1, next - 0.15, face], 0.15, 0.53);
+        } else {
+          span.beam(
+            trim,
+            [index, arch(index), edge],
+            [index + 1, arch(index + 1), edge],
+            0.38,
+            0.34,
+          );
+        }
         span.block(ashlar, index + 0.5, level + 0.35, edge, 1.01, 0.79, 0.46);
         span.block(trim, index + 0.5, level + 0.79, edge, 1.01, 0.16, 0.58);
       }
