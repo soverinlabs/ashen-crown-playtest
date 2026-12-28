@@ -2,6 +2,9 @@
 
 ## Vera and Riverside
 
+- [x] Return campaign movement at the cart after the guard clears the road or the cart wedges, including when all keys are released.
+- [x] Let players steer the campaign cart by its handles. Blocking payroll exposes the purse. Blocking only the cage opens an early chance to hear Marcus at either wheel.
+
 - [x] Extend the island scenery across settlements, roads, rivers and the prison grounds. Keep the normal campaign and the separate Street preview save slots.
 - [x] Connect the bakery, wagon encounter and Riverside custody routes in Street preview. When Marcus recovers the flour, show him carry it to the cart before the kitchen offers a trade.
 - [ ] Keep G0 and whole-map acceptance open pending player feedback and full visual and performance evidence.

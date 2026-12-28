@@ -727,3 +727,34 @@ test('walking past the posted order does not grant the service number', () => {
   reload();
   expect(day().evidence).toBeUndefined();
 });
+
+test.each([
+  ['day-turn-180:180:75', true],
+  ['day-turn-180:0:0', false],
+  ['day-turn-180:95:45', false],
+  ['day-turn-0:0:0', false],
+] as const)('%s opens early contact only when payroll escapes', (turn, early) => {
+  const { act, day, road, skip, reload } = street();
+  expect(act(turn)).toBeNull();
+  expect(act('day-street')).toBeNull();
+  expect(act('day-follow')).toBeNull();
+  skip(2);
+  reload();
+  expect(road().earlyHearing).toBe(early);
+  expect(pursuitAction(day(), 18, -0.68, 0)).not.toBe('day-hear-left');
+  expect(pursuitAction(day(), 18, -0.68, -1.57) === 'day-hear-left').toBe(early);
+  if (early) {
+    expect(act('day-hear-left')).toBeNull();
+    reload();
+    expect(day().leadSource).toBe('marcus');
+  }
+});
+
+test('missing the early wheel leaves the normal pursuit available', () => {
+  const { act, road, skip } = street();
+  expect(act('day-turn-180:180:75')).toBeNull();
+  expect(act('day-street')).toBeNull();
+  expect(act('day-follow')).toBeNull();
+  skip(5);
+  expect(road()).toMatchObject({ earlyHearing: false, canHear: false, canTrail: true });
+});

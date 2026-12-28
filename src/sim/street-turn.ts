@@ -7,7 +7,7 @@ export function kitchenTurn() {
   return { travel: 0, across: 0, speed: 0.84, yaw: 0, rolled: 0, guard: 3.7, gripped: true };
 }
 export type KitchenTurn = ReturnType<typeof kitchenTurn>;
-export type TurnInput = { steer: number; push: boolean; brace: boolean; grip: boolean };
+export type TurnInput = { steer: number; push: boolean; brace: boolean; grip: boolean; aiming?: boolean };
 
 // Walk around the shafts before closing on the flank left open by the turn.
 const post = { x: -250.2, z: 1.6 };
@@ -76,7 +76,7 @@ export function rollTurn(
     c.across = z;
     c.rolled += distance;
   }
-  c.guard = Math.max(c.travel + 1.16, c.guard - dt * 1.16);
+  c.guard = Math.max(c.travel + 1.16, c.guard - dt * (input.aiming ? 0.42 : 1.16));
 }
 
 export interface StreetAid {

@@ -36,10 +36,9 @@ export function contestedTurn(ctx: FrontierContext, group: Group, encounter = fa
   const event = newStreet(encounter);
   const aid = streetAid();
   const cart = kitchenTurn();
-  if (encounter) {
-    cart.speed = 0.15;
-    cart.gripped = false;
-  }
+  cart.speed = encounter ? 0.15 : 0;
+  cart.gripped = !encounter;
+  let aiming = !encounter;
   const { body, roll } = wagon(false, false, true);
   const guard = actor(
     0x653447,
@@ -244,12 +243,15 @@ export function contestedTurn(ctx: FrontierContext, group: Group, encounter = fa
     }
     live = true;
     const pressedKey = (key: string) => keys.has(key) || dragged.includes(key);
-    const input = {
+    const input: TurnInput = {
       grip: cart.gripped,
       steer: Number(pressedKey('KeyA')) - Number(pressedKey('KeyD')),
       push: pressedKey('KeyW'),
       brace: pressedKey('KeyS'),
     };
+    // Give the player time to read the two lanes. The guard still closes in.
+    if (input.push || input.steer || input.brace || !input.grip) aiming = false;
+    input.aiming = aiming;
     remainder += dt;
     if (encounter) {
       while (remainder >= 1 / 60) {
@@ -325,6 +327,7 @@ export function contestedTurn(ctx: FrontierContext, group: Group, encounter = fa
         flanking = false;
       }
       if (flanking) {
+        const before = p.x;
         if (!alongside && p.x > rear) {
           againstHandle = p.x >= hx;
           p.x = Math.max(rear, Math.min(p.x, hx));
@@ -332,7 +335,10 @@ export function contestedTurn(ctx: FrontierContext, group: Group, encounter = fa
         if (input.push || reaching) {
           if (Math.abs(p.z - side) < 0.04) alongside = true;
           const target = aid.phase === 'cover' && aid.pushReady ? -254.1 : -257.8;
-          stepTo(alongside && !reaching ? target : rear, side, facing, dt);
+          // A moving handle can already have pushed us back this frame.
+          // Spend only the remaining stride on walking around the wheel.
+          const walkTime = Math.max(0, dt - Math.abs(p.x - before) / 1.9);
+          stepTo(alongside && !reaching ? target : rear, side, facing, walkTime);
         } else stride = 0;
         return heading;
       }
@@ -554,14 +560,16 @@ export function contestedTurn(ctx: FrontierContext, group: Group, encounter = fa
       if (encounter && live) return streetLabel(event, cart);
       if (returning) {
         if (hit.pay && hit.prison) return 'Both wagons must wait for the escort.';
-        if (hit.prison) return 'The cage must go around. The pay wagon is clear.';
+        if (hit.prison) return 'The pay wagon got through. Get beside Marcus before the guard returns.';
         if (hit.pay) return 'The pay wagon is exposed. The cage can pass.';
         return 'The guard cleared the road. Reach the wages before the escort.';
       }
       if (reaching) return 'Moving to the handles · E to cancel';
       if (!cart.gripped) return 'W · Slip past the guard   E · Grip the cart again';
       if (!hit.pay && !hit.prison)
-        return 'Break the escort’s line   W · Push   A/D · Steer   E · Let go';
+        return 'Break the escort’s line   W straight for wages · W + A for Marcus · A/D Steer';
+      if (hit.pay && hit.prison && cart.yaw > 0 && cart.speed > 0)
+        return 'Both lanes blocked · Keep turning for Marcus or brace here';
       const target = hit.pay && hit.prison ? 'Both lanes' : hit.pay ? 'Pay wagon' : 'Prison wagon';
       return (
         target +

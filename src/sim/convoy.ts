@@ -1,4 +1,5 @@
 import { intakeEnd, intakeRoad } from './intake-road';
+import { lanes } from './street-turn';
 import type { Household } from './household';
 
 type Day = NonNullable<Household['day']>;
@@ -29,6 +30,9 @@ export function convoy(day: Day, now: number) {
       : Math.min(stop, permitAge)
     : age;
   const grainAge = supply ? grainStart + watchAge : age;
+  // Leaving payroll open draws the escort away from the cage until the first bend.
+  const wedge = day.stage === 'follow' && !day.street && day.turn && age < 5 && lanes(day.turn);
+  const earlyHearing = !!wedge && wedge.prison && !wedge.pay;
   const distanceX = (day.street?.cageX ?? -252) + age * 1.76;
   // The independent payroll encounter still owns its old exchange point.
   const precinct = day.street && !day.street.free ? intakeRoad(distanceX) : undefined;
@@ -50,7 +54,8 @@ export function convoy(day: Day, now: number) {
     untilIntake: Math.max(0, arrival - age),
     canBlock: day.stage === 'follow' && day.blockedAt === undefined && age < stop,
     canTrail: day.stage === 'follow' && day.trailedAt === undefined && age >= 5 && age < stop,
-    canHear:
+    earlyHearing,
+    canHear: earlyHearing ||
       day.stage === 'follow' &&
       ((blocked && age >= stop) ||
         (day.trailedAt !== undefined && age >= (day.decoyAt !== undefined ? 7 : 12) && age < 15)),

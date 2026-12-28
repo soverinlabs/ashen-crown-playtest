@@ -36,13 +36,15 @@ export function streetGrip(
   };
   grip.onpointerdown = (ev) => {
     const e = turn.encounter;
-    if (!e || !turn.live || drag || !ev.isPrimary || ev.button !== 0) return;
+    if (!turn.live || drag || !ev.isPrimary || ev.button !== 0) return;
     ev.preventDefault();
     ev.stopPropagation();
     const kind = grip.dataset.load === 'crate' ? 'crate' : 'cart';
-    if (!(kind === 'crate' ? e.duty?.shared : turn.cart.gripped || e.reaching))
-      streetKey(e, turn.cart);
-    if (!(kind === 'crate' ? e.duty?.shared : turn.cart.gripped || e.reaching)) return;
+    if (e) {
+      if (!(kind === 'crate' ? e.duty?.shared : turn.cart.gripped || e.reaching))
+        streetKey(e, turn.cart);
+      if (!(kind === 'crate' ? e.duty?.shared : turn.cart.gripped || e.reaching)) return;
+    } else if (!turn.cart.gripped) return;
     drag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, fx, fy, kind };
     grip.setPointerCapture(ev.pointerId);
     window.addEventListener('blur', release);
@@ -62,36 +64,34 @@ export function streetGrip(
     const d = e?.duty;
     const crate = d?.stage === 'work';
     const c = turn.cart;
-    if (
-      !active ||
-      !e ||
-      !d ||
-      e.phase === 'done' ||
-      d.stage === 'return' ||
-      (crate
-        ? d.progress >= crateDrop.progress || !atCrate(e)
-        : !c.gripped && !e.reaching && !gripRange(e, c))
-    ) {
+    const available = e
+      ? d && e.phase !== 'done' && d.stage !== 'return' &&
+        (crate ? d.progress < crateDrop.progress && atCrate(e) : c.gripped || e.reaching || gripRange(e, c))
+      : c.gripped;
+    if (!active || !available) {
       release();
-      grip.hidden = true;
+      if (!grip.hidden) grip.hidden = true;
       return;
     }
     const kind = crate ? 'crate' : 'cart';
-    const held = crate ? d.shared : c.gripped || e.reaching;
+    const held = crate ? d.shared : c.gripped || e?.reaching;
     if (drag && (drag.kind !== kind || !held || document.querySelector('dialog[open]'))) release();
     const dx = crate ? -1 : Math.cos(c.yaw),
       dz = crate ? 0 : -Math.sin(c.yaw);
-    const x = crate ? e.worker.x - 0.625 : e.cart.x - dx;
-    const z = crate ? e.worker.z : e.cart.z - dz;
+    const axle = e?.cart ?? turn.body.position;
+    const x = crate && e ? e.worker.x - 0.625 : axle.x - dx;
+    const z = crate && e ? e.worker.z : axle.z - dz;
     const h = crate ? 1.08 : 0.93;
     const p = project({ x, z }, h),
       q = project({ x: x + dx, z: z + dz }, h);
     fx = (q.x - p.x) * innerWidth;
     fy = (p.y - q.y) * innerHeight;
-    grip.hidden = false;
+    if (grip.hidden) grip.hidden = false;
     if (grip.dataset.load !== kind) {
       grip.dataset.load = kind;
-      hint.textContent = crate ? 'Drag toward the counter' : 'Drag to push · Pull back to brace';
+      hint.textContent = crate ? 'Drag toward the counter'
+        : e ? 'Drag to push · Pull back to brace'
+        : 'Drag left for wages · Up-left for Marcus · Pull back to brace';
       grip.setAttribute(
         'aria-label',
         crate ? 'Carry the crate toward the kitchen' : 'Push, steer or brace the cart',

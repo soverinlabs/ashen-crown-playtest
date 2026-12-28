@@ -2332,7 +2332,7 @@ export function mount(ctx: FrontierContext, hero?: import('../ride').Hero) {
             introSeconds,
             document.hidden ? 0 : Math.min(dt, 0.1),
           );
-          if (opening.turn.returning && heldAtCart.size && opening.walkAtArrest()) {
+          if (opening.turn.returning && opening.walkAtArrest()) {
             for (const code of heldAtCart) {
               heldAtArrest.add(code);
               hero.press(code);

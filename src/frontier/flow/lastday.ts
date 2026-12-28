@@ -24,7 +24,7 @@ import { arrestShot, harborFlight, kitchenShot, storyTime } from './harbor';
 import { Group, Vector3, MathUtils } from 'three/webgpu';
 import type { FrontierContext } from '../types';
 import { payWagon, streetLedger, streetPayroll } from '../world/payroll';
-import { escortAt, escortCorner, streetDeparture } from '../../sim/street-turn';
+import { escortAt, escortCorner, lanes, streetDeparture } from '../../sim/street-turn';
 import { newPayroll, type OpeningEntry } from '../../sim/payroll';
 import {
   cartWage,
@@ -372,6 +372,7 @@ export function lastDay(
   let previousTime = 0;
   let pendingDeparture: ReturnType<typeof streetDeparture>;
   let walkStart: number | undefined;
+  let cartOutcome: string | undefined;
   let stepView: { from: Vector3; facing: typeof camera.quaternion } | undefined;
   function cinema(
     time: number,
@@ -422,7 +423,8 @@ export function lastDay(
       if (crossed(41.6)) audio.street('cart');
     }
     previousTime = t;
-    const line = turn.live || day().turn?.aid ? undefined : exchange.find(([start, end]) => t >= start && t < end);
+    const outcome = walkStart !== undefined && ctx.time - walkStart < 2.25 ? cartOutcome : undefined;
+    const line = turn.live || outcome || day().turn?.aid ? undefined : exchange.find(([start, end]) => t >= start && t < end);
     actFaces(ctx.scene, t, line);
     if (turn.live) streetCrew.visible = wages.visible = !working;
     if (turn.live || day().turn) stageWages(t);
@@ -430,9 +432,7 @@ export function lastDay(
     const label =
       duty && street?.phase !== 'done' ? '' : turn.live || turn.returning
         ? turn.label()
-        : time < 8
-          ? 'Vera · Port of Ardea'
-          : (line?.[3] ?? '');
+        : outcome ?? (time < 8 ? 'Vera · Port of Ardea' : (line?.[3] ?? ''));
     caption.classList.toggle('ard-lift', turn.live);
     if ((caption.firstChild?.nodeValue ?? '') !== label) {
       caption.textContent = label;
@@ -532,7 +532,7 @@ export function lastDay(
     director.frame(street, !!departure, ctx.time, yard, scene.marcusPosition);
     caption.hidden = director.blocking;
     camera.updateMatrixWorld();
-    showGrip(!!street && !departure && !director.blocking);
+    showGrip(turn.live && !departure && !director.blocking);
     showCopy(time);
     if (director.blocking) return;
     if (!departure && (t < 45 || (day().turn?.aid && time < 55))) return;
@@ -618,10 +618,15 @@ export function lastDay(
   }
   function objective() {
     const { stage } = day();
-    const { canHear, canAsk, blocked, canBlock, stopped, parked, intakeTicks } = convoy(day(), sim.year.tick);
+    const { earlyHearing, canHear, canAsk, blocked, canBlock, stopped, parked, intakeTicks } = convoy(day(), sim.year.tick);
     const booked = !!day().street && intakeTicks * 60 >= bookingTicks;
     if (stage === 'choice' && day().arrestSeen) {
       const result = day().street;
+      if (!result && !openedStreet && day().turn) {
+        openedStreet = true;
+        const held = lanes(day().turn!);
+        if (held.pay && !held.prison) focus = 'payroll';
+      }
       if (result && !openedStreet) {
         openedStreet = true;
         if (result.flour) focus = 'flour';
@@ -760,6 +765,13 @@ export function lastDay(
                 : 'Marcus is still chained to the cart. Speak to the guard beside him.',
             'Ask about Marcus',
             'day-learn',
+          ] as const;
+        }
+        if (earlyHearing) {
+          const side = ctx.commander.position.z < scene.prisoner.z ? -1 : 1;
+          return [
+            { x: scene.prisoner.x - 0.68, z: scene.prisoner.z + side * 1.57 },
+            'The guard followed the wages', 'Walk beside either wheel before the guard catches up.', '', '',
           ] as const;
         }
         const side = day().guardedSide;
@@ -2093,10 +2105,14 @@ export function lastDay(
     get loafAccepted() { return !!loaf.progress; },
     get greetingAccepted() { return !!clasp.progress; },
     walkAtArrest() {
-      if (turn.encounter || (!day().turn && !turn.live)) return false;
-      if (previousTime < escortArrival && !turn.leaveHandles()) return false;
-      if (previousTime < escortArrival)
-        stepView ??= { from: camera.position.clone(), facing: camera.quaternion.clone() };
+      if (turn.encounter || turn.live || !day().turn) return false;
+      // The escort is already on the road. Its collision blocks the old return
+      // path, so release the handles even when no movement key is held.
+      if (turn.returning) {
+        cartOutcome = turn.label();
+        if (!turn.leaveHandles()) return false;
+        stepView = { from: camera.position.clone(), facing: camera.quaternion.clone() };
+      }
       walkStart ??= ctx.time;
       return true;
     },
