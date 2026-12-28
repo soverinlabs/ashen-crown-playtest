@@ -1,3 +1,8 @@
+import { convoy } from '../../sim/convoy';
+import { district } from '../../sim/intake-road';
+import { freightWork, payrollContact } from './payrollContact';
+import { riversideReaction } from './director';
+import { splitOrders } from './split-orders';
 import type { OperationSave, restoreOperation } from './operation-save';
 import { directionTo } from './navigation';
 import { helenaPresent } from '../world/helena';
@@ -23,11 +28,12 @@ import {
   forkLead,
   needsList,
   intakeCase,
-  yardArea,
-  warehouseGate,
-  yardTurn,
-  warehouseApproach,
-  warehouseLoad,
+  payrollArea,
+  payrollYard,
+  startBooking,
+  bookingPhase,
+  arrivalsLeft,
+  bookingTicks,
   payrollObjective,
   payrollOutcome,
   type Payroll,
@@ -186,8 +192,10 @@ export function robbery(
   checkpoint?: () => string | undefined,
   compass?: ReturnType<typeof import('./navigation').navigation>,
   finish?: () => void,
+  prisoner?: Point,
 ) {
-  const openingEvidence = ctx.sim.year.household?.day?.evidence;
+  const opening = ctx.sim.year.household?.day;
+  const openingEvidence = opening?.evidence;
   const escapeAge =
     ctx.sim.year.tick + ctx.sim.alpha - (ctx.sim.year.household?.day?.unlockedAt ?? -Infinity);
   const openingGold = entry ? ctx.sim.year.realms.player.gold : 4;
@@ -201,9 +209,16 @@ export function robbery(
       fromStreet,
       ctx.sim.year.household?.day?.leadSource,
       ctx.sim.year.household?.day?.turn,
-      ctx.sim.year.household?.day?.unlockedAt !== undefined,
+      opening?.unlockedAt !== undefined || !!opening?.street?.free,
       escapeAge,
     );
+  const gateAge = (!saved || saved.state.booking) && opening?.street && !opening.street.free && opening.unlockedAt === undefined
+    ? convoy(opening, ctx.sim.year.tick + ctx.sim.alpha).intakeTicks
+    : undefined;
+  if (!saved && gateAge !== undefined) startBooking(state, gateAge);
+  const { intakeDesk, warehouseGate, yardTurn, warehouseApproach, warehouseLoad, roadTurn } =
+    payrollYard(state);
+  const parked = state.booking ? district(-214, -13) : { x: -214, z: -13 };
   let takeOnArrival = saved?.takeOnArrival ?? fromStreet;
   let started = saved?.started ?? !!entry;
   const start = saved?.start ?? hero.save();
@@ -245,6 +260,14 @@ export function robbery(
   panel.innerHTML =
     '<header><b></b><strong></strong><small></small></header><aside></aside><nav></nav><footer></footer>';
   ctx.ui.append(panel);
+  const intakeView = riversideReaction(ctx.ui, ctx.camera);
+  const contacts = payrollContact(panel, ctx.camera, draw, (offer, work) => {
+    if (route || raised || pause.open || intakeView.active || document.hidden ||
+        compass?.panel.classList.contains('fr-chart')) return;
+    const fresh = focusedPayrollActions(state, p).find((a) => a.key === offer.key);
+    if (fresh && fresh.target === offer.target && freightWork(state, fresh) === work) act(fresh.key, true);
+  }, () => hero.stop());
+  const tactics = splitOrders(ctx.ui, overview, p);
   if (compass) {
     panel.append(compass.panel);
     if (saved?.trail) compass.trail.splice(0, compass.trail.length, ...saved.trail);
@@ -293,7 +316,7 @@ export function robbery(
                 ? 'Tomas'
                 : next === state.clerk
                   ? 'Clerk'
-                  : next.z === 0
+                  : next.z === roadTurn.z
                     ? 'Street turn'
                     : 'Intake';
       return [name, next];
@@ -321,7 +344,7 @@ export function robbery(
   const pause = document.createElement('dialog');
   pause.className = 'fr-stopped';
   pause.innerHTML =
-    '<small>W S · Ride and reverse &nbsp; A D · Turn &nbsp; C · Walk &nbsp; Shift · Gallop<br>R · Mount or dismount while unhitched &nbsp; Hold Space · Orders<br>Use the keys shown beside each choice or click it.</small><button autofocus>Resume</button><button>Leave for title</button>';
+    '<small>W S · Ride and reverse &nbsp; A D · Turn &nbsp; C · Walk &nbsp; Shift · Gallop<br>R · Mount or dismount while unhitched &nbsp; Hold Space · Orders<br>Drag the object along its arrow, then release. Or hold its key and steer with the arrows. Esc lets go.</small><button autofocus>Resume</button><button>Leave for title</button>';
   const details = document.createElement('p');
   pause.prepend(details);
   panel.append(pause);
@@ -334,6 +357,7 @@ export function robbery(
     if (event.pointerId === holdPointer) releaseHold();
   };
   function releaseHold() {
+    contacts.cancel();
     const id = holdPointer;
     holdPointer = undefined;
     if (id !== undefined && actions.hasPointerCapture(id)) actions.releasePointerCapture(id);
@@ -343,6 +367,7 @@ export function robbery(
   function stop() {
     releaseHold();
     hero.stop();
+    tactics.close();
     overview(false);
     if (!pause.open) {
       const port = commanding ? harbor!.save() : undefined;
@@ -375,8 +400,9 @@ export function robbery(
     camera.orders(raised);
   }
   window.addEventListener('keyup', (e) => {
+    contacts.release(e.code);
     if (e.code === held) releaseHold();
-    if (e.code === 'Space') overview(false);
+    if (e.code === 'Space' && !tactics.open) overview(false);
   });
   let harbor: ReturnType<typeof harborCommand> | undefined;
   let commanding = false;
@@ -408,17 +434,24 @@ export function robbery(
       fromStreet,
       ctx.sim.year.household?.day?.leadSource,
       ctx.sim.year.household?.day?.turn,
-      ctx.sim.year.household?.day?.unlockedAt !== undefined,
+      opening?.unlockedAt !== undefined || !!opening?.street?.free,
       escapeAge,
     );
+    if (gateAge !== undefined) startBooking(state, gateAge);
+    checkpointWarning = '';
     paymentLeft = 0;
     lastGold = openingGold;
     close = tow = reaction = lane = 0;
     ctx.camera.clearViewOffset();
     resetRider();
   }
-  function act(key: string) {
-    if (pause.open || (route && transferring(route))) return;
+  // Write at the irreversible choices, never in the middle of a drag.
+  let checkpointWarning = '';
+  function keepBooking() {
+    checkpointWarning = checkpoint?.() || '';
+  }
+  function act(key: string, physical = false) {
+    if (intakeView.active || pause.open || (route && transferring(route))) return;
     if (state.untieBy) releaseHold();
     if (key === 'KeyR') {
       if (signal?.outcome === 'exemption' && crossing) return;
@@ -452,6 +485,7 @@ export function robbery(
       if (route.result) signal = newSignal(route);
     } else {
       const offer = payrollActions(state, p).find((a) => a.key === key);
+      if (offer && freightWork(state, offer) && !physical) return;
       if (offer) started = true;
       if (offer?.target === warehouseLoad) visibleKeys.clear();
       if (offer?.target === state.tomas && offer.hold && !state.covered && ctx.commander.mounted) {
@@ -468,7 +502,22 @@ export function robbery(
       ) {
         reaction = state.load === 'passage' ? 3.4 : 2.95;
       }
-      if (payrollOutcome(state)) route = newRoute(state, ctx.sim.year.household?.day);
+      if (payrollOutcome(state)) {
+        route = newRoute(state, ctx.sim.year.household?.day);
+        if (
+          (state.guardTrade || state.entry === 'records') &&
+          (offer?.target === warehouseLoad || (state.booking && offer?.target === state.booking.guard)) && prisoner &&
+          Math.hypot(prisoner.x - parked.x, prisoner.z - parked.z) < 0.5 &&
+          (state.load === 'evidence' || (state.guardTrade && state.freed))
+        ) {
+          hero.stop();
+          releaseHold();
+          overview(false);
+          intakeView.start(state.freed);
+          reaction = 0;
+        }
+      }
+      if (state.booking && offer && (route || state.load === 'passage')) keepBooking();
     }
   }
   window.addEventListener(
@@ -479,6 +528,13 @@ export function robbery(
       if (pause.open) return;
       e.preventDefault();
       if (e.repeat) return;
+      if (intakeView.active) {
+        intakeView.close();
+        if (!movementKey(e.code)) return;
+      }
+      if (!commanding && !route && !raised && !compass?.panel.classList.contains('fr-chart') &&
+        contacts.press(e.code)) return;
+      if (!commanding && tactics.key(e.code)) return;
       if (
         e.code === 'KeyM' ||
         (e.code === 'Escape' && compass?.panel.classList.contains('fr-chart'))
@@ -526,7 +582,28 @@ export function robbery(
     answer = 0,
     reaction = 0,
     lane = 0;
-  function frameLoad(dt: number, inspecting: boolean, dispatch: boolean) {
+  let focus = warehouseLoad;
+  const deskEye = new Vector3(), deskAim = new Vector3();
+  function frameLoad(dt: number, inspecting: boolean, dispatch: boolean, target?: Point) {
+    // Keep the current object in view through release, including the ease back to walking.
+    if (inspecting) {
+      if (target && (target === intakeCase(state) || target === state.booking?.guard) &&
+          (focus !== target || close === 0)) {
+        // Hold a side view across both hands until the handoff has eased out.
+        const hand = target === intakeCase(state) ? intakeDesk : target;
+        const dx = p.x - hand.x, dz = p.z - hand.z;
+        const span = Math.hypot(dx, dz);
+        // Look over the handle from the receiving side so the case cannot hide the palm.
+        const offset = target === state.booking?.guard ? -3 : state.booking ? -2.45 : 3;
+        const side = (dz < 0 ? -offset : offset) / Math.max(span, 0.01);
+        deskAim.set(hand.x + dx / 2, ctx.terrain.heightAt(target.x, target.z) + 1.04, hand.z + dz / 2);
+        deskEye.copy(deskAim);
+        deskEye.x += span < 0.12 ? offset : dz * side;
+        deskEye.z -= span < 0.12 ? 0 : dx * side;
+        deskEye.y += state.booking && target === intakeCase(state) ? 2.12 : 1.42;
+      }
+      focus = target ?? warehouseLoad;
+    }
     const view = ctx.camera;
     if (close || tow || answer) view.clearViewOffset();
     // Keep the trailer above the action buttons without pushing through a wall.
@@ -543,15 +620,24 @@ export function robbery(
       if (tow || answer) frameTow(view, tow, answer);
       return;
     }
-    const { x, z } = warehouseLoad;
+    const { x, z } = focus;
     // Look along the lane from above the cart, clear of the striped awning.
     const ground = ctx.terrain.heightAt(x, z);
     rideAngle.copy(view.quaternion);
+    if (focus === intakeCase(state) || focus === state.booking?.guard) {
+      view.position.lerp(deskEye, close);
+      view.lookAt(deskAim);
+      view.quaternion.slerp(rideAngle, 1 - close);
+      view.updateMatrixWorld();
+      return;
+    }
     view.position.lerp(aim.set(x + 5.35, ground + 7.6, z + 1.3 + lane * 2.6), close);
     view.lookAt(x - 0.3, ground + 0.85, z + 0.45 + lane * 2.6);
     view.quaternion.slerp(rideAngle, 1 - close);
     view.updateMatrixWorld();
-    const crop = (0.34 - lane * 0.19) * close;
+    // The raised lid swings toward screen right. Keep its wax, both
+    // docket grips and the player inside the frame on narrow displays.
+    const crop = Math.min(0.34 - lane * 0.19, 1 - 0.61 / view.aspect) * close;
     const size = 1 - crop;
     view.setViewOffset(
       view.aspect,
@@ -563,6 +649,7 @@ export function robbery(
     );
   }
   function controlHint(hasOrders: boolean, gateActions?: ReturnType<typeof signalActions>) {
+    if (tactics.open) return 'Click an order or press its key    V or Esc · Return to rider';
     if (
       raised &&
       !hasOrders &&
@@ -603,7 +690,8 @@ export function robbery(
       );
     if (route?.carrying && route.loading) return 'Loading weapons…';
     if (route && transferring(route)) return '';
-    if (route?.carrying && route.branch === 'yard' && !route.loading && p.x < yardTurn.x - 1) {
+    if (route?.carrying && route.branch === 'yard' && !route.loading &&
+        (!route.riverside || Math.abs(p.z - yardTurn.z) < 4) && p.x < yardTurn.x - 1) {
       // The cart yaws as the mare backs. Point down the actual lane so the
       // turn instruction doesn't reverse partway through the manoeuvre.
       const facing = ctx.commander.heading;
@@ -740,8 +828,22 @@ export function robbery(
     // Let players read the first move without losing the clerk.
     rescueSpeed = 0;
     prepareRescue(dt);
+    const before = bookingPhase(state);
     if (started)
       stepPayroll(state, p, dt, undefined, !route && held === 'KeyE', ctx.commander.heading);
+    // A sealed claim can lapse en route to the guard, without a second action.
+    if (before !== 'secured' && bookingPhase(state) === 'secured') {
+      if (!route && payrollOutcome(state)) {
+        releaseHold();
+        route = newRoute(state, ctx.sim.year.household?.day);
+        if (!ctx.commander.mounted && Math.hypot(p.x - parked.x, p.z - parked.z) < 4) {
+          hero.stop();
+          overview(false);
+          intakeView.start(false, true);
+        }
+      } else if (route && !route.result) route.message = state.message;
+      keepBooking();
+    }
     if (!route && state.keyTicks === null && !state.untieBy) held = undefined;
     const action = state.untieBy === 'rook' ? 'signal-rook' : 'untie-tomas';
     if (state.untieBy) {
@@ -762,6 +864,7 @@ export function robbery(
       const loading = route.carrying ? route.loading : 0;
       if (loading === loadSeconds) hitchFrom = ctx.commander.heading;
       stepRoute(route, p, dt, undefined, drawCargo.clear);
+      if (!signal && route.result) signal = newSignal(route);
     }
     if (signal) {
       stepSignal(signal, p, dt, held);
@@ -769,9 +872,9 @@ export function robbery(
     }
     drawBell(signal?.alarm === true, dt);
     drawBrothers(signal, dt);
-    crossing = drawGate(signal?.lift ?? 0, signal?.outcome ?? null, dt, signal);
+    crossing = drawGate(signal?.lift ?? 0, signal?.outcome ?? null, dt, signal,route?.split);
     const preview =
-      !route && state.informed && !state.inspectedLots && state.load === 'sealed' && p.x > -218;
+      !route && !state.booking && state.informed && !state.inspectedLots && state.load === 'sealed' && p.x > -218;
     const crateMotion = draw(
       state,
       dt,
@@ -780,6 +883,7 @@ export function robbery(
       signal && brothers(signal),
       signal?.route.witness === 'Tomas' && signal.escortOrder === 'signal',
       raised,
+      route?.split,
     );
     // Draw the full wagon once so the hand animation sees the purse leave it.
     let taking = false;
@@ -794,7 +898,7 @@ export function robbery(
         started = true;
       }
     }
-    drawCargo(route, dt, preview);
+    drawCargo(route, dt, preview, !!state.booking);
     drawRoute(route, dt, drawCargo.body, preview);
     drawShipment(route, dt, drawCargo.body, preview);
     // Sweep against the newly drawn cast and wagon, including the last hitch frame.
@@ -860,7 +964,7 @@ export function robbery(
     lane +=
       (Number(responding && (entry === 'trade' || !handlingCrate)) - lane) *
       (1 - Math.exp(-5 * dt));
-    const available =
+    const offers =
       responding || handlingCrate || exchange
         ? []
         : raised && orders.length
@@ -889,7 +993,10 @@ export function robbery(
                       : a,
                   );
     visibleKeys.clear();
-    for (const a of available) visibleKeys.add(a.key);
+    for (const a of offers) visibleKeys.add(a.key);
+    const physical = !route && (state.guardTrade || state.entry === 'records')
+      ? offers.filter((a) => freightWork(state, a)) : [];
+    const available = physical.length ? offers.filter((a) => !physical.includes(a)) : offers;
     // Resolve once per simulation snapshot so the guide, compass and world marker agree.
     const guidance = signal
       ? signalObjective(signal, p)
@@ -909,7 +1016,7 @@ export function robbery(
           : 'Ride to Tomas while Rook blocks the guard.'
         : handlingCrate
           ? takingDocket
-            ? 'The porter shows you the shipping number.'
+            ? 'The shipping number is visible.'
             : state.load === 'open'
               ? 'Opening the weapons crate…'
               : 'Resealing the crate…'
@@ -931,7 +1038,7 @@ export function robbery(
     const crewOffer =
       !route &&
       forkLead(state, p) &&
-      p.x > -224 &&
+      p.x > (state.guardTrade || state.entry === 'records' ? -209 : -224) &&
       !needsList(state) &&
       !(matched && disclosureLeft !== 0) &&
       !guidingCrew &&
@@ -956,8 +1063,14 @@ export function robbery(
       responding ||
       takingDocket ||
       (state.load === 'open' && all.some((a) => a.target === warehouseLoad));
-    frameLoad(dt, inspecting, dispatch);
-    navigate(exchange || inspecting || state.keyTicks !== null ? undefined : next);
+    tactics.update(route, signal, dt);
+    const lot = !intakeView.active && !compass?.panel.classList.contains('fr-chart')
+      ? physical[0]?.target : undefined;
+    frameLoad(dt, inspecting || !!lot || (handlingCrate && state.load === 'open'), dispatch, lot);
+    if (intakeView.active) intakeView.frame(dt, ctx.terrain.heightAt(parked.x, parked.z + 1));
+    panel.hidden = intakeView.active;
+    contacts.update(state, raised || intakeView.active || compass?.panel.classList.contains('fr-chart') ? [] : physical, dt);
+    navigate(exchange || inspecting || physical.length || state.keyTicks !== null ? undefined : next);
     const hint = exchange ? '' : controlHint(orders.length > 0, gateActions);
     const signature = [
       hint,
@@ -968,10 +1081,10 @@ export function robbery(
       message,
       objective,
       route?.result,
-      ...available.map((a) => a.key + a.label),
+      ...offers.map((a) => a.key + a.label),
     ].join('|');
     if (signature !== last) {
-      const weighing = available.some((a) => /gold|pay |bribe|hire|sell |buy /i.test(a.label));
+      const weighing = offers.some((a) => /gold|pay |bribe|hire|sell |buy /i.test(a.label));
       cash.textContent = paymentLeft > 0 || weighing ? gold + ' gold' : '';
       help.textContent = hint + '    Esc · Controls';
       actions.replaceChildren(
@@ -1054,10 +1167,25 @@ export function robbery(
       !searchingYard(state, p) &&
       !crewOffer &&
       !guidingCrew &&
-      !available.some((a) => a.key !== 'KeyG')
+      !offers.some((a) => a.key !== 'KeyG')
         ? recordsLead(state, p, helenaPresent(ctx, state))
         : undefined;
-    const lines = payrollReceipt(lead ?? message, !!disclosureLeft);
+    const lifting = route?.split?.phase === 'loading';
+    const ferry = route?.ferry;
+    // Older saves keep the previous delivery instruction in the receipt.
+    const duplicate =
+      lifting ||
+      ferry !== undefined ||
+      (route?.split && message === 'One case away. Take the balance to the mill for 4 gold.');
+    const phase = bookingPhase(state);
+    const ahead = arrivalsLeft(state);
+    const queue = !route && state.booking
+      ? phase === 'secured'
+        ? message === state.message && message.startsWith('The inner gate') ? '' : 'Marcus in holding · Pay key logged. '
+        : (ahead ? ahead + ' ahead of Marcus' : 'Searching Marcus') + ' · ' +
+          Math.ceil((bookingTicks - state.booking.ticks) / 60) + 's to lockup. '
+      : '';
+    const lines = payrollReceipt(queue + (checkpointWarning || (lead ?? (duplicate ? '' : message))), !!disclosureLeft);
     // The harbor reuses the receipt and replaces its children during command.
     if (disclosure.parentNode !== receipt) receipt.replaceChildren(disclosure, shipment);
     if (disclosure.textContent !== lines.family) disclosure.textContent = lines.family;
@@ -1068,7 +1196,34 @@ export function robbery(
         : progress > 0
           ? 'Marcus reaching · ' + Math.round(progress * 100) + '%'
           : objective;
-    const currentGoal = exchange ? message : (hero.notice() ?? status);
+    const instruction = lifting
+      ? 'Hold still while the porter lifts the case. Ride away to cancel.'
+      : ferry !== undefined && ferry >= 1.8 && guidance[0].startsWith('Guard')
+        ? 'Stay by the hoist until the boat lands.'
+        : status;
+    const work = physical.length && freightWork(state, physical[0]);
+    const gesture = work === 'present'
+      ? 'Slide the claim to the escort. Release to pay 2 gold and unchain Marcus.'
+      : work ? work !== 'take'
+      ? state.load === 'open'
+        ? state.guardTrade && phase === 'secured'
+          ? 'Marcus is in holding. Match the papers for proof.'
+          : state.guardTrade && state.booking && state.gold >= 2
+          ? 'Match for proof or reseal and bring 2 gold to the escort before lockup.'
+          : state.guardTrade && state.gold >= 2
+          ? 'Match the papers for proof or pull the lid shut to free Marcus for 2 gold.'
+          : state.guardTrade ? 'Match the papers. You need 2 gold to free Marcus.'
+          : state.caseOwner === 'player'
+            ? 'Match the papers for proof or shut the lid to sell the cargo.'
+            : 'Slide the docket to read the number for intake or shut the lid for sale.'
+        : !physical.some(a => a.key === 'KeyE')
+          ? 'Check the stamp again or move to the next crate.'
+          : physical.some(a => a.key === 'KeyQ')
+          ? 'Wipe the stamp quietly or lift the lid and risk breaking the seal.'
+          : 'Lift the lid. Release when the grip turns green.'
+      : 'Drag the red case toward you. Release to take the prison list.'
+      : undefined;
+    const currentGoal = exchange ? message : (hero.notice() ?? gesture ?? instruction);
     if (goal.textContent !== currentGoal) goal.textContent = currentGoal;
     const alternative =
       !route && !signal && (guidance[1] === 'Register' || guidance[2] === state.tomas);
@@ -1085,7 +1240,7 @@ export function robbery(
       searching ? undefined : primary ? primary.target : next?.[1],
       false,
       undefined,
-      searching ? yardArea : undefined,
+      searching ? payrollArea(state) : undefined,
     );
     const [, name, target] = guidance;
     const handsBusy =
@@ -1094,7 +1249,7 @@ export function robbery(
       state.reachTicks !== undefined ||
       state.keyTicks != null ||
       state.unlocking > 0;
-    if (handsBusy || handoff === 'grille' || dispatch) {
+    if (physical.length || handsBusy || handoff === 'grille' || dispatch) {
       marker.hidden = true;
     } else if (!searching && primary && !raised && state.load !== 'open') {
       project(marker, primary.target, 2.3);
@@ -1141,6 +1296,8 @@ export function robbery(
     }
   }
   function settle() {
+    intakeView.close();
+    panel.hidden = false;
     releaseHold();
     overview(false);
     panel.classList.add('ard-settled');
@@ -1158,7 +1315,7 @@ export function robbery(
     settle,
     inPort: () => commanding,
     get crew() {
-      return state.entry === 'expose' && state.freed ? state : undefined;
+      return state.booking || (state.entry === 'expose' && state.freed) ? state : undefined;
     },
   };
 }

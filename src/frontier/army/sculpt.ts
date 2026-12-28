@@ -41,8 +41,19 @@ export class Sculpt {
     if (!palette.has(tint)) palette.set(tint, new Color(tint < 0 ? 0xffffff : tint));
     const color = palette.get(tint)!;
     const metal = tint === steel || tint === edge || tint === brass || tint === iron;
-    const hammer = metal ? 0.92 + Math.sin(index * 239.37) * 0.13 : 1;
-    shade *= hammer;
+    // Bind-space wear keeps duplicated vertices and adjacent plates in
+    // agreement. Leave skin and the faction dye index intact at every LOD.
+    const y = up + this.lift;
+    if (metal || tint === mail) {
+      const patina = Math.sin(14 * east + 23 * y - 9 * north);
+      const hammer = Math.cos(83 * east - 53 * y + 67 * north);
+      shade *= (tint === edge ? 1.05 : 0.93) + 0.083 * patina + 0.069 * hammer;
+    } else if (tint === boot || tint === leather || tint === shaft || tint === cloth) {
+      const grain = Math.cos(east * 57 + y * 13 + north * 24);
+      const abrasion = Math.sin(east * 11 + y * 29 - north * 19);
+      const polish = tint === boot ? 0.11 : 0.055;
+      shade *= 0.963 + 0.053 * grain + polish * abrasion;
+    }
     this.pigments.push(color.r * shade, color.g * shade, color.b * shade, Math.max(0, -tint));
     // Negative surface weights mark exposed skin. Positive weights control metal reflections.
     const skin = tint === complexion || tint === cheek || tint === nose;

@@ -1,6 +1,8 @@
+import { district } from '../../sim/intake-road';
 import { kitchenWindows, placeKitchen } from './kitchen';
 import { clayRelief, freight, tileRolls } from './buildings';
 import { loadingBay, yardGate } from './yard';
+import { veraFlue, veraWindow } from './vera-buildings';
 import { louvres, windowGarden } from './frontage';
 import { masonry } from './masonry';
 import { quarry } from './quarry';
@@ -1008,6 +1010,7 @@ export function towns(
     refuge = false,
     primary = false,
     lotId?: number,
+    depot = false,
   ) {
     const across = width / 2;
     const end = length / 2;
@@ -1170,7 +1173,7 @@ export function towns(
         timberwork.block(timber, across * column, tall * 0.5, edge, 0.24, tall, 0.27);
         timberwork.block(timber, across * side, tall * 0.5, end * column, 0.24, tall, 0.24);
       }
-      const loading = lotId === 6 && side === -1;
+      const loading = (lotId === 6 || depot) && side === -1;
       const front = edge + side * 0.15;
       const threshold = walls.point([door, 0.22, front + side * 0.61]);
       // On the river face, only build a flight if it can land before the bank drops away.
@@ -1185,7 +1188,7 @@ export function towns(
       }
       const balcony = flight.length === 12 && flight[11].gap > 0.23;
       if (!balcony) doors.push(threshold);
-      if (!balcony && lotId === undefined && !refuge && ctx.terrain.island) {
+      if (!balcony && lotId === undefined && !refuge && !depot && ctx.terrain.island) {
         const [x, , z] = walls.point([door, 0, front + side * 1.08]);
         ctx.terrain.island.valleyDoors.push({
           id: 'valley-' + origin[0] + '-' + origin[2],
@@ -1376,6 +1379,7 @@ export function towns(
         );
         const along = sign * end * 0.53;
         const kitchenLane = kitchen && lotId === 1 && side === 1;
+        if (market && road && lotId !== 1 && !smoke) veraWindow(timberwork, side, across, along);
         if (kitchenLane) kitchenLaneWindow(timberwork, across, along);
         else timberwork.block(timber, side * (across + 0.05), 2.01, along, 0.19, 1.37, 1.19);
         for (const leaf of [-1, 1]) {
@@ -1852,7 +1856,7 @@ export function towns(
             }
           }
         }
-        if (side === 1 && lotId === 6) {
+        if (side === 1 && (lotId === 6 || depot)) {
           // Sawmill lifting arm over the loading loft.
           const y = ridge - 0.62;
           timberwork.block(oak, 0, y, front + 0.61, 0.26, 0.32, 2.62);
@@ -2135,6 +2139,8 @@ export function towns(
             10,
           );
         }
+      } else if (market && road) {
+        veraFlue(walls, trim, flueX, chimney, -end * 0.46);
       } else {
         walls.block(trim, flueX, chimney, -end * 0.46, 1.02, 0.27, 1.06);
         walls.block(iron, flueX, chimney + 0.14, -end * 0.46, 0.71, 0.17, 0.73);
@@ -3264,7 +3270,10 @@ export function towns(
       const direction = angle + (lot * tau) / count + random() * 0.18;
       const radius = 9.5 + random() * 3.9;
       const plot = village.id === 'fenacre' ? fenPlots[lot] : undefined;
-      const east = center.x + (plot?.[0] ?? Math.cos(direction) * radius);
+      // Set Hazelwick's principal cottage back on the west shoulder. Keep
+      // the same flue, trade ID and alignment with the village square.
+      const setback = village.id === 'hazelwick' && lot === 0 && ctx.sim.year.household ? 5.9 : 0;
+      const east = center.x + (plot?.[0] ?? Math.cos(direction) * radius) - setback;
       const north = center.z + (plot?.[1] ?? Math.sin(direction) * radius);
       const base = ctx.terrain.heightAt(east, north);
       const roof = [0x664538, slate, 0x725541, 0x50443f][Math.floor(random() * 4)];
@@ -3484,7 +3493,7 @@ export function towns(
         [-223, -16, 0.08, 7, 9, 3.9, 0x7d4430],
         [-228.65, 10, 3.28, 8.5, 7, 4.2, 0x55403a],
         [-214.5, 9, 3.04, 6, 7, 3.6, slate],
-        [-191, -24, 0.26, 9, 7, 4, 0x744532],
+        [-201, -18, 0.26, 9, 7, 4, 0x744532],
         [-181, -26, 0.18, 6, 6, 3.2, slate],
         [-143, 0, 3.4, 10, 8, 3.7, 0x854529],
         [-107, -44, 0.43, 7, 8, 4.6, slate],
@@ -3511,10 +3520,31 @@ export function towns(
       section();
       yardGate(walls, timberwork, cloth);
 
+      // The prison receives timber at a separate winch and weigh gate. Its
+      // working face backs onto the lots, leaving the turn clear for a team.
+      const gate = district(-221.1, 5.5);
+      place([gate.x, ctx.terrain.heightAt(gate.x, gate.z), gate.z]);
+      section();
+      yardGate(walls, timberwork, cloth);
+      const mill = district(-228.65, 10);
+      house(
+        [mill.x, ctx.terrain.heightAt(mill.x, mill.z), mill.z],
+        Math.PI,
+        8.5,
+        7,
+        4.2,
+        slate,
+        false,
+        false,
+        true,
+        undefined,
+        true,
+      );
+
       // Short vineyard rows follow the slope. Gaps let riders cross between plots.
-      const vine = dice(2719);
+      const vine = dice(2719), shoots = dice(8241);
       for (const [x, z] of [
-        [-204, 4],
+        [-204, 9],
         [-169, -34],
         [-127, -9],
         [144, 32],
@@ -3581,10 +3611,10 @@ export function towns(
             for (let i = 0; i < 14; i++) {
               const s = (i - 6.5) * 0.435 + (vine() - 0.5) * 0.24;
               const h = rail(s);
-              const width = 0.26 + vine() * 0.17;
-              const reach = side * (0.33 + vine() * 0.19);
+              const width = 0.16 + vine() * 0.18;
+              const reach = side * (0.21 + vine() * 0.21);
               const lift = h + 0.04 + vine() * 0.33;
-              const drop = h - 0.2 - vine() * 0.63;
+              const drop = h - 0.09 - vine() * 0.47;
               const lean = (vine() - 0.5) * 0.33;
               const hue = [0x6e7d31, 0x88923f, 0x59722e, 0x9c9d45, 0x64752a][
                 Math.floor(vine() * 5)
@@ -3612,6 +3642,25 @@ export function towns(
                 1.17,
                 0.51,
               );
+              // New leaves fan from the folded canopy. Cooler undersides
+              // and gaps between tips keep the fruit visible from the road.
+              for (let k = 0; k < 4; k++) {
+                const t = shoots();
+                const a = s + lean + (shoots() - 0.5) * width;
+                const y = lift + (drop - lift) * t;
+                const w = 0.062 + shoots() * 0.094;
+                const x = reach * (1 + t * 0.09);
+                const out = x + side * w;
+                const mid = y + (shoots() - t) * w;
+                cloth.shadedQuad(
+                  shoots() < 0.5 ? 0x90a843 : hue,
+                  [x, y, a],
+                  [out, mid, a - w],
+                  [out + side * w * 0.66, mid - w, a + w * (shoots() - 0.5)],
+                  [out, mid - w * 0.32, a + w],
+                  0.52, 1.08, 0.71, 1.26,
+                );
+              }
             }
           }
         }

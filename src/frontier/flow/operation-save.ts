@@ -1,9 +1,11 @@
+import {validSplit} from '../../sim/split-shipment';
 import { validEvidence } from '../../sim/ardea-evidence';
 import { validRegister } from '../../sim/register-run';
 import { validCourier } from '../../sim/courier';
 import { walkLimit } from '../../sim/harbor-walk';
-import { crewInYard, payrollOutcome, type Payroll } from '../../sim/payroll';
-import type { RouteOperation } from '../../sim/route-operation';
+import { district } from '../../sim/intake-road';
+import { bookingTicks, marchTicks, crewInYard, payrollOutcome, type Payroll } from '../../sim/payroll';
+import { ferrySeconds, type RouteOperation } from '../../sim/route-operation';
 import { validShipment } from '../../sim/shipment';
 import { helenaNetwork, pilotSecured, rescueTravel, type Signal } from '../../sim/south-hollow';
 import { canLand, landingOffer, onApron, type Harbor } from '../../sim/harbor-operation';
@@ -24,6 +26,25 @@ export type OperationSave = {
 // Only the latest stage owns the payload. Reconnect shared evidence after JSON round-trips.
 export function restoreOperation(data: OperationSave, rider?: Journey) {
   const { state, route, signal, harbor, start } = data;
+  if (state.booking !== undefined) {
+    const b = state.booking;
+    const post = district(-215.15, -12);
+    if (
+      !b || !data.started ||
+      (state.entry !== 'trade' && state.entry !== 'records') ||
+      !!state.guardTrade !== (state.entry === 'trade') ||
+      !Number.isSafeInteger(b.ticks) || b.ticks < 0 || b.ticks > bookingTicks ||
+      !Number.isSafeInteger(b.postTicks) || b.postTicks < 0 || b.postTicks > marchTicks ||
+      (b.ticks < bookingTicks && b.postTicks !== 0) ||
+      b.guard?.x !== post.x || b.guard.z !== post.z ||
+      b.payKey !== (b.ticks === bookingTicks ? 'clerk' : 'marcus') ||
+      state.freed !== state.completed ||
+      state.intakeGold !== (state.freed ? 2 : 0) ||
+      (state.freed && (!state.guardTrade || state.load !== 'passage' || b.ticks === bookingTicks)) ||
+      (state.guardTrade && state.load === 'passage' && !state.freed && state.gold < 2) ||
+      !!route !== !!payrollOutcome(state)
+    ) return;
+  }
   const validPoint = (p: { x: number; z: number }) =>
     Number.isFinite(p?.x) && Number.isFinite(p?.z);
   const funds = (n: number) => Number.isSafeInteger(n) && n >= 0;
@@ -76,9 +97,20 @@ export function restoreOperation(data: OperationSave, rider?: Journey) {
       (!validPoint(route.cargo) ||
         !validPoint(route.inspector) ||
         route.start !== payrollOutcome(state) ||
+        route.riverside !== (state.booking && route.start !== 'intercept' ? true : undefined) ||
         !validShipment(route) ||
+        !validSplit(route,signal?.register) ||
+        (route.grainCrew !== undefined &&
+          (route.grainCrew !== state.entry || !['watch','mill'].includes(route.grainCrew))) ||
+        (route.drawing !== undefined && (route.drawing !== true || route.grainCrew !== 'watch' ||
+          route.inspection !== 'closing' || route.branch !== 'road' || !route.carrying)) ||
+        (route.ferry !== undefined &&
+          (route.grainCrew !== 'mill' || route.result !== null || !route.carrying || !route.loaded ||
+           route.branch !== 'mill' || !Number.isFinite(route.ferry) || route.ferry < 0 || route.ferry >= ferrySeconds ||
+           Math.hypot(route.cargo.x+220, route.cargo.z-50)>4.5)) ||
         (route.brothersSeparated && (!state.booked || !state.freed || !!state.entry)) ||
         (route.millGuard &&
+          route.grainCrew !== 'mill' &&
           !route.yardAlarm &&
           !route.millGuard.cageAlert &&
           state.caseOwner !== 'player') ||
@@ -87,7 +119,7 @@ export function restoreOperation(data: OperationSave, rider?: Journey) {
             state.freed &&
             route.start === 'verified' &&
             state.caseOwner === 'player') ||
-        route.entry !== state.entry ||
+        route.entry !== (state.booking && !state.freed && route.start === 'passage' ? 'records' : state.entry) ||
         !funds(route.gold) ||
         !(route.remainder >= 0 && route.remainder < 1) ||
         !['yard', 'road', 'mill'].includes(route.branch))) ||

@@ -1,4 +1,4 @@
-import { turnLimit } from './street-turn';
+import { joinedLimit, turnLimit, type DepartureOrder } from './street-turn';
 import { canRedirect, marcusReply, returnSeconds, type Reunion } from './ardea';
 import {
   discoverEvidence,
@@ -6,7 +6,7 @@ import {
   serviceNumber,
   type FamilyEvidence,
 } from './ardea-evidence';
-import { convoy } from './convoy';
+import { convoy, grainMove, grainRun } from './convoy';
 import { canClaim, hasClaimSite, workshopOffer } from './trades';
 import { business, dispute, hasCatch, liviaOffer, validLot, type CartAction } from './market';
 import type { Routes, RouteAction } from './routes';
@@ -36,8 +36,12 @@ export type Household = ReturnType<typeof household> &
     day?: {
       evidence?: FamilyEvidence;
       arrestSeen?: boolean;
+      street?: { free: boolean; flour: boolean; cageX: number; traded?: boolean };
       grainOrder?: 'watch' | 'mill';
       grainReleasedAt?: number;
+      grainFee?: true;
+      grainOrigin?: { x:number; z:number };
+      grainSaved?: 'protected' | 'recovered';
       stage: 'choice' | 'home' | 'pay' | 'follow' | 'deal' | 'move' | 'safe' | 'lead' | 'passage';
       began: number;
       resolved?: number;
@@ -93,6 +97,8 @@ export type HouseholdOrder = {
     | `day-whistle-${number}`
     | `day-turn-${number}:${number}:${number}${'' | ':cover' | ':support'}`
     | 'day-copy'
+    | DepartureOrder
+    | 'day-flour'
     | 'day-street'
     | 'day-block'
     | `day-${'trail' | 'hear'}-${'left' | 'right'}`
@@ -101,6 +107,9 @@ export type HouseholdOrder = {
     | 'day-grip'
     | 'day-grain-watch'
     | 'day-grain-mill'
+    | `day-grain-${'watch'|'mill'}:${number}:${number}`
+    | `day-grain-at:${number}:${number}`
+    | 'day-grain-recall'
     | 'day-grip-brake'
     | 'day-brake-jam'
     | 'day-brake-clear'
@@ -152,9 +161,30 @@ export function transact(y: Year, action: HouseholdOrder['action']) {
     h.day = { stage: 'choice', began: y.tick };
     return;
   }
+  if (action.startsWith('day-depart-')) {
+    const match = /^day-depart-(aboard|escaped|rail-left|rail-right):(flour|lost):(\d{1,3}):(-?\d{1,3}):(-?\d{1,2}):(\d{1,3})$/.exec(action);
+    if (!match || day?.stage !== 'choice' || day.turn || day.arrestSeen)
+      return 'The street has already cleared.';
+    const [travel, across, yaw, offset] = match.slice(3).map((n) => Number(n) / 100);
+    const rail = match[1].startsWith('rail-');
+    const free = match[1] === 'escaped';
+    const flour = match[2] === 'flour';
+    if (travel > joinedLimit || across < -0.36 || across > 2.14 || Math.abs(yaw) > 0.86 ||
+        offset > 2.1 || (rail && flour) || (free && offset)) return 'Invalid departure.';
+    day.turn = { travel, across, yaw };
+    day.street = { free, flour, cageX: -252 + offset };
+    day.arrestSeen = true;
+    day.began = y.tick;
+    if (rail) {
+      day.trailedAt = y.tick;
+      day.guardedSide = match[1] === 'rail-left' ? -1 : 1;
+    }
+    if (free) day.releasedAt = y.tick;
+    return;
+  }
   if (action.startsWith('day-turn-')) {
     const match = /^day-turn-(\d{1,3}):(-?\d{1,3}):(-?\d{1,2})(?::(cover|support))?$/.exec(action);
-    if (!match || !day || day.stage !== 'choice' || day.turn || day.arrestSeen || day.evidence)
+    if (!match || !day || day.stage !== 'choice' || day.turn || day.arrestSeen)
       return 'The turn has passed.';
     const [travel, across, yaw] = match.slice(1).map((n) => Number(n) / 100);
     if (travel > turnLimit || across < -0.36 || across > 2.14 || Math.abs(yaw) > 0.86)
@@ -194,13 +224,31 @@ export function transact(y: Year, action: HouseholdOrder['action']) {
     if (
       day?.stage !== 'choice' ||
       day.arrestSeen ||
-      day.evidence?.sources.kitchen !== serviceNumber
+      (!day.turn && day.evidence?.sources.kitchen !== serviceNumber)
     )
       return 'Finish the kitchen inspection first.';
     day.arrestSeen = true;
     return;
   }
-  if (action === 'day-grain-watch' || action === 'day-grain-mill') {
+  if (action === 'day-grain-recall' || action.startsWith('day-grain-at:')) {
+    const run = day && grainRun(day, y.tick);
+    if (!day || !run || day.stage !== 'safe' || !day.arrestSeen || day.grainSaved || h.atWar || y.winner)
+      return 'No grain on the road.';
+    if (action === 'day-grain-recall') {
+      if (run.age >= 5) return 'The porter has the load.';
+      delete day.grainOrder;
+      delete day.grainReleasedAt;
+      delete day.grainOrigin;
+      return report(y, 'The driver returns to the barrier. Choose who gets the grain.');
+    }
+    const at = /^day-grain-at:(-\d{5}):(-?\d{1,4})$/.exec(action);
+    const result = at && grainMove(day, y.tick, Number(at[1])/100, Number(at[2])/100);
+    if (!result) return 'Get between the guard and the load.';
+    day.grainSaved = result;
+    return report(y, result === 'protected' ? 'The guard backs off. The porter has a clear path.' : 'Half a sack buys one crossing at South Hollow.');
+  }
+  const dispatch = /^day-grain-(watch|mill)(?::(-\d{5}):(-?\d{1,4}))?$/.exec(action);
+  if (dispatch) {
     if (
       !day?.arrestSeen ||
       day.stage !== 'safe' ||
@@ -213,17 +261,21 @@ export function transact(y: Year, action: HouseholdOrder['action']) {
       y.winner
     )
       return 'No grain waiting at the gate.';
-    const watch = action === 'day-grain-watch';
-    const fee = watch && convoy(day, y.tick).impounded ? 2 : 0;
+    const watch = dispatch[1] === 'watch';
+    const origin = dispatch[2] ? {x:Number(dispatch[2])/100,z:Number(dispatch[3])/100} : undefined;
+    if(origin && Math.hypot(origin.x+230,origin.z-2.25)>2.36) return 'Reach the lever.';
+    const fee = watch && !day.grainFee && convoy(day, y.tick).impounded ? 2 : 0;
     if (r.gold < fee) return 'The guard wants 2 gold. Release the grain to the mill instead.';
     r.gold -= fee;
+    if(origin) day.grainOrigin=origin;
+    if (fee) day.grainFee = true;
     day.grainOrder = watch ? 'watch' : 'mill';
     day.grainReleasedAt = y.tick;
     return report(
       y,
       watch
-        ? 'Livia’s grain supplies the Watch. They will accept sealed arms at the fork.'
-        : 'The mill keeps the grain. Deliver its weapons for gold and family passage.',
+        ? 'Cover the Watch porter before the guard seizes the grain.'
+        : 'Go around the end of the rail. Cover the mill porter.',
     );
   }
   const rescue = /^day-(key|unlock|cover)-(0|[1-9]\d{0,2})$/.exec(action);
@@ -278,8 +330,9 @@ export function transact(y: Year, action: HouseholdOrder['action']) {
       day.stage === 'choice' &&
       (action === 'day-home' || action === 'day-deal' || action === 'day-follow')
     ) {
+      if (day.street?.free && action === 'day-follow') return 'Marcus is already free.';
       day.stage = action === 'day-home' ? 'home' : action === 'day-follow' ? 'follow' : 'deal';
-      day.began = y.tick;
+      if (!day.street) day.began = y.tick;
       return report(
         y,
         day.stage === 'home'
@@ -288,6 +341,13 @@ export function transact(y: Year, action: HouseholdOrder['action']) {
             ? 'The guards have Marcus. Follow the prison cart.'
             : 'The officer controls the gate. Ask him to let Helena through.',
       );
+    }
+    if (day.stage === 'choice' && action === 'day-flour' && day.street?.flour) {
+      day.street.flour = false;
+      day.street.traded = true;
+      day.stage = 'safe';
+      day.resolved = y.tick;
+      return report(y, 'Helena traded the last load for the kitchen. She can stay.');
     }
     if (day.stage === 'home' && action === 'day-lift') {
       r.gold += 8;
@@ -298,7 +358,8 @@ export function transact(y: Year, action: HouseholdOrder['action']) {
       r.gold -= 10;
       day.stage = 'safe';
       day.resolved = y.tick;
-      return report(y, 'You paid the officer. Helena can stay. Marcus is still in custody.');
+      return report(y, day.street?.free ? 'Helena can stay. Marcus is free.'
+        : 'You paid the officer. Helena can stay. Marcus is still in custody.');
     }
     // Legacy journals have unsided trail and hear orders.
     if (

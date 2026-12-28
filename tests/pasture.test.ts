@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { expect, it } from 'vitest';
-import { InstancedMesh, Vector3 } from 'three/webgpu';
+import { InstancedMesh, Matrix4, Vector3 } from 'three/webgpu';
 import type { FrontierContext } from '../src/frontier/types';
 import { Island, habitat, tile } from '../src/frontier/world/island';
 import { safeGround } from '../src/frontier/world/footpaths';
@@ -132,4 +132,29 @@ it('moves away when the rider approaches', () => {
   hero.x -= 1;
   for (let i = 0; i < 40; i++) draw(0.05);
   expect(draw().every(({ p }) => p.distanceTo(hero) > 2)).toBe(true);
+});
+
+it('keeps hoof contacts on the meadow and lifts alternating legs during recovery', () => {
+  const { draw, hero, meshes, heightAt } = setup();
+  const first = draw()[0].p;
+  hero.copy(first);
+  hero.x -= 1;
+  const matrix = new Matrix4();
+  const toe = new Vector3();
+  const lifted = new Set<number>();
+  let planted = 0;
+  for (let i = 0; i < 80; i++) {
+    draw(1 / 60);
+    for (let leg = 0; leg < 4; leg++) {
+      meshes[2].getMatrixAt(leg, matrix);
+      toe.set(0, -0.43, 0).applyMatrix4(matrix);
+      const clearance = toe.y - heightAt(toe.x, toe.z);
+      expect(clearance).toBeGreaterThan(-0.001);
+      if (clearance < 0.001) planted++;
+      if (clearance > 0.03) lifted.add(leg);
+    }
+  }
+  expect(lifted.size).toBe(4);
+  expect(planted).toBeGreaterThan(80);
+  expect(meshes).toHaveLength(6);
 });

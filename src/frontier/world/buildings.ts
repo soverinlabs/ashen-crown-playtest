@@ -672,9 +672,37 @@ function workshop(index: number) {
           ],
           12,
         );
+        // Iron binding below the shoulder. A darker second band catches
+        // soot on the inner lip, leaving the actual chimney open.
+        c.lathe(
+          0x583832,
+          x,
+          0,
+          [
+            [7.39, 1.565],
+            [7.54, 1.565],
+          ],
+          12,
+        );
+        c.lathe(
+          0x754436,
+          x,
+          0,
+          [
+            [h - 0.066, 0.51],
+            [h, 0.51],
+          ],
+          12,
+        );
       } else {
         c.block(0x544844, x, (6.4 + h) / 2, 0, 1.7, h - 6.4, 1.7);
-        for (const y of [7, h - 0.7, h]) c.block(0x312d2b, x, y, 0, 2, 0.19, 2);
+        for (const y of [7, h - 0.7]) c.block(0x312d2b, x, y, 0, 2, 0.19, 2);
+        c.block(0x241d1b, x, h - 0.05, 0, 1.66, 0.14, 1.66);
+        for (const s of [-1, 1]) {
+          c.block(0x76665a, x, h, 0.86 * s, 2, 0.19, 0.28);
+          c.block(0x69594f, x + 0.86 * s, h, 0, 0.28, 0.19, 1.44);
+          c.block(0xac7446, x + 0.66 * s, h - 0.69, 1.01, 0.14, 0.15, 0.051);
+        }
       }
     }
   } else if (kind === 'grain' || kind === 'salt') {
@@ -700,22 +728,50 @@ function workshop(index: number) {
           ],
           12,
         );
-      c.lathe(
-        kind === 'grain' ? 0xd6a34d : 0x506675,
-        x,
-        0,
-        [
-          [8.6, 1.9],
-          [10.5, 0],
-        ],
-        12,
-      );
+      // Raised seams on the roofs. Darken the return beneath the eave.
+      const cap = kind === 'grain' ? 0xd6a34d : 0x506675;
+      for (let i = 0; i < 12; i++) {
+        const edge = (j: number, y: number, r: number): Point => [
+          x + r * Math.cos((j * Math.PI) / 6),
+          y,
+          r * Math.sin((j * Math.PI) / 6),
+        ];
+        const a = edge(i, 8.6, 1.9),
+          b = edge(i + 1, 8.6, 1.9);
+        c.shadedQuad(
+          cap,
+          a,
+          edge(i, 10.5, 0.027),
+          edge(i + 1, 10.5, 0.027),
+          b,
+          0.62,
+          1.48,
+          1.1,
+          0.92,
+        );
+        c.shadedQuad(timber, edge(i, 8.53, 1.9), a, b, edge(i + 1, 8.53, 1.9), 0.52, 1.26);
+        if (i % 3 === 0) c.beam(0x9d784c, edge(i, 8.6, 1.911), [x, 10.5, 0], 0.059);
+      }
     }
   } else if (kind === 'hoist') {
     c.block(timber, -1.9, 8.6, 0, 0.5, 4.4, 0.5);
     c.block(timber, 0.53, 10.4, 0, 6, 0.4, 0.44);
     c.beam(timber, [-1.9, 7, 0], [1.65, 10.4, 0], 0.31);
     c.block(0x352719, 2.8, 9, 0, 0.08, 2.5, 0.08);
+    for (const x of [-1.9, 2.8]) {
+      c.block(0x3e332d, x, 10.4, 0, 0.36, 0.466, 0.496);
+      for (const s of [-1, 1]) c.block(0xce8b46, x, 10.4, s * 0.25, 0.13, 0.13, 0.052);
+    }
+    c.lathe(
+      0xd79957,
+      -1.9,
+      0,
+      [
+        [7.01, 0.39],
+        [7.52, 0.39],
+      ],
+      8,
+    );
     freight(c, 2.8, 6.87, 0);
     for (const x of [-1, 1])
       for (const z of [-1.89, 1.89]) {
@@ -729,20 +785,364 @@ function workshop(index: number) {
     for (let i = 0; i < 13; i++) {
       const x = (i - 6) * 0.51;
       c.block(timber, x, 9.23, 0, 0.14, 0.16, 5.34);
-      if (kind === 'nets') {
-        for (const z of [-2.33, 2.33]) c.block(0x397575, x, 8.22, z, 0.07, 1.8, 0.06);
-      } else if (kind === 'vine') {
-        for (const z of [-1.5, 0, 1.5])
-          c.block(i % 3 ? 0x57733c : 0x899442, x, 9.35 + noise(i, z) * 0.36, z, 0.59, 0.52, 1.73);
-      } else c.block(i % 3 ? 0xb13823 : 0xffdf96, x, 9.36, 0, 0.51, 0.1, 5.67);
+      if (kind === 'vine') {
+        for (const z of [-1.5, 0, 1.5]) {
+          // Vary the crown, but always root it in the cross beam.
+          const h = 9.51 + noise(i, z) * 0.43;
+          const leaf = i % 3 ? 0x57733c : 0x899442;
+          c.lathe(
+            leaf,
+            x,
+            z,
+            [
+              [9.22, 0.23, 0.74],
+              [h - 0.17, 0.415, 1.12],
+            ],
+            4,
+            Math.PI / 4,
+          );
+          const corner = (k: number): Point => [
+            x + 0.415 * Math.cos((k * Math.PI) / 2 + Math.PI / 4),
+            h - 0.17,
+            z + 1.12 * Math.sin((k * Math.PI) / 2 + Math.PI / 4),
+          ];
+          for (let k = 0; k < 4; k++)
+            c.face(leaf, corner(k), [x + 0.068, h, z + 0.17], corner(k + 1));
+          if (i % 2 && z !== 0)
+            c.lathe(
+              0x643859,
+              x,
+              z,
+              [
+                [8.56 + noise(i, z) * 0.26, 0.04],
+                [9.09, 0.167],
+                [9.21, 0.054],
+              ],
+              3,
+            );
+        }
+      } else if (kind === 'cloth') {
+        const colour = i % 3 ? 0xb13823 : 0xffdf96;
+        for (const side of [-1, 1]) {
+          const a: Point = [x - 0.255, 9.33, side * 2.835],
+            b: Point = [x + 0.255, 9.33, side * 2.835];
+          c.shadedQuad(colour, a, [x - 0.255, 9.78, 0], [x + 0.255, 9.78, 0], b, 0.79, 1.32);
+          c.face(colour, a, b, [x, 8.94 + noise(i, side) * 0.067, side * 2.88]);
+        }
+      }
+    }
+    if (kind === 'cloth') {
+      c.block(timber, 0, 9.685, 0, 6.61, 0.19, 0.18);
+      for (const x of [-3.06, 0, 3.06]) c.block(timber, x, 9.44, 0, 0.13, 0.38, 0.14);
     }
     if (kind === 'nets')
-      for (const z of [-2.35, 2.35])
-        for (let i = 0; i < 6; i++) c.block(0x397575, 0, 7.35 + i * 0.31, z, 6.16, 0.06, 0.06);
+      for (const z of [-2.35, 2.35]) {
+        const knot = (i: number, j: number): Point => [
+          (i - 6) * 0.51,
+          9.2 - j * (0.26 + 0.078 * Math.sin((i * Math.PI) / 12)),
+          z,
+        ];
+        for (let i = 0; i <= 12; i++) {
+          const [x, y] = knot(i, 6);
+          c.shadedQuad(
+            0x397575,
+            [x - 0.035, y, z],
+            [x - 0.035, 9.2, z],
+            [x + 0.035, 9.2, z],
+            [x + 0.035, y, z],
+            1.25,
+            0.68,
+          );
+          if (i % 3 === 0) c.block(0xcd874b, ...knot(i, 6), 0.165, 0.26, 0.16);
+          if (i === 12) continue;
+          const lower = ([u, v, d]: Point): Point => [u, v - 0.053, d];
+          for (let j = 1; j <= 6; j++) {
+            const a = knot(i, j),
+              b = knot(i + 1, j);
+            c.shadedQuad(0x4a8988, lower(a), a, b, lower(b), 0.53, 1.16);
+          }
+        }
+      }
   }
+  serviceBay(c, kind);
   shopStock(c, kind);
   workshopSign(c, kind);
   return c.mesh(plasterMaterial());
+}
+
+// Inside the rear bay between the two existing stone piers. Goods here are
+// fixed to a sill or drying rail, never to the retracting counter shade.
+function serviceBay(c: Carving, kind: (typeof trades)[number]) {
+  const oak = 0x724527,
+    iron = 0x383235,
+    rope = 0xc69b60;
+  const hot = kind === 'kiln' || kind === 'forge';
+  for (const side of [-1, 1]) {
+    c.at([3.5 * side, 0, -1.03], (-side * Math.PI) / 2);
+    // The bed of the sill sits on the stone plinth. Keep its outer edge
+    // within 3.95 m even when seen edge-on down a narrow lane.
+    c.block(hot ? 0x746358 : 0xa48262, 0, 1.18, 0.2, 1.59, 0.16, 0.47);
+    c.block(hot ? 0x54433d : oak, 0, 2.86, 0.11, 1.62, 0.17, 0.32);
+    for (const sign of [-1, 1]) {
+      const x = sign * 0.68;
+      c.shadedQuad(
+        hot ? 0x715445 : oak,
+        [x - 0.057, 1.26, 0.08],
+        [x - 0.057, 2.79, 0.08],
+        [x + 0.057, 2.79, 0.08],
+        [x + 0.057, 1.26, 0.08],
+        0.91,
+        0.48,
+      );
+    }
+    if (side < 0) {
+      // A ventilated store on the opposite wall. Soot darkens the top
+      // course at the hot trades, pale limewash beneath the other shutters.
+      louvres(
+        c,
+        hot ? 0x72554a : 0x58736a,
+        (u, v, d) => [u * 0.63, 2.015 + v * 0.755, 0.025 + d * 0.12],
+        8,
+      );
+    } else {
+      c.shadedQuad(
+        0x493329,
+        [-0.63, 1.26, 0.017],
+        [-0.63, 2.8, 0.017],
+        [0.63, 2.8, 0.017],
+        [0.63, 1.26, 0.017],
+        0.81,
+        0.24,
+      );
+    }
+  }
+  // Work in the local plane of the east-facing frame. Positive depth is
+  // outward, and the rail runs along the street-facing pitch of the roof.
+  if (kind === 'forge') {
+    const front: Point[] = [
+      [-0.61, 2.05, 0.425],
+      [-0.36, 2.81, 0.215],
+      [0.36, 2.81, 0.215],
+      [0.61, 2.05, 0.425],
+    ];
+    c.shadedQuad(0x544643, front[0], front[1], front[2], front[3], 0.43, 1.18);
+    for (const s of [-1, 1]) {
+      c.face(
+        0x3d3738,
+        [s * 0.61, 2.05, 0.03],
+        [s * 0.61, 2.05, 0.425],
+        [s * 0.36, 2.81, 0.215],
+        [s * 0.36, 2.81, 0.03],
+      );
+      c.beam(0xaa764a, [s * 0.49, 2.05, 0.43], [s * 0.29, 2.81, 0.22], 0.041, 0.025);
+    }
+    c.block(iron, 0, 2.05, 0.23, 1.31, 0.09, 0.44);
+    for (let i = -2; i <= 2; i++) c.block(iron, i * 0.23, 1.64, 0.17, 0.058, 0.78, 0.09);
+  } else if (kind === 'kiln') {
+    // Nested curved pantiles out of the kiln. The open ends face the lane.
+    for (let j = 0; j < 3; j++)
+      for (let k = 0; k < 3; k++) {
+        const p = (i: number, d: number, lip = 0): Point => [
+          (j - 1) * 0.408 + Math.cos((i * Math.PI) / 4) * 0.19,
+          1.26 + k * 0.068 + Math.sin((i * Math.PI) / 4) * 0.17 + lip,
+          d,
+        ];
+        for (let i = 0; i < 4; i++) {
+          const colour = [0xcc5f3e, 0xe28b50, 0xa5472e][(j + k) % 3];
+          c.shadedQuad(
+            colour,
+            p(i, 0.04, 0.068),
+            p(i, 0.43, 0.068),
+            p(i + 1, 0.43, 0.068),
+            p(i + 1, 0.04, 0.068),
+            0.49,
+            1.12,
+          );
+          c.shadedQuad(
+            colour,
+            p(i, 0.43),
+            p(i, 0.43, 0.068),
+            p(i + 1, 0.43, 0.068),
+            p(i + 1, 0.43),
+            0.58,
+            1.38,
+          );
+        }
+      }
+    for (const s of [-1, 1]) c.block(oak, s * 0.63, 1.47, 0.23, 0.048, 0.42, 0.37);
+  } else if (kind === 'hoist') {
+    // A pulley on its axle with both runs of line wound over the sheave.
+    const point = (i: number, r: number, z: number): Point => [
+      Math.cos((i * Math.PI) / 7) * r,
+      2.21 + Math.sin((i * Math.PI) / 7) * r,
+      z,
+    ];
+    for (let i = 0; i < 14; i++) {
+      c.shadedQuad(
+        0xaf7142,
+        point(i, 0.09, 0.32),
+        point(i, 0.42, 0.32),
+        point(i + 1, 0.42, 0.32),
+        point(i + 1, 0.09, 0.32),
+        0.57,
+        1.24,
+      );
+      c.face(
+        iron,
+        point(i, 0.42, 0.06),
+        point(i + 1, 0.42, 0.06),
+        point(i + 1, 0.42, 0.32),
+        point(i, 0.42, 0.32),
+      );
+      if (i < 7)
+        c.face(
+          rope,
+          point(i, 0.421, 0.14),
+          point(i + 1, 0.421, 0.14),
+          point(i + 1, 0.421, 0.223),
+          point(i, 0.421, 0.223),
+        );
+    }
+    c.block(iron, 0, 2.45, 0.315, 0.14, 0.79, 0.12);
+    c.block(0xbd9057, 0, 2.21, 0.23, 0.19, 0.19, 0.44);
+    for (const s of [-1, 1]) c.block(rope, s * 0.427, 1.735, 0.18, 0.064, 0.95, 0.082);
+  } else if (kind === 'nets') {
+    const knot = (i: number, j: number): Point => [
+      i * 0.202,
+      2.82 - j * 0.18 - (9 - i * i) * 0.023,
+      0.14 + j * 0.036,
+    ];
+    for (let i = -3; i <= 3; i++) {
+      const [x, y, z] = knot(i, 0);
+      if (i % 2) c.block(0xe0ad58, x, y, z, 0.118, 0.144, 0.118);
+      if (i < 3) {
+        const lower = ([u, v, d]: Point): Point => [u, v - 0.035, d + 0.01];
+        const a = knot(i, 6),
+          b = knot(i + 1, 6);
+        c.shadedQuad(0x80714a, lower(a), a, b, lower(b), 0.48, 1.12);
+      }
+      if (i % 3 === 0) c.block(iron, ...knot(i, 6), 0.088, 0.129, 0.084);
+      for (let j = 0; j < 6; j++) {
+        const a = knot(i, j),
+          b = knot(i, j + 1);
+        const shift = (p: Point): Point => [p[0] + 0.026, p[1] - 0.02, p[2]];
+        c.face(0x5fa692, a, b, shift(b), shift(a));
+        if (i < 3) {
+          const d = knot(i + 1, j);
+          c.face(0xa5b98b, a, d, shift(d), shift(a));
+        }
+      }
+    }
+  } else if (kind === 'cloth') {
+    for (let i = 0; i < 3; i++) {
+      const cloth = (j: number, y: number): Point => [
+        (i - 1) * 0.41 + (j - 3) * 0.063,
+        y,
+        0.11 + (2.83 - y) * 0.08 + (j % 2) * 0.08,
+      ];
+      const hem = [1.67, 1.3, 1.55][i];
+      for (let j = 0; j < 6; j++) {
+        c.shadedQuad(
+          [0x437e8a, 0xae503e, 0xebac58][i],
+          cloth(j, 2.82),
+          cloth(j, hem + 0.083),
+          cloth(j + 1, hem + 0.083),
+          cloth(j + 1, 2.82),
+          0.42,
+          1.24,
+        );
+        c.face(
+          0xe7c17e,
+          cloth(j, hem),
+          cloth(j, hem + 0.083),
+          cloth(j + 1, hem + 0.083),
+          cloth(j + 1, hem),
+        );
+      }
+    }
+  } else if (kind === 'grain') {
+    for (const i of [-1, 0, 1]) {
+      const x = i * 0.402;
+      c.lathe(
+        0xce9141,
+        x,
+        0.23,
+        [
+          [1.26, 0.183],
+          [1.72, 0.086],
+          [2.1, 0.151],
+        ],
+        6,
+      );
+      c.lathe(
+        0x9a472b,
+        x,
+        0.23,
+        [
+          [1.65, 0.111],
+          [1.76, 0.108],
+        ],
+        6,
+      );
+      for (let j = -2; j <= 2; j++)
+        c.face(
+          j % 2 ? 0xffcc65 : 0xe6a53b,
+          [x + j * 0.044, 2.06, 0.28],
+          [x + j * 0.071 - 0.056, 2.26, 0.32],
+          [x + j * 0.104, 2.47 + 0.126 * noise(i, j), 0.36],
+          [x + j * 0.071 + 0.056, 2.26, 0.327],
+        );
+    }
+  } else if (kind === 'vine') {
+    for (let i = -1; i <= 1; i++) {
+      const x = i * 0.4,
+        y = 2.48 + 0.14 * i;
+      c.block(0x786437, x, (2.8 + y) / 2, 0.19, 0.04, 2.8 - y, 0.044);
+      for (const s of [-1, 1])
+        c.shadedQuad(
+          0x7f9c44,
+          [x, y, 0.19],
+          [x + s * 0.06, y + 0.13, 0.28],
+          [x + s * 0.22, y + 0.12, 0.34],
+          [x + s * 0.12, y - 0.01, 0.24],
+          0.34,
+          1.33,
+        );
+      for (let j = 0; j < 6; j++) {
+        const u = x + [0.096, -0.096, 0, -0.07, 0.067, 0][j],
+          v = y - j * 0.064,
+          d = 0.18 + 0.095 * (j % 3 === 2 ? 1 : 0);
+        const colour = j % 2 ? 0x734f70 : 0xa46c99;
+        const rim: Point[] = [
+          [u - 0.111, v, d],
+          [u, v + 0.12, d],
+          [u + 0.111, v, d],
+          [u, v - 0.153, d],
+        ];
+        for (let k = 0; k < 4; k++) c.face(colour, rim[k], [u, v, d + 0.136], rim[(k + 1) % 4]);
+      }
+    }
+  } else {
+    // Stacked evaporation pans. A low crust of salt follows the top rim.
+    for (let i = 0; i < 3; i++) {
+      const y = 1.31 + i * 0.176;
+      c.block(0x815440, 0, y, 0.228, 1.21, 0.112, 0.374);
+      c.block(0xc59569, 0, y + 0.067, 0.218, 1.29, 0.064, 0.423);
+    }
+    for (const s of [-1, 1])
+      c.lathe(
+        0xfaf0db,
+        s * 0.268,
+        0.22,
+        [
+          [1.76, 0.31, 0.17],
+          [1.91, 0.18, 0.13],
+          [1.99, 0, 0, 0.064],
+        ],
+        7,
+      );
+  }
+  c.at([0, 0, 0]);
 }
 
 // Stock sits on the two street-facing gallery sills. The door stays clear

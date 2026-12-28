@@ -1,0 +1,54 @@
+.fr-flow button.ard-stub {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid #ffe6a9;
+  box-shadow: 0 2px 7px #28150999;
+  color: #fff2c8;
+  font:
+    bold 15px Georgia,
+    serif;
+  text-shadow:
+    0 1px 3px #100500,
+    1px 0 3px #100500;
+  touch-action: none;
+  pointer-events: auto;
+  cursor: grab;
+  z-index: 11;
+}
+.ard-stub:active {
+  cursor: grabbing;
+}
+.ard-stub[data-stage='pledge'] {
+  font-size: 12px;
+}
+.ard-caption.ard-pledge small {
+  color: #552d15;
+  text-transform: none;
+  letter-spacing: normal;
+  display: block;
+  font:
+    italic 0.78em Georgia,
+    serif;
+  margin-top: 0.4em;
+}
+.ard-stub[hidden],
+.ard-caption.ard-pledge[hidden] {
+  display: none;
+}
+
+.ard-stub::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  background: conic-gradient(#ffc762 var(--tension), transparent 0);
+  mask: radial-gradient(circle, transparent 60%, black 62%);
+}
+
+.fr-flow:has(.ard-stub:not([hidden])) .fr-trail {
+  visibility: hidden;
+}

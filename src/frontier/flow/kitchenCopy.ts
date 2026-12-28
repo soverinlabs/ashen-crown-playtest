@@ -1,7 +1,7 @@
 import { serviceNumber } from '../../sim/ardea-evidence';
 import type { SimBridge } from '../sim';
 
-// Continue replays the same street scene. Re-read the paper without creating a second order.
+// Re-reading the paper must not create a second order.
 export function readKitchenCopy(sim: SimBridge) {
   return (
     sim.year.household?.day?.evidence?.sources.kitchen === serviceNumber ||
@@ -14,12 +14,23 @@ export function readKitchenCopy(sim: SimBridge) {
 export const copyCue = 47.45;
 export const pullSeconds = 0.72;
 
-// Cut from the harbor to the high kitchen shot before anyone speaks.
-// Keep all movement, dialogue and the fleet reveal at their original pace.
-export const harborEnd = 1.85;
-const kitchenStart = 8;
+export const harborEnd = 1;
+export const loafCue = 11.18;
 export const claspCue = 16;
 export const claspSeconds = 0.66;
+// Leave time to read the order without advancing the arrest.
+export const streetStart = copyCue + 4.2;
+
+export type IntroSnapshot = {
+  intro: number;
+  loaf: boolean | null;
+  clasp: boolean | null;
+  copy: boolean | null;
+};
+
+export function steadyLoaf() {
+  return interaction(loafCue, 0.72);
+}
 
 export function handclasp() {
   return interaction(claspCue, claspSeconds);
@@ -39,43 +50,45 @@ export function kitchenCopy(record: () => boolean) {
 function interaction(cue: number, duration: number, record?: () => boolean) {
   let progress = 0;
   let waiting = false;
-  let taken = false;
+  let result: boolean | null = null;
   let held = false;
-  let clicked = false;
+  let drag: number | undefined;
   function release() {
-    held = clicked = false;
+    held = false;
+    drag = undefined;
+  }
+  function settle(value: boolean) {
+    release();
+    result = value;
+    waiting = false;
+    progress = value ? 1 : 0;
   }
   return {
-    get progress() {
-      return progress;
-    },
-    get waiting() {
-      return waiting;
-    },
-    get taken() {
-      return taken;
-    },
+    cue,
+    settle,
+    get progress() { return progress; },
+    get waiting() { return waiting; },
+    get taken() { return result === true; },
+    get result() { return result; },
+    get engaged() { return held || drag !== undefined; },
     hold(value: boolean) {
       held = waiting && value;
     },
-    click() {
-      clicked = waiting;
+    pull(amount: number) {
+      if (waiting) drag = Math.max(0, Math.min(1, amount));
     },
     release,
     advance(seconds: number, dt: number) {
-      let next = seconds + dt;
-      if (!record && seconds < harborEnd && next >= harborEnd) next += kitchenStart - harborEnd;
-      // Cut back to the street after the last word about the ships. No march or dialogue is skipped.
-      if (record && seconds < 29.1 && next >= 29.1) next += 33 - 29.1;
-      if (taken || next < cue) return next;
+      const next = seconds + dt;
+      if (result !== null || next < cue) return next;
       waiting = true;
-      const direction = held || clicked ? 1 : record ? -2 : 0;
-      progress = Math.max(0, Math.min(1, progress + (dt / duration) * direction));
+      progress = drag ?? Math.max(0, Math.min(1, progress + (dt / duration) * (held ? 1 : -2)));
       if (progress === 1) {
-        release();
-        taken = record ? record() : true;
-        waiting = !taken;
-        if (!taken) progress = 0;
+        if (!record || record()) settle(true);
+        else {
+          release();
+          progress = 0;
+        }
       }
       return record ? cue : cue + progress * duration;
     },

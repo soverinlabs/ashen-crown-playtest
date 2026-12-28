@@ -2,6 +2,7 @@ import { registerRun } from './register-run';
 import { roadCourier } from './courier';
 import { Group, MathUtils, Vector3, type Object3D, type SkinnedMesh } from 'three/webgpu';
 import { releasesEscort, watchPost, winches, type Signal } from '../../sim/south-hollow';
+import { handcart } from '../../sim/split-shipment';
 import { brass, iron } from '../army/sculpt';
 import { part } from '../ride/actor';
 import type { FrontierContext } from '../types';
@@ -207,6 +208,7 @@ function watchEscort(ctx: FrontierContext, stage: Group, person: ReturnType<type
   const { terrain } = ctx;
   const { root } = person;
   root.name = 'HollowWatchLookout';
+  person.hand.name = 'WatchReceivingArm';
   root.visible = false;
   stage.add(root);
   person.patrol();
@@ -218,7 +220,52 @@ function watchEscort(ctx: FrontierContext, stage: Group, person: ReturnType<type
   let prior: Signal | undefined;
   let sent = 0,
     leg = 0;
-  return (signal: Signal | undefined, dt: number, time: number) => {
+  let previous: Signal['route']['split'];
+  let guide = 0;
+  return (
+    signal: Signal | undefined,
+    dt: number,
+    time: number,
+    shipment?: Signal['route']['split'],
+  ) => {
+    const reset = previous !== shipment;
+    previous = shipment;
+    if (shipment) {
+      root.visible = true;
+      const guard = shipment.detail ?? watchPost;
+      const dx = guard.x - root.position.x,
+        dz = guard.z - root.position.z;
+      const walking = !reset && Math.hypot(dx, dz) > 0.001;
+      root.position.set(guard.x, terrain.heightAt(guard.x, guard.z), guard.z);
+      // Guide the last turn, then lower the hand to the parked case. A recall
+      // cuts the signal even if the cart stops within sight of the post.
+      const escort = shipment.detail?.action === 'escort';
+      const cart =
+        !shipment.detail && (shipment.phase === 'moving' || shipment.phase === 'received')
+          ? handcart(shipment)
+          : undefined;
+      const near = cart
+        ? 1 - MathUtils.smoothstep(Math.hypot(cart.x - guard.x, cart.z - guard.z), 3, 8)
+        : 0;
+      const arm = shipment.phase === 'received' ? 0.66 : 1.94;
+      guide = reset ? near * arm : MathUtils.damp(guide, near * arm, 10, dt);
+      const yaw = walking
+        ? Math.atan2(dx, dz)
+        : escort
+          ? 1.5
+          : cart && near
+            ? Math.atan2(cart.x - guard.x, cart.z - guard.z)
+            : -Math.PI / 2;
+      const delta = yaw - root.rotation.y;
+      if (reset) person.resetStride();
+      root.rotation.y = reset
+        ? yaw
+        : root.rotation.y + Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * 11));
+      person.pose(time + dt, walking, escort ? 1.24 : 0, guide);
+      if (cart && near)
+        person.watch(cart.x, cart.z, near, shipment.phase === 'received' ? 0.43 : 0.12);
+      return;
+    }
     root.visible = signal?.pass === 'escort' && signal.route.entry !== 'barricade';
     if (signal !== prior) {
       prior = signal;
@@ -473,10 +520,10 @@ export function hollowGate(ctx: FrontierContext) {
     if (barrier) barrier.active = visible && !cleared;
   }
   show(false);
-  function draw(open: number, outcome: Signal['outcome'], dt: number, signal?: Signal) {
+  function draw(open: number, outcome: Signal['outcome'], dt: number, signal?: Signal,shipment?:Signal['route']['split']) {
     runner(signal?.register, dt, elapsed);
     courier(signal?.courier, dt, elapsed);
-    escort(signal, dt, elapsed);
+    escort(signal, dt, elapsed,shipment??signal?.route.split);
     guard(signal, dt, elapsed);
     const raised =
       outcome === 'sealed' || outcome === 'exemption' ? 0 : MathUtils.clamp(open, 0, 1);

@@ -21,7 +21,7 @@ export type Request = Extract<YearOrder, { type: 'raise' }>;
 export type Binding = {
   activeSeconds?: number;
   operation?: OperationSave;
-  streetTurn?: import('./kitchenTurn').StreetTurnSnapshot;
+  streetTurn?: import('./kitchenTurn').StreetTurnSnapshot | import('./kitchenCopy').IntroSnapshot;
   journey?: import('../ride').Journey;
   selected: string[];
   groups: [string, string[]][];
@@ -32,9 +32,14 @@ export type Binding = {
   calendar?: Bookmark;
 };
 // The street preview ends at the wagon. Keep its checkpoints out of the campaign.
-export const streetPreview = new URLSearchParams(globalThis.location?.search).get('street') === '1';
-export const warKey = streetPreview ? 'ashen.street.war' : 'ashen.frontier.war',
-  reportKey = streetPreview ? 'ashen.street.report' : 'ashen.frontier.report';
+// Later passes continue past the wagon and still use the separate street slot.
+// The graphics trial shares the production origin. Give it independent checkpoints.
+export const ardeaTrial = globalThis.location?.pathname === '/link';
+export const streetPreview =
+  ardeaTrial || new URLSearchParams(globalThis.location?.search).get('street') === '1';
+const slot = ardeaTrial ? 'ashen.ardea.trial' : streetPreview ? 'ashen.street' : 'ashen.frontier';
+export const warKey = `${slot}.war`,
+  reportKey = `${slot}.report`;
 const damaged = 'Damaged local record. It has not been replaced.';
 const obsolete = 'Obsolete local record. Start a new war.';
 export const storageFailure = 'Cannot write local storage. Your war is still running.';

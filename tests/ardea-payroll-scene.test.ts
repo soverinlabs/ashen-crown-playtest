@@ -22,6 +22,94 @@ import { payrollScene } from '../src/frontier/world/payroll';
 import { streetCustody } from '../src/frontier/world/seizure';
 import type { FrontierContext } from '../src/frontier/types';
 import { Solids } from '../src/frontier/ride/solids';
+import { newRoute } from '../src/sim/route-operation';
+import { advanceCase, dispatchCase, recallCase } from '../src/sim/split-shipment';
+
+test('the mill dispatcher glances at a nearby rider without turning away from the warehouse', () => {
+  const scene = new Scene();
+  const position = new Vector3(-250, 0, 18);
+  const grainDriver = new Group();
+  grainDriver.name = 'DispatcherHead';
+  grainDriver.position.y = 1.48;
+  const cast = vi.spyOn(faces, 'streetFaces').mockReturnValueOnce({ grainDriver });
+  const draw = payrollScene({
+    scene,
+    commander: { position, mounted: true },
+    terrain: { heightAt: () => 0 },
+  } as unknown as FrontierContext);
+  cast.mockRestore();
+  const payroll = newPayroll('mill');
+  payroll.load = 'passage';
+  draw(payroll, 1, true);
+  const merchant = scene.getObjectByName('MerchantWarehouseContact')!;
+  const head = merchant.getObjectByName('DispatcherHead')!;
+  const post = merchant.position.clone();
+  const facing = merchant.rotation.y;
+  const rest = head.rotation.y;
+  position.copy(post).x -= 2;
+  draw(payroll, 1 / 60, true);
+  expect(Math.abs(head.rotation.y - rest)).toBeGreaterThan(0.4);
+  position.x -= 12;
+  draw(payroll, 1 / 60, true);
+  expect(head.rotation.y).toBeCloseTo(rest, 1);
+  expect(merchant.rotation.y).toBeCloseTo(facing);
+  expect(merchant.position).toEqual(post);
+});
+
+test('the mill contact checks the binding during the lift and lowers the dispatch on recall', () => {
+  const scene = new Scene();
+  const position = new Vector3(warehouseApproach.x, 0, warehouseApproach.z);
+  const draw = payrollScene({
+    scene,
+    commander: { position, mounted: true },
+    terrain: { heightAt: () => 0 },
+  } as unknown as FrontierContext);
+  const payroll = newPayroll('mill');
+  payroll.load = 'passage';
+  const route = newRoute(payroll);
+  Object.assign(route, {
+    loaded: true,
+    carrying: true,
+    grainCrew: 'mill',
+    convoy: { phase: 'waiting' },
+    millGuard: { x: -216.1, z: 28, action: 'watch' },
+  });
+  const frame = (dt: number) => {
+    advanceCase(route, position, dt);
+    draw(payroll, dt, true, undefined, false, false, false, route.split);
+  };
+  frame(1);
+  const roll = scene.getObjectByName('WarehouseDispatch')!;
+  const arm = scene.getObjectByName('MerchantStopArm')!;
+  const hand = () => arm.localToWorld(new Vector3(0, -0.319, 0.084));
+  const height = () => roll.getWorldPosition(new Vector3()).y;
+  const rest = height();
+  const merchant = scene.getObjectByName('MerchantWarehouseContact')!;
+  const post = merchant.position.clone();
+  const facing = merchant.rotation.y;
+  dispatchCase(route, 'trees', false);
+  expect(route.split?.phase).toBe('loading');
+  for (let i = 0; i < 54; i++) frame(1 / 60);
+  expect(hand().distanceTo(roll.localToWorld(new Vector3(-0.13, 0, 0)))).toBeLessThan(0.01);
+  const held = hand();
+  frame(0);
+  expect(hand()).toEqual(held);
+  const restored = structuredClone(payroll);
+  draw(restored, 0, true, undefined, false, false, false, structuredClone(route.split));
+  expect(hand().distanceTo(roll.localToWorld(new Vector3(-0.13, 0, 0)))).toBeLessThan(0.01);
+  recallCase(route);
+  frame(0.6);
+  expect(height()).toBeCloseTo(rest, 2);
+  dispatchCase(route, 'road', false);
+  for (let i = 0; i < 127; i++) frame(1 / 60);
+  expect(height()).toBeGreaterThan(rest + 0.7);
+  expect(hand().x - post.x).toBeGreaterThan(0.45);
+  expect(merchant.rotation.y).toBeCloseTo(Math.PI / 2, 0);
+  for (let i = 0; i < 100; i++) frame(1 / 60);
+  expect(height()).toBeCloseTo(rest, 2);
+  expect(merchant.position).toEqual(post);
+  expect(merchant.rotation.y).toBeCloseTo(facing, 2);
+});
 
 test('payroll retains world-space grips and transfers the loose purse, guard payment, and case', () => {
   const scene = new Scene(),

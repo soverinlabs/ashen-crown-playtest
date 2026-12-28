@@ -1,5 +1,7 @@
+import {routeOperationWorld} from '../src/frontier/world/route-operation';
+import {dispatchCase,advanceCase,handcart} from '../src/sim/split-shipment';
 import { expect, test } from 'vitest';
-import { Box3, Scene, Vector3 } from 'three/webgpu';
+import { Box3, Mesh, Scene, Vector3 } from 'three/webgpu';
 import { newPayroll, warehouseApproach, warehouseLoad, yardTurn } from '../src/sim/payroll';
 import {
   cartStart,
@@ -41,6 +43,8 @@ function setup(heightAt = (_x: number, _z: number) => 0) {
   frame(undefined);
   const get = (name: string) => scene.getObjectByName(name)!;
   return {
+    context:ctx,
+    cargo,
     position,
     route,
     frame,
@@ -209,4 +213,77 @@ test.each([2.8, 4.49, 0.3])('mill takes one crate from a wagon stopped %sm short
   frame(undefined);
   expect(crate.position.x).toBe(warehouseLoad.x);
   expect(crate.position.z).toBe(warehouseLoad.z);
+});
+
+test('the porter and the original ammunition case leave the wagon together',()=>{
+ const {context,scene,route,get,cart}=setup();
+ const draw=routeOperationWorld(context);
+ Object.assign(route,{entry:'mill',grainCrew:'mill',millGuard:{x:-216.1,z:28,action:'watch'},
+  loaded:true,carrying:true,cargo:{x:-233.36,z:16.4},convoy:{phase:'waiting',driver:{x:-234.68,z:16.4}}});
+ dispatchCase(route,'trees',false);
+ const rider={x:-230.56,z:16.4};
+ for(let i=0;i<480;i++)advanceCase(route,rider,1/60);
+ draw(route,1/60,cart);
+ scene.updateMatrixWorld();
+ const hand=handcart(route.split!);
+ expect(get('PorterHandcart').visible).toBe(true);
+ expect(get('AmmunitionCase').position.x).toBeCloseTo(hand.x,3);
+ expect(get('WarehousePorter').position.distanceTo(get('PorterHandcart').position)).toBeCloseTo(1.43,2);
+ expect(scene.getObjectsByProperty('name','WarehousePorter')).toHaveLength(1);
+ expect(scene.getObjectsByProperty('name','AmmunitionCase')).toHaveLength(1);
+});
+
+test.each([30, 60, 120])('traces sag, lag behind the girth and settle at %i Hz', (hz) => {
+  const { route, position, frame, cargo, get } = setup();
+  frame(route, loadSeconds, 'KeyE');
+  const links = get('CargoHarness').children;
+  const midpoint = links[3].position;
+  const tip = () => links[5].localToWorld(new Vector3(0, 0, 1));
+  const saved = structuredClone(route);
+  for (let i = 0; i < hz; i++) cargo(route, 1 / hz);
+  expect(midpoint.y).toBeLessThan((links[0].position.y + tip().y) / 2 - 0.05);
+  const initial = midpoint.z;
+  position.z += 0.15;
+  cargo(route, 1 / hz);
+  expect(Math.abs(midpoint.z - initial)).toBeLessThan(0.07);
+  const paused = midpoint.clone();
+  cargo.hitch();
+  expect(midpoint.equals(paused)).toBe(true);
+  for (let i = 0; i < hz * 2; i++) cargo(route, 1 / hz);
+  expect(midpoint.z - initial).toBeCloseTo(0.075, 1);
+  expect(tip().z).toBeCloseTo(position.z + 0.37, 5);
+  expect(route).toEqual(saved);
+  route.carrying = false;
+  cargo(route, 0);
+  position.z += 0.7;
+  route.carrying = true;
+  cargo(route, 0.5);
+  expect(midpoint.z).toBeCloseTo((links[0].position.z + tip().z) / 2);
+});
+
+test('solid lifting gear stays ashore through ferry, interrupted lift and restore', () => {
+  const { route, cargo, get, scene, crate } = setup();
+  route.loaded = true;
+  route.grainCrew = 'mill';
+  route.cargo = { x: merchantHandoff.x, z: merchantHandoff.z + 3.9 };
+  const mast = get('MillMast').position.clone();
+  for (const name of ['WarehouseRail', 'CargoPulley', 'CargoSling', 'WarehouseHoistLine',
+    'MillMast', 'MillJib', 'MillPulley', 'MillSling', 'MillHoistLine']) {
+    const mesh = get(name) as Mesh;
+    expect(mesh.material).toMatchObject({ transparent: false, opacity: 1, depthWrite: true });
+  }
+  for (const ferry of [0, 0.62, 1.13, 0.45, 0, 1, 1.44, 1.8, 2.6, 3.6]) {
+    route.ferry = ferry;
+    cargo(structuredClone(route), 1 / 60);
+    expect(get('MillMast').position.equals(mast)).toBe(true);
+    expect(scene.getObjectsByProperty('name', 'WeaponsCrate')).toEqual([crate]);
+    expect(crate.visible).toBe(true);
+    const hook = get('MillSling').localToWorld(new Vector3(0, 1.46, 0));
+    const end = get('MillHoistLine').localToWorld(new Vector3(0, -1, 0));
+    expect(hook.distanceTo(end)).toBeLessThan(1e-6);
+    if (ferry >= 0.21 && ferry <= 1.44) {
+      expect(get('MillSling').position.distanceTo(crate.position)).toBeLessThan(1e-6);
+    }
+  }
+  expect(get('MillReceivingSkid').position.z).toBeCloseTo(mast.z - 4);
 });

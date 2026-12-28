@@ -1,5 +1,6 @@
 import { shipmentFork, type Point } from './payroll';
 import type { RouteOperation } from './route-operation';
+import { guardOnPursuit } from './split-shipment';
 
 export const transferSeconds = 0.7;
 export function besideMillRail(s: RouteOperation) {
@@ -377,7 +378,7 @@ export function validShipment(s: RouteOperation) {
   if (
     g !== undefined &&
     (!g ||
-      (!s.yardAlarm &&
+      (!s.yardAlarm && s.grainCrew !== "mill" &&
         !g.cageAlert &&
         !g.filed &&
         !(s.brothersSeparated === true && !s.entry && s.start === 'verified')) ||
@@ -392,9 +393,8 @@ export function validShipment(s: RouteOperation) {
         (g.cageAlert !== true || (s.entry !== 'trade' && s.entry !== 'expose'))) ||
       !['watch', 'close', 'yield', 'seized', 'buyback'].includes(g.action) ||
       !Number.isFinite(g.x) ||
-      g.x < -217.4 ||
-      g.x > -216.1 ||
-      g.z !== 28 ||
+      !Number.isFinite(g.z) ||
+      ((g.x < -217.4 || g.x > -216.1 || g.z !== 28) && !guardOnPursuit(s, g)) ||
       (g.action === 'close' && (s.branch !== 'mill' || !s.loaded || !!s.result)) ||
       (g.action === 'buyback' &&
         (!!s.result ||

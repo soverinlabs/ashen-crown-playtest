@@ -17,6 +17,7 @@ export function speakToGuard(
   const question = document.createElement('div');
   question.className = 'ard-caption';
   question.id = 'ard-question';
+  question.setAttribute('aria-live', 'polite');
   question.dataset.speaker = officer ? 'Officer' : 'Guard · Prison road';
   question.textContent = paying
     ? 'Ten gold and I’ll leave your kitchen alone. Or clear Ardea’s gate and keep your gold.'
@@ -29,7 +30,7 @@ export function speakToGuard(
         [
           '“Leave our kitchen alone.”',
           'Pay 10 gold',
-          'Helena stays. Marcus is still in custody.',
+          ctx.sim.year.household?.day?.street?.free ? 'Helena stays. Marcus is free.' : 'Helena stays. Marcus is still in custody.',
           'day-pay',
         ],
         [
@@ -80,7 +81,7 @@ export function speakToGuard(
     button.onclick = () => {
       if (!officer && i === 1) {
         question.textContent =
-          'Reseal the weapons at the warehouse and I’ll release him. Ask where he’s going.';
+          'Get the prison list. Reseal the weapons crate and pay me two gold. Then Marcus walks.';
         button.disabled = true;
         buttons[0].focus();
         return;

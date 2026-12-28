@@ -161,6 +161,9 @@ test('both articulated traces follow the animated girth and slacken with a short
   saddle.position.y += 0.08;
   draw.hitch();
   for (const side of [-1, 1]) expect(sag(side)).toBeLessThan(0.05);
+  const taut = links.map(link => link.position.clone());
+  draw.hitch();
+  expect(links.map(link => link.position)).toEqual(taut);
   saddle.position.x -= 0.45;
   draw.hitch();
   for (const side of [-1, 1]) expect(sag(side)).toBeGreaterThan(0.15);

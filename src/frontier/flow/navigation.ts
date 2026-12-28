@@ -1,3 +1,4 @@
+import { districtX, districtZ } from '../../sim/intake-road';
 import { shipmentFork, yardArea, intakeRail, warehouseGate } from '../../sim/payroll';
 import { merchantHandoff } from '../../sim/route-operation';
 import { harborSites } from '../../sim/harbor-operation';
@@ -101,6 +102,7 @@ export function navigation(ctx: FrontierContext, field: HTMLElement) {
       fallback.src = aerial;
     });
   const landmarks = [
+    { x: -190, z: -154, name: 'Riverside prison' },
     { ...cartHandle, name: 'Livia' },
     { x: -258.15, z: 3.3, name: 'Home' },
     { x: toKitchen.at(-1)![0], z: toKitchen.at(-1)![1], name: 'Crew' },
@@ -203,6 +205,43 @@ export function navigation(ctx: FrontierContext, field: HTMLElement) {
       terrain.strokeStyle = '#e3c187';
       terrain.lineWidth = 4;
       terrain.stroke(roads);
+      if (ctx.sim.year.household?.day) {
+        terrain.translate(districtX, districtZ);
+        terrain.fillStyle = '#65554b';
+        terrain.strokeStyle = '#332e2a';
+        terrain.lineWidth = 0.8;
+        for (const [u, v, w, h] of [
+          [-218.5, -21, 8.5, 13],
+          [-210, -21, 12.5, 10],
+          [-212, -36, 7, 8],
+          [-227, -68, 12, 22],
+        ]) {
+          terrain.fillRect(u, v, w, h);
+          terrain.strokeRect(u, v, w, h);
+        }
+        // The raised transfer galleries cross two open streets.
+        terrain.lineWidth = 1.6;
+        terrain.beginPath();
+        terrain.moveTo(-209.24, -21);
+        terrain.lineTo(-209.24, -28);
+        terrain.moveTo(-210.2, -36);
+        terrain.lineTo(-217.72, -46);
+        terrain.stroke();
+        terrain.strokeStyle = '#e3c187';
+        terrain.lineWidth = 3.5;
+        terrain.beginPath();
+        terrain.moveTo(-235, 0);
+        terrain.lineTo(-174, 0);
+        terrain.moveTo(-218, -districtZ);
+        terrain.arcTo(-214, -districtZ, -214, -4 - districtZ, 4);
+        terrain.lineTo(-214, -16);
+        terrain.moveTo(-221.1, 0);
+        terrain.lineTo(-221.1, 16.4);
+        terrain.lineTo(-230.7, 16.4);
+        terrain.moveTo(-202.5, 0);
+        terrain.lineTo(-202.5, -16);
+        terrain.stroke();
+      }
       terrain.restore();
     }
     for (const h of ctx.terrain.island?.quarter ?? []) {
@@ -231,8 +270,8 @@ export function navigation(ctx: FrontierContext, field: HTMLElement) {
     terrain.lineWidth = 3;
     terrain.stroke();
     const occupied = [
-      { x: 160, z: 160 },
-      { x: 160, z: 44 },
+      { x: 160, z: 160, width: 32 },
+      { x: 160, z: 44, width: 32 },
     ];
     terrain.font = 'bold 19px Georgia';
     terrain.textAlign = 'center';
@@ -255,7 +294,7 @@ export function navigation(ctx: FrontierContext, field: HTMLElement) {
       ]) {
         if (
           Math.hypot(Math.abs(x - 160) + width, Math.abs(z - 160) + 10) > 144 ||
-          occupied.some((p) => Math.abs(p.x - x) < width + 40 && Math.abs(p.z - z) < 34)
+          occupied.some((p) => Math.abs(p.x - x) < width + p.width + 8 && Math.abs(p.z - z) < 34)
         )
           continue;
         terrain.beginPath();
@@ -264,7 +303,7 @@ export function navigation(ctx: FrontierContext, field: HTMLElement) {
         terrain.fill();
         terrain.strokeText(name, x, z + 6);
         terrain.fillText(name, x, z + 6);
-        occupied.push({ x, z });
+        occupied.push({ x, z, width });
         break;
       }
     }
@@ -288,7 +327,11 @@ export function navigation(ctx: FrontierContext, field: HTMLElement) {
       label(intakeRail.x, intakeRail.z, 'Intake');
       label(merchantHandoff.x, merchantHandoff.z, 'Mill');
       if (!expanded && !area) label(warehouseGate.x, warehouseGate.z, 'Gate');
-    } else for (const h of landmarks) label(h.x, h.z, h.name);
+    } else {
+      for (const h of landmarks) {
+        if (h.name !== 'Riverside prison' || ctx.sim.year.household?.day) label(h.x, h.z, h.name);
+      }
+    }
     if (!mission)
       for (const h of ctx.terrain.island?.workshops ?? []) {
         if (Math.abs(h.x - x) > span / 2 || Math.abs(h.z - z) > span / 2) continue;

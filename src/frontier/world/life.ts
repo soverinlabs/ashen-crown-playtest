@@ -1,7 +1,7 @@
 import { crowdPose, crowdStep, crowdTurns } from './crowdStep';
 import { crowdFace } from './crowdFace';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { crowdLimit, traffic } from './travel';
+import { crowdFrustum, crowdLimit, traffic } from './travel';
 import { vendorSpot } from './ardea';
 import { dispute, fruitStandCount } from '../../sim/market';
 import { shoveAt, cartHandle } from './handcart';
@@ -15,7 +15,6 @@ import {
   Float32BufferAttribute,
   Frustum,
   Matrix4,
-  Sphere,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   InstancedInterleavedBuffer,
@@ -487,6 +486,7 @@ function ravens(ctx: FrontierContext, visible: Set<string>) {
   const random = dice(706);
   const seeds: number[] = [];
   const wings: number[] = [];
+  const centers: number[] = [];
   for (let index = 0; index < 116; index++) {
     const turn = index % 6;
     const height = (turn >= 4 ? 120 : 28) + 21 * random() + 8 * turn;
@@ -499,21 +499,26 @@ function ravens(ctx: FrontierContext, visible: Set<string>) {
       [366, 287],
     ][turn];
     const seed = turn * 173 + random() * 0.67;
-    flock.at(
-      [center[0] + random() * 23, height, center[1] + random() * 30],
-      0,
-      turn >= 4 ? 2.42 : 1.13,
-    );
+    const x = center[0] + random() * 23,
+      z = center[1] + random() * 30;
+    flock.at([0, height, 0], 0, turn >= 4 ? 2.42 : 1.13);
     for (const side of [-1, 1]) {
       flock.face(0x14191c, [-0.19, 0, 0], [-0.08, 0.093, side * 0.41], [0.09, 0, 0], [0.28, 0, 0]);
       flock.face(0x151719, [-0.08, 0.093, 0.41 * side], [-0.18, 0.025, 0.79 * side], [0.09, 0, 0]);
       wings.push(0, 0.17, 0, 0, 0.17, 0.4, 0);
-      for (let vertex = 0; vertex < 7; vertex++) seeds.push(seed);
+    }
+    flock.face(0x171a21, [-0.36, 0.038, -0.13], [-0.36, 0.038, 0.13], [0.16, 0, 0]);
+    wings.push(0, 0, 0);
+    while (seeds.length < wings.length) {
+      seeds.push(seed);
+      centers.push(x, z);
     }
   }
   const material = new MeshBasicNodeMaterial({ vertexColors: true, side: DoubleSide });
   const birds = flock.mesh(material);
   birds.geometry.setAttribute('phase', new Float32BufferAttribute(seeds, 1));
+  birds.geometry.setAttribute('flightCenter', new Float32BufferAttribute(centers, 2));
+  const center = attribute<'vec2'>('flightCenter', 'vec2');
   birds.geometry.setAttribute('wing', new Float32BufferAttribute(wings, 1));
   const seed = attribute<'float'>('phase', 'float');
   const scatter = uniform(0);
@@ -525,10 +530,7 @@ function ravens(ctx: FrontierContext, visible: Set<string>) {
   ctx.frame((dt, time) => {
     scatter.value += ((time - alarm < 7 ? 1 : 0) - scatter.value) * dt * 0.83;
   });
-  const passage = wave.sub(
-    positionGeometry.xz.distance(vec3(offering).xz),
-    seed.mul(31).sin().mul(18),
-  );
+  const passage = wave.sub(center.distance(vec3(offering).xz), seed.mul(31).sin().mul(18));
   const fright = smoothstep(-24, 102, passage).mul(smoothstep(210, 640, passage).oneMinus());
   const angle = clock.mul(0.18).add(seed, scatter.add(fright).mul(seed.sin()));
   const flap = seed
@@ -536,16 +538,22 @@ function ravens(ctx: FrontierContext, visible: Set<string>) {
     .add(clock.mul(13))
     .sin()
     .mul(attribute<'float'>('wing', 'float'), angle.sin().mul(0.4).add(0.65));
-  material.positionNode = positionGeometry.add(
-    vec3(
-      angle.sin().mul(62),
-      angle
-        .mul(3)
-        .sin()
-        .mul(4)
-        .add(flap, scatter.mul(19), fright.mul(seed.mul(37).sin().mul(22).add(84))),
-      angle.cos().mul(33),
+  // Align each silhouette with the tangent of its orbit. Bank harder
+  // at the tight ends of the ellipse, including while the flock glides.
+  const forward = vec3(angle.cos().mul(62), 0, angle.sin().mul(-33)).normalize();
+  const bank = angle.sin().mul(angle.sin(), 0.23).add(0.09);
+  const wing = positionGeometry.z;
+  const body = positionGeometry.x;
+  material.positionNode = vec3(
+    center.x.add(angle.sin().mul(62), forward.x.mul(body)).sub(forward.z.mul(wing)),
+    positionGeometry.y.add(
+      angle.mul(3).sin().mul(4),
+      wing.mul(bank),
+      flap,
+      scatter.mul(19),
+      fright.mul(seed.mul(37).sin().mul(22).add(84)),
     ),
+    center.y.add(angle.cos().mul(33), forward.z.mul(body), forward.x.mul(wing)),
   );
   birds.frustumCulled = false;
   ctx.scene.add(birds);
@@ -862,6 +870,8 @@ function gleaners(ctx: FrontierContext, witness: Witness, { doors, shelter }: Se
   // Mark the shared carving once. Fabric, hair and skin must stay independent
   // even when the same work clothes are worn by different people.
   const pigment = geometry.getAttribute('color');
+  const clothPoint = geometry.getAttribute('position');
+  const clothNormal = geometry.getAttribute('normal');
   const zones = new Float32BufferAttribute(new Float32Array(pigment.count * 3), 3);
   const hair = new Set([0xc2ab83, 0xc5ac7d, 0x967954, 0xac916a, 0xd1b889, 0xe0c69a]);
   const skin = new Set([0xa07956, 0xb37e54, 0xc09968]);
@@ -878,7 +888,26 @@ function gleaners(ctx: FrontierContext, witness: Witness, { doors, shelter }: Se
     // leather, linen, skin and hair on their original material colours.
     if (wool.has(id)) {
       const value = id === 0x743722 ? 0.26 : id === 0x994f2e ? 0.47 : 0.38;
-      pigment.setXYZ(i, value, value * 0.94, value * 0.85);
+      sample.setRGB(value, value * 0.94, value * 0.85);
+    }
+    const boot = id === 0x342a23 || id === 0x573723;
+    if (tailored || boot || id === 0x968164 || id === 0x774027) {
+      // Bake contact shade before instancing. Seams and dust travel with
+      // the cloth instead of sliding across it as people turn.
+      const x = clothPoint.getX(i),
+        y = clothPoint.getY(i),
+        z = clothPoint.getZ(i);
+      const shadow = 0.24 * smooth(-clothNormal.getY(i));
+      const belt = tailored ? 0.22 * smooth(1 - Math.abs(y - 0.92) * 8) : 0;
+      const fray = 0.06 * Math.sin(65 * y + 34 * z + 93 * x);
+      sample.multiplyScalar(1 + fray - shadow - belt);
+      if (boot || (tailored && y < 0.42)) {
+        const dust = (boot ? 0.024 : 0.044) * smooth((0.42 - y) * 10);
+        sample.r += dust;
+        sample.g += dust * 0.68;
+        sample.b += dust * 0.4;
+      }
+      pigment.setXYZ(i, sample.r, sample.g, sample.b);
     }
   }
   geometry.setAttribute('tailoring', zones);
@@ -1019,11 +1048,9 @@ function gleaners(ctx: FrontierContext, witness: Witness, { doors, shelter }: Se
   const firstRoute = marketCount + 4;
   const streetView = new Frustum();
   const projection = new Matrix4();
-  const pedestrian = new Sphere(new Vector3(), 10);
   const travelers = ctx.terrain.island ? traffic(ctx, citySeed) : undefined;
   function inStreetView(position: Vector3) {
-    pedestrian.center.copy(position);
-    return !travelers || streetView.intersectsSphere(pedestrian);
+    return !travelers || streetView.containsPoint(position);
   }
   const capacity =
     villagers.length + Number(!!stall) + residents.length + (travelers ? crowdLimit : 0);
@@ -1207,10 +1234,10 @@ function gleaners(ctx: FrontierContext, witness: Witness, { doors, shelter }: Se
   hats.castShadow = hats.receiveShadow = true;
   const brim = new Object3D();
   let covered = 0;
-  function hat(seed: number) {
+  function hat(seed: number, gaze: number) {
     if (seed % 3 >= 1) return;
-    brim.position.set(0, 1.599, 0.015);
-    brim.rotation.x = 0.1 * Math.sin(seed);
+    brim.position.set(0.015 * Math.sin(gaze), 1.599, 0.015 * Math.cos(gaze));
+    brim.rotation.set(0.1 * Math.sin(seed), gaze, 0, 'YXZ');
     const span = 0.77 + 0.26 * (seed % 1);
     brim.scale.set(span, 1.15 - (seed % 1) * 0.23, 0.5 + 0.5 * span);
     brim.updateMatrix();
@@ -1405,14 +1432,7 @@ function gleaners(ctx: FrontierContext, witness: Witness, { doors, shelter }: Se
     covered = 0;
     const eye = ctx.camera.position;
     const now = payroll ?? ctx.sim.year.tick + ctx.sim.alpha;
-    if (travelers) {
-      const camera = ctx.camera;
-      camera.updateMatrixWorld();
-      projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-      streetView.setFromProjectionMatrix(projection, camera.coordinateSystem);
-      // Allow for low sun, loads and camera motion beyond the screen edge.
-      pedestrian.radius = Math.max(10, 3 / Math.max(0.1, sunward.value.y));
-    }
+    if (travelers) crowdFrustum(streetView, projection, ctx.camera, sunward.value);
     for (let index = 0; index < villagers.length; index++) {
       const walker = villagers[index];
       const { site, side, start, refuge, fleeing, phase, cart } = walker;
@@ -1952,14 +1972,19 @@ function gleaners(ctx: FrontierContext, witness: Witness, { doors, shelter }: Se
         group.setMatrixAt(count, person.matrix);
         articulation.setW(count, person.matrix.elements[9]);
         portrait(count, i + 1);
-        hat(i * 1.71 + 1);
         const dye = styles[i].tint;
         dyes.setXYZ(count, dye.r, dye.g, dye.b);
         const s = Math.sin(a.heading),
           c = Math.cos(a.heading);
         const glance = near && mobile ? 0.43 * Math.tanh(dx * c - dz * s) : 0;
         const scan = (i % 2 ? 1 : -1) * gesture * (foreman ? 0.53 : 0.29);
-        movement.setXYZW(count, s, c, 0.014 * sway, 0.16 * sway + glance + (near ? 0 : scan));
+        // Eyes lead the shoulders. A worker looks up between tasks and
+        // holds that sightline briefly, without disturbing either grip.
+        const lookUp = resting ? 0.22 * smooth((sway - 0.14) / 0.61) * (i % 2 ? 1 : -1) : 0;
+        const lead = 0.45 * Math.sin(look - a.heading) * (1 - handling);
+        const gaze = Math.max(-0.74, Math.min(0.74, lead + (near ? glance : scan + lookUp)));
+        movement.setXYZW(count, s, c, 0.014 * sway, gaze);
+        hat(i * 1.71 + 1, gaze);
         if (carrying) {
           bundle.position
             .set(-0.405, 1.32 - 0.42 * bend, -0.05 + 0.42 * bend)
@@ -1999,7 +2024,8 @@ function gleaners(ctx: FrontierContext, witness: Witness, { doors, shelter }: Se
     }
     travelers?.(dt, (a, yaw, beat, pace) => {
       // Traffic and collisions already advanced. Preserve every counter's hand target.
-      if (!a.shop && !inStreetView(a.pos)) return;
+      const submit = inStreetView(a.pos);
+      if (!submit && !a.shop) return;
       const s = Math.sin(yaw),
         c = Math.cos(yaw);
       const identity = 10000 + Math.floor(a.phase * 65536);
@@ -2017,25 +2043,7 @@ function gleaners(ctx: FrontierContext, witness: Witness, { doors, shelter }: Se
       );
       person.scale.set(a.w, a.h, a.w);
       person.updateMatrix();
-      group.setMatrixAt(count, person.matrix);
-      articulation.setW(count, person.matrix.elements[9]);
       portrait(count, identity);
-      if (a.hat) hat(a.phase % 1);
-      dyes.setXYZ(count, a.tint.r, a.tint.g, a.tint.b);
-      movement.setXYZW(
-        count,
-        s,
-        c,
-        feet.lift * 0.21,
-        0.24 * Math.sin(now * 0.84 + a.phase) + 0.39 * a.glance,
-      );
-      stride.setXYZW(
-        count,
-        feet.left,
-        feet.right,
-        a.shop ? -a.task : a.carry ? -a.carry : a.pack ? 1 - lower : greet,
-        feet.lift,
-      );
       if (a.shop?.grip) {
         const grip = a.shop.grip;
         const m = person.matrix.elements;
@@ -2046,6 +2054,21 @@ function gleaners(ctx: FrontierContext, witness: Witness, { doors, shelter }: Se
         grip.y = m[13] - 0.33 * m[1] + y * m[5] + z * m[9];
         grip.z = m[14] - 0.33 * m[2] + y * m[6] + z * m[10];
       }
+      if (!submit) return;
+      group.setMatrixAt(count, person.matrix);
+      articulation.setW(count, person.matrix.elements[9]);
+      const survey = smooth((Math.sin(now * 0.84 + a.phase) - 0.19) / 0.56);
+      const gaze = 0.39 * a.glance + (identity % 2 ? 0.2 : -0.2) * survey * (1 - a.task);
+      if (a.hat) hat(a.phase % 1, gaze);
+      dyes.setXYZ(count, a.tint.r, a.tint.g, a.tint.b);
+      movement.setXYZW(count, s, c, feet.lift * 0.21, gaze);
+      stride.setXYZW(
+        count,
+        feet.left,
+        feet.right,
+        a.shop ? -a.task : a.carry ? -a.carry : a.pack ? 1 - lower : greet,
+        feet.lift,
+      );
       if (a.cargo === 'water' || a.cargo === 'fish') {
         const m = freight[a.cargo];
         // Match the weighted hand's remaining arm swing in the vertex shader.

@@ -64,7 +64,23 @@ function harvestYard(c: Carving, random: () => number) {
       const stalk = (r: number, y: number): Point => [x + Math.cos(a) * r, y, z + Math.sin(a) * r];
       const tip = h - random() * 0.24;
       c.beam(j % 2 ? 0xffcb57 : 0xe9ab38, stalk(0.21, waist), stalk(0.52, tip - 0.31), 0.092);
-      c.beam(j % 2 ? 0xffdd70 : 0xffbe3b, stalk(0.51, tip - 0.33), stalk(0.63, tip), 0.162);
+      const ear = stalk(0.63, tip);
+      const kernel = (n: number): Point => [
+        x + Math.cos(a) * 0.52 + Math.cos((n * Math.PI) / 2) * 0.094,
+        tip - 0.33,
+        z + Math.sin(a) * 0.52 + Math.sin((n * Math.PI) / 2) * 0.094,
+      ];
+      for (let n = 0; n < 4; n++)
+        c.face(j % 2 ? 0xffdd70 : 0xffbe3b, kernel(n), ear, kernel(n + 1));
+    }
+    // Loose straw caught under the binding and scattered at its foot.
+    for (const sign of [-1, 1]) {
+      c.beam(0x9f562a, [x, waist, z + 0.26], [x + sign * 0.175, waist - 0.29, z + 0.39], 0.062);
+      for (let n = 0; n < 3; n++) {
+        const u = x + sign * (0.16 + n * 0.128),
+          v = z + 0.4 + n * 0.047;
+        c.face(0xe2b76b, [u, 0.096, v], [u + 0.04, 0.098, v], [u + sign * 0.22, 0.096, v - 0.28]);
+      }
     }
   }
   // Three full linen sacks and one resting across the first pair.
@@ -135,13 +151,44 @@ function dyeYard(c: Carving) {
       let a = row(0);
       for (let k = 1; k <= 6; k++) {
         const b = row(k);
-        for (let n = 0; n < 6; n++)
-          c.face(n === 4 ? 0xffd991 : dye, a[n], b[n], b[n + 1], a[n + 1]);
+        for (let n = 0; n < 6; n++) {
+          const fold = (i: number) => 0.86 + 0.34 * Math.sin(i * 2.64 + j);
+          const ridge = n === 1 ? 1.32 : n === 0 ? 0.68 : 1;
+          c.shadedQuad(
+            n === 4 ? 0xffd991 : dye,
+            a[n],
+            b[n],
+            b[n + 1],
+            a[n + 1],
+            fold(k - 1) * ridge,
+            fold(k) * ridge,
+          );
+        }
         a = b;
       }
     }
   }
   for (const x of [-0.55, 0.55]) {
+    const dye = x < 0 ? 0x253472 : 0x9e351a;
+    // The stirrer leans over the rim. A short wash stains the boards beneath.
+    c.beam(wood, [x, 0.39, 0], [x * 1.82, 1.43, -0.19], 0.08);
+    c.beam(dye, [x, 0.39, 0], [x * 1.23, 0.68, -0.056], 0.127);
+    for (let i = 0; i < 8; i++) {
+      const spill = (n: number, r: number): Point => [
+        x + Math.cos((n * Math.PI) / 4) * r,
+        0.096,
+        Math.sin((n * Math.PI) / 4) * r,
+      ];
+      c.shadedQuad(
+        dye,
+        spill(i, 0.21),
+        spill(i, 0.43 + 0.09 * noise(i, x)),
+        spill(i + 1, 0.43 + 0.09 * noise(i + 1, x)),
+        spill(i + 1, 0.21),
+        0.43,
+        1.16,
+      );
+    }
     c.lathe(
       0x8c5839,
       x,
@@ -165,7 +212,7 @@ function dyeYard(c: Carving) {
       8,
     );
     c.lathe(
-      x < 0 ? 0x253472 : 0x9e351a,
+      dye,
       x,
       0,
       [
@@ -194,7 +241,7 @@ export function garden(kind: (typeof crops)[number]) {
   for (const side of [-1, 1]) {
     c.block(side < 0 ? 0x99603b : 0xa46b42, side * 1.32, 0.12, 0, 0.16, 0.48, 3.6);
     c.block(0xbf895a, 0, 0.12, side * 1.72, 2.5, 0.48, 0.16);
-    for (const end of [-1, 1])
+    for (const end of [-1, 1]) {
       c.block(
         0x69432c,
         1.27 * side,
@@ -204,6 +251,31 @@ export function garden(kind: (typeof crops)[number]) {
         i >= 4 ? 2.9 : 0.56,
         0.2,
       );
+      // Two faces of one bent strap with a nail through each leaf.
+      const x = 1.407 * side,
+        z = 1.807 * end;
+      for (const [dx, dz] of [
+        [-0.38 * side, 0],
+        [0, -0.38 * end],
+      ]) {
+        const plate = (r: number, h: number): Point => [x + dx * r, h, z + dz * r];
+        c.shadedQuad(
+          0x51403a,
+          plate(0, 0.09),
+          plate(0, 0.29),
+          plate(1, 0.29),
+          plate(1, 0.09),
+          0.49,
+          1.28,
+        );
+        const pin = (r: number, h: number): Point => [
+          x + dx * r + (dx ? 0 : side * 0.008),
+          h,
+          z + dz * r + (dz ? 0 : end * 0.008),
+        ];
+        c.face(0xc99657, pin(0.7, 0.13), pin(0.84, 0.19), pin(0.7, 0.25), pin(0.56, 0.19));
+      }
+    }
   }
   // Overlapping arching leaves, with the lower tips spreading outside the plant.
   function foliage(x: number, y: number, z: number, rise: number, radius: number) {

@@ -1,4 +1,7 @@
 import { canScreen, prisonGate } from '../src/sim/convoy';
+import { district, intakeRoad } from '../src/sim/intake-road';
+import { intakeCase, newPayroll, stepPayroll, payrollYard, startBooking } from '../src/sim/payroll';
+import { payrollScene } from '../src/frontier/world/payroll';
 import { streetKey } from '../src/frontier/flow/streetKey';
 import type { Hero } from '../src/frontier/ride';
 import { expect, test, vi } from 'vitest';
@@ -18,14 +21,15 @@ function stage(blockedAt?: number, clearedAt?: number, mounted = false) {
   const day = { stage: 'follow', began: 20, blockedAt, clearedAt };
   const sim = { year: { tick: 20, household: { day } }, alpha: 0 };
   const player = new Vector3(-231, 0, 2);
-  const cast = seizure({
+  const ctx = {
     sim,
     scene,
     terrain,
     camera: new PerspectiveCamera(),
     commander: { position: player, mounted },
     renderer: { compileAsync: async () => {} },
-  } as unknown as FrontierContext);
+  } as unknown as FrontierContext;
+  const cast = seizure(ctx);
   const named = (name: string) => scene.getObjectByName(name)!;
   const cart = named('PrisonCart');
   const carrier = named('PrisonCarrier');
@@ -41,6 +45,7 @@ function stage(blockedAt?: number, clearedAt?: number, mounted = false) {
     cast.draw(45);
   }
   return {
+    ctx,
     cast,
     sim,
     scene,
@@ -57,6 +62,25 @@ function stage(blockedAt?: number, clearedAt?: number, mounted = false) {
     grid,
   };
 }
+
+test('intake encloses the register but leaves the clerk and wagon approach clear', () => {
+  const s = stage();
+  s.draw(18);
+  const intake = s.scene.getObjectByName('PrisonIntake')!;
+  const { x, z } = intake.position;
+  for (const [dx, dz] of [[0, 0], [3, 0], [1.5, 1.5], [1.5, -1.5]]) {
+    expect(s.grid.free(x + dx, z + dz, 0.3, 0)).toBe(false);
+  }
+  expect(s.grid.cameraFloor(x + 1.5, z, 1)).toBeGreaterThan(4);
+  for (let i = 0; i <= 20; i++) {
+    expect(s.grid.nearest(-225 + i * 0.1, -4.45 + i * 0.09, 0.32)).toBeUndefined();
+  }
+  expect(s.cart.position.x).toBeCloseTo(prisonGate.x);
+  expect(s.cart.position.z).toBeCloseTo(0);
+  s.cast.retire();
+  expect(intake.parent).toBe(s.scene);
+  expect(s.grid.free(x, z, 0.3, 0)).toBe(false);
+});
 
 test('the speaker follows Marcus’s seated head across the stop and release', () => {
   const s = stage(27, 69);
@@ -657,3 +681,93 @@ for (const hz of [30, 60, 120])
     expect(gap).toBeGreaterThan(0.61);
     expect(minGuard).toBeGreaterThan(0.61);
   });
+
+
+function riverside(entry: 'records' | 'trade') {
+  const s = stage();
+  Object.assign(s.day, {
+    stage: 'lead',
+    resolved: 50,
+    leadSource: 'guard',
+    turn: { travel: 1.2, across: 0.8, yaw: 0.45 },
+    street: { free: false, flour: false, cageX: -252 },
+  });
+  const point = district(-214, -9);
+  s.player.set(point.x, 0, point.z);
+  s.draw((intakeRoad(Infinity).rolled + 252) / 1.76 + 1);
+  const post = s.marcus.position.clone();
+  const stop = district(-213.65, -11.9);
+  expect(post.x).toBeCloseTo(stop.x);
+  expect(post.z).toBeCloseTo(stop.z);
+  s.cast.retire(undefined, entry === 'trade');
+  const draw = payrollScene(s.ctx, entry);
+  const deal = newPayroll(entry, 4, undefined, false, 'guard');
+  startBooking(deal, 1);
+  function frame(dt: number) {
+    s.grid.civilians.length = 0;
+    s.cast.crossing(dt, deal);
+    draw(deal, dt);
+  }
+  frame(0);
+  return { ...s, frame, draw, deal, post, site: s.scene.getObjectByName('Payroll')! };
+}
+
+test('records leaves the original prisoner and escort in the yard', () => {
+  const s = riverside('records');
+  s.frame(1);
+  expect(s.marcus.visible).toBe(true);
+  expect(s.marcus.position.equals(s.post)).toBe(true);
+  expect(s.guards[0].visible).toBe(true);
+  expect(s.site.getObjectByName('Marcus')).toBeUndefined();
+});
+
+test.each(['KeyE', 'KeyQ'])(
+  'Riverside keeps the warehouse choice at the real wagon (%s)',
+  (choice) => {
+    const s = riverside('trade');
+    const { deal, post, site, frame } = s;
+    const marcus = site.getObjectByName('Marcus')!;
+    const guard = site.getObjectByName('PrisonGuard')!;
+    const chain = site.getObjectByName('MarcusRestraint')!;
+    const key = site.getObjectByName('PrisonKey')!;
+    expect(s.marcus.visible).toBe(false);
+    expect(marcus.position.equals(post)).toBe(true);
+    expect(chain.visible).toBe(true);
+    const anchor = s.cart.localToWorld(new Vector3(0, 0.787, -0.815));
+    expect(chain.localToWorld(new Vector3(0, 0, 1)).distanceTo(anchor)).toBeLessThan(0.001);
+    const { warehouseLoad } = payrollYard(deal);
+    stepPayroll(deal, intakeCase(deal), 0, 'KeyE');
+    stepPayroll(deal, warehouseLoad, 0, 'KeyQ');
+    stepPayroll(deal, warehouseLoad, 0, 'KeyE');
+    expect(deal.load).toBe('open');
+    stepPayroll(deal, warehouseLoad, 0, choice);
+    const free = choice === 'KeyQ';
+    expect(deal.freed).toBe(false);
+    if (free) stepPayroll(deal, deal.booking!.guard, 0, 'KeyE');
+    const queue = [0, 1, 2].map(i => s.scene.getObjectByName('IntakeWorker' + i)!);
+    expect(deal.freed).toBe(free);
+    expect(deal.intakeGold).toBe(free ? 2 : 0);
+    const previous = marcus.position.clone();
+    for (let i = 1; i <= 168; i++) {
+      frame(1 / 30);
+      expect(marcus.position.distanceTo(previous)).toBeLessThan(0.09);
+      expect(s.grid.nearest(marcus.position.x, marcus.position.z, 0.32, 0)).toBeUndefined();
+      previous.copy(marcus.position);
+      expect(marcus.position.distanceTo(guard.position)).toBeGreaterThan(0.78);
+      expect(marcus.position.distanceTo(s.guards[1].position)).toBeGreaterThan(0.78);
+      for (const w of queue) expect(marcus.position.distanceTo(w.position)).toBeGreaterThan(0.61);
+      if (free && i === 15) {
+        const tip = key.localToWorld(new Vector3(0, -0.32, 0));
+        expect(tip.distanceTo(chain.position)).toBeLessThan(0.05);
+      }
+      expect(chain.visible).toBe(!free || i < 27);
+    }
+    expect(marcus.position.x).toBeCloseTo(free ? post.x + 0.48 : post.x);
+    expect(marcus.position.z).toBeCloseTo(free ? post.z + 5 : post.z);
+    s.grid.civilians.length = 0;
+    s.draw(structuredClone(deal), 0);
+    expect(marcus.position.equals(previous)).toBe(true);
+    expect(chain.visible).toBe(!free);
+    expect(s.grid.civilians).toContain(marcus.position);
+  },
+);

@@ -8,9 +8,14 @@ export class MareGait {
   trot = 0;
   weight = 0;
   turn = 0;
+  bend = 0;
   forward = 1;
 
   advance(dt: number, speed: number, reverse: boolean, yawRate: number) {
+    // Neck flex follows the rein while the body catches up. Angular rate
+    // stays signed in reverse and a paused frame cannot advance the bend.
+    const flex = MathUtils.clamp(yawRate * 0.155, -0.29, 0.29);
+    this.bend = MathUtils.damp(this.bend, flex, 7, dt);
     const pace = Math.max(speed, Math.min(1.45, Math.abs(yawRate) * 0.86));
     this.forward = pace ? speed / pace : 0;
     speed = pace;

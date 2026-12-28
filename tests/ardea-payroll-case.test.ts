@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
-import { Scene, Vector3 } from 'three/webgpu';
-import { intakeRail, newPayroll } from '../src/sim/payroll';
+import { Group, Scene, Vector3 } from 'three/webgpu';
+import { intakeRail, newPayroll, payrollYard, startBooking } from '../src/sim/payroll';
+import { streetCustody } from '../src/frontier/world/seizure';
 import { payrollScene } from '../src/frontier/world/payroll';
 import type { FrontierContext } from '../src/frontier/types';
 
@@ -105,4 +106,58 @@ test('the carrier pivots without snapping back on a repeated position', () => {
     expect(palm('TomasRightForearm').length()).toBeLessThan(0.05);
   }
   expect(Math.sin(runner.rotation.y)).toBeLessThan(-0.95);
+});
+
+test('the player reaches during the desk and claim strokes, then retracts without a purchase', () => {
+  const scene = new Scene();
+  const hand = new Group();
+  const body = Object.assign(new Group(), { skeleton: { getBoneByName: () => hand } });
+  body.name = 'char1';
+  body.add(hand);
+  scene.add(body);
+  const s = newPayroll('trade', 4, undefined, false, 'guard');
+  startBooking(s, 0);
+  const { intakeDesk } = payrollYard(s);
+  const position = new Vector3(intakeDesk.x - 1, 0, intakeDesk.z);
+  const ctx = {
+    scene,
+    time: 1,
+    commander: { position, heading: 0, mounted: false },
+    terrain: { heightAt: () => 0 },
+  } as unknown as FrontierContext;
+  const guard = new Group(), captive = new Group(), cart = new Group();
+  guard.position.set(s.booking!.guard.x, 0, s.booking!.guard.z);
+  captive.position.copy(guard.position).x++;
+  cart.position.copy(captive.position).z--;
+  streetCustody.set(ctx, { guard, captive, cart });
+  const draw = payrollScene(ctx);
+  function frame() {
+    ctx.time += 1 / 60;
+    draw(s, 1 / 60);
+    draw.syncPurse();
+  }
+  frame();
+  for (const work of ['take', 'present'] as const) {
+    if (work === 'present') {
+      s.caseOwner = 'player';
+      s.load = 'passage';
+      const { x, z } = s.booking!.guard;
+      position.set(x - 1, 0, z);
+      for (let i = 0; i < 48; i++) frame();
+    }
+    draw.hands.stroke = { work, lot: -1, amount: 1 };
+    for (let i = 0; i < 23; i++) frame();
+    expect(ctx.handling?.action).toBe('purse-right');
+    expect(ctx.time - ctx.handling!.start).toBeCloseTo(0.25);
+    expect(ctx.handling!.cartOffset!.yaw).toBeGreaterThan(0.6);
+    const target = new Vector3();
+    if (work === 'take') scene.getObjectByName('SignedOrders')!.getWorldPosition(target);
+    else draw.anchor(work, -1, new Vector3(), target);
+    expect(ctx.handling!.receiver!.distanceTo(target)).toBeLessThan(0.07);
+    draw.hands.stroke = undefined;
+    for (let i = 0; i < 28; i++) frame();
+    expect(ctx.handling).toBeUndefined();
+    expect(s.gold).toBe(4);
+    expect(s.freed).toBe(false);
+  }
 });

@@ -5,7 +5,43 @@ import {
   InstancedMesh,
   MeshLambertNodeMaterial,
 } from 'three/webgpu';
-import { Carving, dice, type Point } from './paint';
+import {
+  cameraPosition,
+  positionWorld,
+  materialColor,
+  positionGeometry,
+  positionLocal,
+  smoothstep,
+  uv,
+  vec3,
+  vec4,
+} from 'three/tsl';
+import { sunward, nightfall } from './light';
+import { Carving, clock, dice, gustFront, type Point } from './paint';
+
+const sway = { pine: 0.16, shrub: 0.065, reed: 0.14, willow: 0.19, palm: 0.12, yucca: 0.023 };
+
+// Sample the same moving front as the valley. Height comes from the unscaled
+// template, so a tall stand and a short one both stay rooted at the soil.
+export function canopyWind(mat: MeshLambertNodeMaterial, kind: keyof typeof sway) {
+  const p = positionLocal;
+  const phase = p.x.mul(0.19).add(p.z.mul(0.28), clock.mul(1.73));
+  const height = positionGeometry.y.clamp();
+  const blade = kind === 'palm' || kind === 'willow' ? uv().y : height.pow2();
+  const bend = phase.sin().mul(gustFront.mul(0.39).add(0.61));
+  const flutter = phase.mul(2.1).add(p.z.mul(1.4)).sin();
+  mat.positionNode = p.add(vec3(bend, flutter.mul(0.12), flutter.mul(0.23)).mul(blade, sway[kind]));
+  // Keep the texture alpha on cutout crowns. Warm the outer growth and
+  // deepen clustered stems without a second transparent layer.
+  const light = smoothstep(0.04, 0.94, height);
+  const tint = vec3(0.62, 0.68, 0.65).add(vec3(0.54, 0.41, 0.29).mul(light));
+  if (kind === 'palm' || kind === 'willow' || kind === 'reed') {
+    // Thin tips transmit a little warm light when seen into the sun.
+    const ray = positionWorld.sub(cameraPosition).normalize();
+    const through = smoothstep(0.56, 0.99, ray.dot(sunward)).mul(blade, nightfall.oneMinus());
+    mat.colorNode = materialColor.mul(vec4(tint.add(vec3(0.37, 0.28, 0.07).mul(through)), 1));
+  } else mat.colorNode = materialColor.mul(vec4(tint, 1));
+}
 
 function canopy(palm: boolean) {
   const canvas = document.createElement('canvas');
@@ -143,7 +179,8 @@ export function flora(kind: 'reed' | 'yucca' | 'palm' | 'willow', capacity: numb
             [x - Math.cos(angle) * 0.013, h, z - Math.sin(angle) * 0.013],
             [x + Math.cos(angle) * 0.013, h, z + Math.sin(angle) * 0.013],
           );
-          uv.push(0.5, 0, 0.5, 0, 0.5, 1, 0.5, 1);
+          // Anchor both ends of the branch to the zero-bend root of its leaves.
+          uv.push(0.5, 0, 0.5, 0, 0.5, 0, 0.5, 0);
         }
         for (let j = 0; j < 4; j++) {
           const b = a + (j * Math.PI) / 2 + random() * 0.35;
@@ -198,5 +235,6 @@ export function flora(kind: 'reed' | 'yucca' | 'palm' | 'willow', capacity: numb
     mat.alphaTest = 0.36;
     mat.alphaToCoverage = true;
   }
+  canopyWind(mat, kind);
   return new InstancedMesh(m.geometry, m.material, capacity);
 }

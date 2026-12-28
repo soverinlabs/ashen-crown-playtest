@@ -1,12 +1,176 @@
-import { DoubleSide, InstancedMesh, Object3D } from 'three/webgpu';
+import { Color, DoubleSide, InstancedMesh, Object3D } from 'three/webgpu';
+import { intakeEnd, intakeRoad } from '../../sim/intake-road';
+import { sideStreet, streets } from './ardea';
+import { prisonPaving } from './riverside';
 import { Carving, dice, noise, tau, type Point } from './paint';
 import { townhouse } from './frontage';
 import { landings } from './ferries';
-import { settlements, type Island, type lots, type yards } from './island';
+import { habitat, settlements, tile, type Island, type lots, type yards } from './island';
 
 // Survey IDs. Keep the trial on the two measured routes.
 export const shipyards = 20,
   foundry = 1;
+
+// Low, worn shoulders. The exposed faces break toward the wheel track, with
+// fine stems in the sheltered seam on the other side of the stone.
+export function shoulderBatch() {
+  const c = new Carving();
+  for (let i = 0; i < 3; i++) {
+    const colour = [0x8e7761, 0xc4b297, 0xb59d81][i];
+    c.at([i === 1 ? 0 : -0.1, -0.048, (i - 1) * 0.46], 0, [0.85, 1.18, 0.62][i]);
+    const rim: Point[] = [
+      [-0.2, 0.09, -0.15],
+      [-0.08, 0.19, 0.16],
+      [0.13, 0.16, 0.1],
+      [0.08, 0.17, -0.19],
+    ];
+    const foot = ([u, , v]: Point): Point => [u * 1.52, -0.06, v * 1.44];
+    c.shadedQuad(colour, rim[0], rim[1], rim[2], rim[3], 0.73, 1.37, 0.96, 1.25);
+    for (let j = 0; j < 4; j++) {
+      const a = rim[j],
+        b = rim[(j + 1) % 4];
+      c.shadedQuad(colour, foot(a), a, b, foot(b), 0.28, 0.94);
+    }
+  }
+  c.at([0.19, -0.08, 0.21]);
+  for (let i = 0; i < 6; i++) {
+    const h = 0.3 + 0.27 * noise(i, 25);
+    const x = Math.cos(i * 2.4) * 0.23,
+      z = Math.sin(i * 2.4) * 0.31;
+    c.shadedQuad(
+      i % 3 ? 0x9b9e49 : 0xe2c272,
+      [0, 0, 0],
+      [x * 0.58 - z * 0.18, h * 0.69, z * 0.64 + x * 0.18],
+      [x, h, z],
+      [x * 0.32 + z * 0.18, h * 0.5, z * 0.35 - x * 0.18],
+      0.24,
+      0.85,
+      1.41,
+      0.67,
+    );
+  }
+  const { geometry, material } = c.mesh();
+  material.side = DoubleSide;
+  return new InstancedMesh(geometry, material, 1536);
+}
+
+const minerals = {
+  meadow: 0xfff4de,
+  forest: 0xb5c9b8,
+  alpine: 0xcedaff,
+  desert: 0xffce93,
+  marsh: 0xa0b89d,
+};
+
+// Use the surveyed centerlines for both sides of the seam. Only the active
+// 3x3 ground tiles get this detail. Leave the two hand-dressed cores intact.
+export function dressShoulders(
+  mesh: InstancedMesh,
+  field: Island,
+  cx: number,
+  cz: number,
+  ground: (x: number, z: number) => number,
+  blocked: (x: number, z: number) => boolean,
+) {
+  mesh.count = 0;
+  const centerX = (cx + 0.5) * tile,
+    centerZ = (cz + 0.5) * tile;
+  const reach = tile * 1.5;
+  const pose = new Object3D(),
+    tint = new Color();
+  const inside = (x: number, z: number, r: number) =>
+    Math.abs(x - centerX) < reach + r && Math.abs(z - centerZ) < reach + r;
+  const special = [settlements[shipyards], settlements[foundry]];
+  const gate = intakeRoad(intakeEnd);
+  const used = new Set<number>();
+  function patch(x: number, z: number, yaw: number) {
+    if (!inside(x, z, 0) || mesh.count >= mesh.instanceMatrix.count) return;
+    const key = Math.floor(x) * 65536 + Math.floor(z);
+    if (used.has(key) || field.street(x, z) < 3.66 || sideStreet(x, z) < 3.66 || prisonPaving(x, z))
+      return;
+    // The market road crosses the painted east track at (-187, -9).
+    // Leave the whole fork open and both tangents free for the carriage.
+    if (x > -271 && x < gate.x + 16 && Math.abs(z) < 6) return;
+    if (Math.abs(x - gate.x) < 16 && z >= -16 && z < 6) return;
+    if (Math.abs(x - gate.x) < 3.91 && z >= gate.z && z < 0) return;
+    for (const berth of landings)
+      if (Math.abs(x - berth.x) < 9 && Math.abs(z - berth.z) < 10) return;
+    for (const site of special) if ((x - site.x) ** 2 + (z - site.z) ** 2 < 72 ** 2) return;
+    const y = ground(x, z);
+    if (y < 0.64 || blocked(x, z)) return;
+    const a = Math.sin(yaw),
+      b = Math.cos(yaw);
+    const front = ground(x + a * 0.64, z + b * 0.64);
+    const back = ground(x - a * 0.64, z - b * 0.64);
+    const right = ground(x + b * 0.4, z - a * 0.4);
+    const left = ground(x - b * 0.4, z + a * 0.4);
+    if (
+      Math.abs(front + back - 2 * y) > 0.085 ||
+      Math.abs(right + left - 2 * y) > 0.06 ||
+      Math.abs(front - back) > 0.42 ||
+      Math.abs(right - left) > 0.28
+    )
+      return;
+    const grain = noise(z, x);
+    pose.position.set(x, y, z);
+    pose.rotation.set(
+      -Math.atan((front - back) / 1.28),
+      yaw,
+      Math.atan((right - left) / 0.8),
+      'YXZ',
+    );
+    pose.scale.set(0.62 + grain * 0.67, 0.6 + noise(x, z) * 0.76, 0.56 + grain * 0.55);
+    pose.updateMatrix();
+    mesh.setColorAt(
+      mesh.count,
+      tint.setHex(minerals[habitat(x, z, y)]).multiplyScalar(0.74 + grain * 0.62),
+    );
+    mesh.setMatrixAt(mesh.count++, pose.matrix);
+    used.add(key);
+  }
+  function verge(x: number, z: number, yaw: number, gap: number) {
+    for (const sign of [-1, 1]) {
+      const n = noise(x * 0.16 + sign * 13, z * 0.16);
+      if (n < gap) continue;
+      const width = sign * (3.69 + 1.44 * noise(z + sign, x));
+      const stagger = (noise(z * 1.13 + 32, x - sign * 12) - 0.5) * 1.13;
+      patch(
+        x + Math.cos(yaw) * width + stagger * Math.sin(yaw),
+        z - Math.sin(yaw) * width + stagger * Math.cos(yaw),
+        yaw + (sign < 0 ? Math.PI : 0) + (n - 0.5) * 0.52,
+      );
+    }
+  }
+  function strip(x: number, z: number, dx: number, dz: number, town: boolean) {
+    if (!inside(x + dx / 2, z + dz / 2, Math.max(Math.abs(dx), Math.abs(dz)) / 2 + 6)) return;
+    const yaw = Math.atan2(dx, dz);
+    const count = Math.ceil(Math.hypot(dx, dz) / (town ? 4.4 : 3.1));
+    for (let i = 0; i < count; i++) {
+      const t = (i + 0.2 + 0.6 * noise(x + i, z)) / count;
+      verge(x + dx * t, z + dz * t, yaw, town ? 0.51 : 0.42);
+    }
+  }
+  if (inside(-223, -52, 127)) {
+    for (let t = -211; t < intakeEnd - 12; t += 1.46) {
+      const p = intakeRoad(t);
+      verge(p.x, p.z, p.yaw, 0.46);
+    }
+    for (let j = 2; j < streets.length; j++) {
+      if (j === 4) continue;
+      const lane = streets[j];
+      for (let i = 1; i < lane.length; i++) {
+        const [x, z] = lane[i - 1];
+        strip(x, z, lane[i][0] - x, lane[i][1] - z, true);
+      }
+    }
+  }
+  for (const { x, z, dx, dz } of field.routes) strip(x, z, dx, dz, false);
+  for (const site of settlements) {
+    if (!inside(site.x, site.z, site.span * 22 + 45)) continue;
+    for (const line of site.lanes)
+      if (field.streets.has(line)) strip(line.x, line.z, line.dx, line.dz, true);
+  }
+}
 
 function verge(coast: boolean) {
   const c = new Carving();

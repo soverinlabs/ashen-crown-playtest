@@ -84,6 +84,34 @@ export function townhouse(style: number, u: number, v: number, span: number) {
   return style < 3 && span !== 1 && noise(u * 3.71, v * 4.93) < (span === 0 ? 0.68 : 0.46);
 }
 
+// Flare into the springing above and the footing below. The profiles fit the
+// original square stones. Darken the join at the shaft on both courses.
+function pierBlock(c: Carving, stone: number, x: number, upper: boolean) {
+  const y = upper ? 1.94 : 0.2;
+  const section = (dy: number, breadth: number, depth: number): Point[] => [
+    [x - breadth, y + dy, 3.185],
+    [x + breadth, y + dy, 3.185],
+    [x + breadth, y + dy, 3.38 + depth],
+    [x - breadth, y + dy, 3.38 + depth],
+  ];
+  const base = section(upper ? -0.125 : 0.125, 0.17, 0.18);
+  const edge = section(upper ? 0.125 : -0.125, 0.235, 0.195);
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    c.shadedQuad(
+      stone,
+      base[i],
+      edge[i],
+      edge[j],
+      base[j],
+      upper ? 0.46 : 1.08,
+      upper ? 0.91 : 0.64,
+    );
+  }
+  c.face(stone, ...base);
+  c.face(stone, ...edge);
+}
+
 // A shaded gallery with stone voussoirs and recessed wooden doors.
 export function gallery(
   c: Carving,
@@ -113,8 +141,24 @@ export function gallery(
       if (x === 0) {
         timberDoor(c, 1, 3.34, 0.75, 2.24);
       } else {
+        // Spend the hidden faces of the solid panel on six independent
+        // boards. Let the shadowed backing show between the worn edges.
         const start = c.indexCount;
-        c.block(paint ? 0xac9e89 : dye, x, 0.51, 3.39, 1.79, 1.02, 0.1);
+        for (let i = 0; i < 6; i++) {
+          const u = x - 0.892 + i * 0.297;
+          const z = 3.438 - ((i + (x > 0 ? 1 : 0)) % 3) * 0.009;
+          c.shadedQuad(
+            paint ? 0xac9e89 : dye,
+            [u, 0, z],
+            [u + 0.003, 1.02, z],
+            [u + 0.283, 1.02, z + 0.006],
+            [u + 0.287, 0, z + 0.006],
+            0.58,
+            0.89,
+            1.21,
+            0.76,
+          );
+        }
         paint?.push([start, c.indexCount]);
         c.block(stone, x, 1.04, 3.44, 1.85, 0.11, 0.18);
         for (const i of [-1, 1]) c.block(wood, x + i * 0.32, 1.74, 3.41, 0.08, 1.34, 0.13);
@@ -151,7 +195,8 @@ export function gallery(
     }
     for (const x of [-3.42, -1.14, 1.14, 3.42]) {
       c.block(stone, x, 1, 3.39, 0.31, 2.12, 0.33);
-      for (const y of [0.2, 1.94]) c.block(stone, x, y, 3.38, 0.47, 0.25, 0.39);
+      pierBlock(c, stone, x, false);
+      pierBlock(c, stone, x, true);
     }
     c.block(stone, 0, 3.18, 3.24, 7.48, 0.22, 0.59);
     const floor = h - 1.35;
@@ -302,15 +347,21 @@ export function timberDoor(c: Carving, side: number, depth: number, half: number
   }
   panel(0x281b16, -half, 0, half * 2, height, 0);
   const width = (half * 2) / 7;
-  for (let i = 0; i < 7; i++)
-    panel(
-      [0x755036, 0x68432d, 0x805437][i % 3],
-      -half + i * width + 0.01,
-      0,
-      width - 0.02,
-      height,
-      0.024,
+  for (let i = 0; i < 7; i++) {
+    const x = -half + i * width + 0.01;
+    const z = side * (depth + 0.017 + (i % 3) * 0.005);
+    c.shadedQuad(
+      [0x855938, 0x734731, 0x95603c][i % 3],
+      [x, 0, z],
+      [x + 0.002, height, z],
+      [x + width - 0.02, height, z + side * 0.009],
+      [x + width - 0.02, 0, z + side * 0.009],
+      0.58,
+      0.8,
+      0.97,
+      0.89,
     );
+  }
   for (const y of [0.44, 1.91]) panel(0x302820, -half + 0.04, y, half * 2 - 0.08, 0.095, 0.05);
   panel(0xb78a41, side * 0.42 - 0.06, 1.07, 0.12, 0.18, 0.065);
 }

@@ -432,6 +432,88 @@ describe('Ardea shipment', () => {
       expect(plain).toMatchObject({ city: 'Army', rescued: true, captive: false });
     },
   );
+  function provision(entry: 'watch'|'mill'){
+    const state=newPayroll(entry,4);
+    stepPayroll(state, warehouseApproach, 0, 'KeyE');
+    stepPayroll(state, warehouseApproach, 0, 'KeyE');
+    stepPayroll(state, intakeRail, 0, 'KeyE');
+    const route=newRoute(state,{grainOrder:entry,grainSaved:'protected'} as NonNullable<Parameters<typeof newRoute>[1]>);
+    stepRoute(route,warehouseApproach,loadSeconds,'KeyE');
+    return {state,route};
+  }
+  it('calls the Watch but must physically draw the inspector to the post',()=>{
+    const {route}=provision('watch');
+    ride(route, warehouseApproach, yardTurn);
+    ride(route, yardTurn, paths.road[0].b);
+    ride(route, paths.road[0].b, paths.road[1].b);
+    ride(route, paths.road[1].b, approach);
+    const exposed=structuredClone(route);
+    stepRoute(route,approach,0,'KeyF');
+    expect(route).toMatchObject({drawing:true,inspection:'closing'});
+    for(const s of [route,exposed]){
+      ride(s,approach,eastBend);
+      stepRoute(s,eastBend,2)
+    }
+    expect(route.inspection).toBe('cleared');
+    ride(exposed,eastBend,paths.road[3].b);
+    expect(exposed.inspection).toBe('seized');
+  });
+  it('holds one crate through a recall, reload and paid landing',()=>{
+    const {state,route}=provision('mill');
+    const unattended=structuredClone(route);
+    travel(unattended,'mill');
+    expect(unattended.inspection).toBe('seized');
+    ride(route,warehouseApproach,yardTurn);
+    for (const [i,e] of paths.mill.entries()){
+      if(i!==2){ride(route,e.a,e.b);continue;}
+      const wheel={x:-217.7,z:27.8};
+      ride(route,e.a,wheel);
+      stepRoute(route,wheel,0,'KeyG');
+      expect(route.millGuard?.action).toBe('yield');
+      ride(route,wheel,e.b);
+    }
+    stepRoute(route,merchantHandoff,1,'KeyE');
+    expect(route).toMatchObject({result:null,gold:4,carrying:true});
+    expect(route.ferry).toBeCloseTo(1);
+    expect(routeObjective(route, merchantHandoff)[0]).toContain('crate');
+    expect(routeObjective({ ...route, ferry: 2 }, merchantHandoff)[0]).toContain('far bank');
+    expect(routeObjective(route, { x: -220, z: 46 })[0]).toContain('Return to the hoist');
+    const start={x:-235,z:1,hx:-235,hz:1,facing:0,horseHeading:0,mounted:true,woods:{}};
+    const saved=()=> restoreOperation(JSON.parse(JSON.stringify({start,state,started:true,takeOnArrival:false,route})),start).route!;
+    const recalled=saved();
+    stepRoute(recalled,{x:-220,z:46},.7);
+    expect(recalled.ferry).toBeUndefined();
+    expect(recalled).toMatchObject({result:null,carrying:true,gold:4});
+    const landed=saved();
+    stepRoute(landed,merchantHandoff,3);
+    stepRoute(landed,merchantHandoff,4,'KeyE');
+    expect(landed).toMatchObject({result:'merchant',gold:12,carrying:false});
+    expect(landed.ferry).toBeUndefined();
+  });
+  it.each(['impounded','recovered'] as const)('keeps %s grain out of Watch relief and preserves independent passage',entry=>{
+    const road=loaded({entry,gold:12});
+    const river=structuredClone(road);
+    travel(road,'road');
+    stepRoute(road,watchFork,0,'KeyF');
+    const alarm=newSignal(road);
+    stepSignal(alarm,bell,0,'KeyE');
+    stepSignal(alarm,gate,2,'KeyF');
+    expect(watchRelief(newHarbor(alarm),'signal')).toBe(false);
+    travel(river,'mill');
+    stepRoute(river,merchantHandoff,0,'KeyE');
+    const quiet=newSignal(river);
+    stepSignal(quiet,bell,0,'KeyF');
+    const paid=structuredClone(quiet);
+    stepSignal(quiet,gate,.5,'KeyE');
+    expect(quiet.outcome).toBe(entry==='recovered'?'families':null);
+    const gold=paid.route.gold;
+    stepSignal(paid,gate,.4,'KeyE');
+    stepSignal(paid,gate,.2,'KeyG');
+    expect(paid.outcome).toBeNull();
+    stepSignal(paid,gate,2,'KeyG');
+    expect(paid.outcome).toBe('both');
+    expect(paid.route.gold).toBeLessThan(gold);
+  });
   it.each(['watch', 'mill'] as const)(
     'grain for the %s changes the road, rescue and ferry on the same proof',
     (entry) => {

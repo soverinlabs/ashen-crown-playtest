@@ -57,3 +57,17 @@ test.each([
     }
   },
 );
+
+test.each([24, 60, 120])(
+  'the mare follows the rein and softens through a halt at %i fps',
+  (fps) => {
+    const gait = new MareGait();
+    for (let i = 0; i < fps; i++) gait.advance(1 / fps, 0, false, 4);
+    expect(gait.bend).toBeCloseTo(0.29 * (1 - Math.exp(-7)), 8);
+    const held = gait.bend;
+    gait.advance(0, 0, false, -4);
+    expect(gait.bend).toBe(held);
+    for (let i = 0; i < fps; i++) gait.advance(1 / fps, 0, false, 0);
+    expect(Math.abs(gait.bend)).toBeLessThan(0.001);
+  },
+);

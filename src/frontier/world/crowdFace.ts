@@ -54,7 +54,14 @@ export function crowdFace(scene: Scene) {
         (1 - smoothstep(Math.abs(height + 0.28), 0.06, 0.27));
       const lowerLip = mouth * smoothstep(-height, 0.768, 0.806);
       const seam = mouth * (1 - smoothstep(Math.abs(height + 0.77), 0.003, 0.022));
-      const shade = 1 - 0.37 * socket - 0.19 * mouth - 0.38 * seam + 0.14 * lowerLip;
+      // The jaw casts a narrow band onto the neck. Keep it in bind space
+      // so it follows each glance without allocating another shadow caster.
+      const jaw = skin
+        ? smoothstep(-height, 0.84, 1.15) * (1 - smoothstep(p.getZ(i), -0.12, 0.19))
+        : 0;
+      const lid = skin ? 0 : smoothstep(height, -0.03, 0.058);
+      const shade =
+        1 - 0.37 * socket - 0.19 * mouth - 0.38 * seam + 0.14 * lowerLip - 0.26 * jaw - 0.29 * lid;
       colors.setXYZ(
         i,
         (tex[k] / 255) ** 2.2 * (shade + 0.09 * cheek),

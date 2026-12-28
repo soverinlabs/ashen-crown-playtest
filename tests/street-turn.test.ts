@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import { Scene, Vector3 } from 'three/webgpu';
 import type { FrontierContext } from '../src/frontier/types';
+import { streetStart } from '../src/frontier/flow/kitchenCopy';
 import { contestedTurn } from '../src/frontier/flow/kitchenTurn';
 import { kitchenTurn, rollTurn, lanes, escortAt, escortCorner } from '../src/sim/street-turn';
 import { marcusApproach } from '../src/frontier/world/seizure';
@@ -79,21 +80,21 @@ test.each([30, 60])(
       expect(turn.encounter).toBeUndefined();
       const start = new Vector3(-256, 0, 1.5);
       const dt = 1 / fps;
-      turn.update(1.85, dt);
+      turn.update(streetStart, dt);
       turn.key('KeyW', true);
       turn.key('KeyA', true);
       for (let i = 0; i < 2 * fps; i++) {
         if (i === fps * 0.4) turn.key('KeyA', false);
-        turn.update(1.85, dt);
+        turn.update(streetStart, dt);
       }
       turn.key('KeyW', false);
       turn.key('KeyS', true);
-      let heading = turn.update(1.85, dt);
-      for (let i = 0; i < fps && !turn.returning; i++) heading = turn.update(1.85, dt);
+      let heading = turn.update(streetStart, dt);
+      for (let i = 0; i < fps && !turn.returning; i++) heading = turn.update(streetStart, dt);
       expect(turn.returning).toBe(true);
       let peak = 0;
       for (let i = 0; i < 12 * fps && turn.returning; i++) {
-        const next = turn.update(1.85, dt) ?? -0.95;
+        const next = turn.update(streetStart, dt) ?? -0.95;
         const arc = next - heading!;
         peak = Math.max(peak, Math.abs(Math.atan2(Math.sin(arc), Math.cos(arc))));
         heading = next;
@@ -112,7 +113,7 @@ test.each([30, 60])(
     vi.stubGlobal('document', { querySelector: () => null });
     try {
       const { turn, position, tap } = liveCart();
-      const tick = () => turn.update(1.85, 1 / fps);
+      const tick = () => turn.update(streetStart, 1 / fps);
       tick();
       turn.key('KeyW', true);
       for (let i = 0; i < 2 * fps; i++) tick();
@@ -143,7 +144,7 @@ test.each([30, 60])(
     try {
       for (const steer of ['KeyA', 'KeyD', '']) {
         const { turn, position, tap } = liveCart();
-        const tick = () => turn.update(1.85, 1 / fps);
+        const tick = () => turn.update(streetStart, 1 / fps);
         tick();
         turn.key('KeyW', true);
         if (steer) turn.key(steer, true);
@@ -182,7 +183,7 @@ test.each([30, 60, 120])(
     vi.stubGlobal('document', { querySelector: () => null });
     try {
       const { turn, position, tap } = liveCart();
-      const tick = () => turn.update(1.85, 1 / fps);
+      const tick = () => turn.update(streetStart, 1 / fps);
       tick();
       turn.key('KeyW', true);
       turn.key('KeyA', true);
@@ -288,7 +289,7 @@ test.each([30, 60, 120])(
       for (const steer of [false, true]) {
         const { turn, position, scene } = liveCart();
         const guard = scene.getObjectByName('TurnGuard')!;
-        const tick = () => turn.update(1.85, 1 / fps);
+        const tick = () => turn.update(streetStart, 1 / fps);
         tick();
         turn.key('KeyW', true);
         if (steer) turn.key('KeyA', true);
@@ -328,19 +329,19 @@ test.each([30, 60])(
     try {
       const { turn, position } = liveCart();
       const dt = 1 / fps;
-      turn.update(1.85, dt);
+      turn.update(streetStart, dt);
       expect(turn.leaveHandles()).toBe(false);
       turn.key('KeyW', true);
-      for (let i = 0; i < fps * 2; i++) turn.update(1.85, dt);
+      for (let i = 0; i < fps * 2; i++) turn.update(streetStart, dt);
       turn.key('KeyW', false);
       turn.key('KeyS', true);
-      for (let i = 0; i < fps && !turn.returning; i++) turn.update(1.85, dt);
+      for (let i = 0; i < fps && !turn.returning; i++) turn.update(streetStart, dt);
       expect(turn.returning).toBe(true);
       const here = position.clone();
       const travelled = turn.cart.travel;
       expect(turn.leaveHandles()).toBe(true);
       expect(turn.returning).toBe(false);
-      for (let i = 0; i < 3 * fps; i++) expect(turn.update(1.85 + i * dt, dt)).toBeUndefined();
+      for (let i = 0; i < 3 * fps; i++) expect(turn.update(streetStart + i * dt, dt)).toBeUndefined();
       expect(position.distanceTo(here)).toBe(0);
       expect(turn.cart.travel).toBe(travelled);
       expect(lanes(turn.cart).pay).toBe(true);
@@ -378,18 +379,18 @@ test('the axle and push grip travel together between simulation ticks', () => {
   try {
     const { turn, scene, position } = liveCart();
     const axle = scene.getObjectByName('KitchenHandcart')!;
-    turn.update(1.85, 1 / 60);
+    turn.update(streetStart, 1 / 60);
     turn.key('KeyW', true);
     const cart = { ...turn.cart };
     const start = position.clone();
     const x = axle.position.x;
-    turn.update(1.85, 1 / 120);
+    turn.update(streetStart, 1 / 120);
     const half = axle.position.x - x;
     expect(half).toBeGreaterThan(0);
     expect(turn.cartOffset?.x).toBeCloseTo(half, 8);
     expect(turn.cart).toEqual(cart);
     expect(position).toEqual(start);
-    turn.update(1.85, 1 / 120);
+    turn.update(streetStart, 1 / 120);
     expect(axle.position.x - x).toBeCloseTo(2 * half, 8);
     expect(turn.cartOffset).toBeUndefined();
     expect(position.x - start.x).toBeCloseTo(2 * half, 8);

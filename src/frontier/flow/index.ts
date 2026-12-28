@@ -4,9 +4,8 @@ import { dayNotice, dayAccount } from './day-account';
 import { prepareRouteScenery, robbery } from './payroll';
 import { prepareHarbor } from '../world/harbor-operation';
 import { preparePayroll } from '../world/payroll';
-import { introHeading } from '../world/seizure';
+import { introHeading, kitchenCrateHeight, prisonRail } from '../world/seizure';
 import { storyTime } from './harbor';
-import { harborEnd } from './kitchenCopy';
 import { browse, type CounterOffer } from './counter';
 import { lots, settlements } from '../world/island';
 import { aidReason, canClaim, hasClaimSite, trades, workshopOffer } from '../../sim/trades';
@@ -41,7 +40,7 @@ import {
   reports,
   readReport,
 } from './openings';
-import { bind, deploy, reportKey, resume, storageFailure, warKey, writeWar } from './journal';
+import { bind, deploy, reportKey, resume, storageFailure, streetPreview, warKey, writeWar } from './journal';
 import { stopped, threshold } from './threshold';
 import { interrupted, patientTrials, profile, trials, probe } from './trials';
 
@@ -302,7 +301,7 @@ export function mount(ctx: FrontierContext, hero?: import('../ride').Hero) {
       sim.speed = 0;
       activeSeconds = dayEnd;
       notice.hidden = true;
-      account.querySelector('p')!.textContent = dayAccount(raid?.save());
+      account.querySelector('p')!.textContent = dayAccount(raid?.save(), sim.year.household?.day?.street?.free);
       account.showModal();
       const error = save(true, true);
       if (error) account.querySelector('p')!.append(' ' + error);
@@ -356,6 +355,7 @@ export function mount(ctx: FrontierContext, hero?: import('../ride').Hero) {
         () => save(true, true),
         display.navigate,
         finishDay,
+        opening.prisoner,
       );
       // The choice transfers custody of the street to the operation.
       if (!saved) checkpointStreet();
@@ -401,6 +401,10 @@ export function mount(ctx: FrontierContext, hero?: import('../ride').Hero) {
         save(true, true);
         return;
       }
+      if (scene === 'cinema' && opening?.turn.live && opening.turn.encounter) {
+        save(true, true);
+        return;
+      }
       if (ctx.wagonPush) opening?.wagon.flush(true);
       const day = sim.year.household?.day;
       // Keep the escort and wagon at the point the player left the street.
@@ -434,7 +438,7 @@ export function mount(ctx: FrontierContext, hero?: import('../ride').Hero) {
             unpaid: deed.unpaid(),
             calendar: deed.calendar(),
             journey: hero?.save(),
-            streetTurn: scene === 'cinema' && opening?.turn.live ? opening.turn.snapshot() : undefined,
+            streetTurn: scene === 'cinema' ? opening?.snapshot(introSeconds) : undefined,
             activeSeconds: opening ? activeSeconds : undefined,
             operation: raid && { ...raid.save(), streetElapsed: opening?.streetElapsed() },
           },
@@ -445,7 +449,7 @@ export function mount(ctx: FrontierContext, hero?: import('../ride').Hero) {
           return '';
         }
         sim.speed = 0;
-        location.assign(location.pathname);
+        location.assign(location.pathname + (streetPreview ? '?street=1' : ''));
         return 'War saved.';
       } catch (error) {
         return error instanceof DOMException ? storageFailure : (error as Error).message;
@@ -887,9 +891,8 @@ export function mount(ctx: FrontierContext, hero?: import('../ride').Hero) {
                 return;
               }
               if (sim.year.household.day.stage === 'choice' && !sim.year.household.day.arrestSeen) {
-                if (settings.streetTurn && opening && opening.turn.resume(settings.streetTurn)) {
-                  introSeconds = harborEnd;
-                }
+                if (settings.streetTurn && opening)
+                  introSeconds = opening.resumeIntro(settings.streetTurn);
                 change('cinema');
                 return;
               }
@@ -1677,6 +1680,13 @@ export function mount(ctx: FrontierContext, hero?: import('../ride').Hero) {
         if (!event.repeat) deed.escape();
         return;
       }
+      if (scene === 'cinema' && opening?.director.blocking && !document.querySelector('dialog[open]')) {
+        if (['Space', 'Enter', 'Escape'].includes(event.code)) {
+          event.preventDefault();
+          if (!event.repeat) opening.director.close();
+        }
+        return;
+      }
       if (event.target instanceof HTMLButtonElement && ['Space', 'Enter'].includes(event.code))
         return;
       if (scene === 'field' && /^Digit\d$/.test(event.code) && !event.altKey) {
@@ -1776,7 +1786,7 @@ export function mount(ctx: FrontierContext, hero?: import('../ride').Hero) {
           !paused &&
           !display.table.active() &&
           !display.field.querySelector('.fr-gear[open]') &&
-          hero.resting() &&
+          (hero.resting() || opening?.canOrderGrain(code)) &&
           camera.followingQueen() &&
           !selected.length &&
           opening?.offer(code)
@@ -2208,6 +2218,7 @@ export function mount(ctx: FrontierContext, hero?: import('../ride').Hero) {
       setTimeout(() => gestures(moment, ctx, display, () => ordered), 1250);
     let titleFrames = 0;
     ctx.frame((dt, time) => {
+      opening?.restorePledge();
       ctx.terrain.solids?.beginScene();
       // Change camera and HUD on the first field update, never the last cinema draw.
       if (streetReady) {
@@ -2295,6 +2306,10 @@ export function mount(ctx: FrontierContext, hero?: import('../ride').Hero) {
       }
       if (scene === 'cinema') {
         if (opening && hero) {
+          if (opening.director.blocking) {
+            opening.cinema(introSeconds, (s) => camera.flight(s, true), audio);
+            return;
+          }
           // A background tab or a shader stall cannot consume the introduction.
           if (!document.hidden)
             introSeconds = opening.advanceIntro(introSeconds, Math.min(dt, 0.1));
@@ -2305,7 +2320,8 @@ export function mount(ctx: FrontierContext, hero?: import('../ride').Hero) {
             !opening.turn.live &&
             !opening.turn.returning &&
             beat >= 3 &&
-            beat < 14
+            beat < 14 &&
+            (beat < 9 ? opening.loafAccepted || beat <= 6.9 : opening.greetingAccepted || beat <= 11)
           ) {
             ctx.handling =
               beat < 9
@@ -2341,17 +2357,28 @@ export function mount(ctx: FrontierContext, hero?: import('../ride').Hero) {
               cartOffset: opening.turn.cartOffset,
             };
           const street = opening.turn.live && opening.turn.encounter;
-          if (street && street.phase === 'done' && street.follow === 'wheel') {
+          if (street && street.duty?.stage === 'work' && street.duty.shared) {
+            const { x, z } = street.worker;
+            ctx.handling = {
+              action: 'break-hold',
+              start: time - 0.56,
+              walkSpeed: street.speed,
+              castSource: shoulder.set(x - 0.93, ctx.terrain.heightAt(x, z) + kitchenCrateHeight(street.duty.progress) + 0.16, z),
+            };
+          } else if (street && street.follow === 'wheel' && (street.rail || street.raised)) {
             const { x, z } = street.cage;
             ctx.handling = {
               action: 'break-hold',
-              start: time - Math.min(0.46, street.age),
+              start: time - (street.rail ? 0.56 : 0.4),
               walkSpeed: 0,
-              castSource: shoulder.set(x, ctx.terrain.heightAt(x, z) + 0.94,
-                z + (street.nearWheel ? -0.89 : 0.89)),
+              castSource: shoulder.set(
+                x,
+                ctx.terrain.heightAt(x, z) + prisonRail.height,
+                z + (street.player.z < z ? -prisonRail.offset : prisonRail.offset),
+              ),
             };
           } else if (street && !opening.turn.cart.gripped && (street.pull || street.shield || street.recoil)) {
-            const target = street.pull || street.recoil ? street.holder : street.lead;
+            const target = street.pull || (street.recoil && street.follow !== 'wheel') ? street.holder : street.lead;
             const force = street.pull || street.recoil || street.shield;
             ctx.handling = {
               action: 'break-hold',
@@ -2393,7 +2420,11 @@ export function mount(ctx: FrontierContext, hero?: import('../ride').Hero) {
           deed.active() ||
           !!document.querySelector('.dispatch form:not([hidden])');
         if (blocked) {
-          if (ctx.wagonPush) opening?.wagon.flush(true);
+          if (scene === 'cinema' && opening?.turn.live && opening.turn.encounter) {
+        save(true, true);
+        return;
+      }
+      if (ctx.wagonPush) opening?.wagon.flush(true);
           hero.stop();
         }
         const hint = hero.update(blocked ? 0 : dt, time, camera.yaw(), camera.steering());

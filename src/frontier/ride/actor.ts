@@ -29,6 +29,9 @@ import { Sculpt, brass, iron, edge } from '../army/sculpt';
 import { AnimationMixer, Vector3, Quaternion, MathUtils, LoopOnce } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
+export const caseGrip = new WeakMap<Object3D, (point: Vector3, weight: number) => void>();
+export const steadyLoaf = new WeakMap<Object3D, (loaf: Object3D, weight: number) => void>();
+
 const paint = [0xffffff, 0xb51330, 0xffc862, 0x563126].map((c) => new Color(c));
 const metal = new MeshStandardMaterial({
   vertexColors: true,
@@ -140,6 +143,12 @@ export async function mare(root: Group, gait: MareGait) {
   saddle.name = 'MareSaddle';
   orderActor(root);
   const hip = bone('root');
+  const neck = bone('neck_01');
+  const poll = bone('neck_06');
+  const neckClip = neck.quaternion.clone();
+  const pollClip = poll.quaternion.clone();
+  const flex = new Quaternion();
+  const vertical = new Vector3(0, 1, 0);
   let airborne = false;
   return (dt: number, speed: number, air: number, reverse = false, yawRate = 0) => {
     speed = gait.advance(dt, speed, reverse, yawRate);
@@ -160,7 +169,16 @@ export async function mare(root: Group, gait: MareGait) {
     canter.time = gait.phase * canter.getClip().duration;
     run.timeScale =
       MathUtils.clamp(speed / 10, 0.7, 1.4) + MathUtils.smoothstep(speed, 14, 29) * 0.42;
+    // The mixer skips unchanged tracks. Restore the raw sample before
+    // adding rein pressure or a held pose accumulates a twist every frame.
+    neck.quaternion.copy(neckClip);
+    poll.quaternion.copy(pollClip);
     mixer.update(dt);
+    neckClip.copy(neck.quaternion);
+    pollClip.copy(poll.quaternion);
+    const bend = gait.bend * (1 - weight);
+    neck.quaternion.premultiply(flex.setFromAxisAngle(vertical, bend * 0.64));
+    poll.quaternion.premultiply(flex.setFromAxisAngle(vertical, bend * 0.36));
     // Keep the saddle over the spine. The walk clip swings the pelvis
     // through twelve degrees and carries that yaw all the way to the head.
     hip.rotation.y *= 1 - 0.74 * gait.weight;
@@ -227,7 +245,13 @@ function mantle(root: Group, collar: Object3D) {
         const color = outfit === 3 ? velvet : wool;
         const trim = outfit >= 2 && colors[i * 3] === 1;
         const c = trim ? gold : color;
-        paint.setXYZ(i, c.r, c.g, c.b);
+        const u = ((i % 21) - 10) / 10;
+        const v = Math.floor(i / 21) / 24;
+        const collarShadow = 0.23 * (1 - MathUtils.smoothstep(v, 0, 0.29));
+        const pleat = 0.084 * Math.cos(u * 12);
+        const dust = MathUtils.smoothstep(v, 0.8, 1) * (0.06 + 0.025 * Math.sin(18 * u));
+        const shade = 0.94 - collarShadow - pleat;
+        paint.setXYZ(i, c.r * shade + dust, c.g * shade + dust * 0.64, c.b * shade + dust * 0.39);
       }
       paint.needsUpdate = true;
     }
@@ -520,6 +544,7 @@ export async function rider(root: Group) {
   const clothBones = villager.skeleton.bones.map((b) => /Spine|Hips|Shoulder|Arm/.test(b.name));
   const tint = new Float32BufferAttribute(new Float32Array(skinIndex.count * 3).fill(1), 3);
   const clothWeight = new Float32Array(skinIndex.count);
+  const clothShade = new Float32Array(skinIndex.count);
   // Work in bind space so duplicate vertices on the curls’ UV seams stay together.
   const curlNormal = new Vector3();
   const ramp = (t: number) => MathUtils.clamp(t, 0, 1);
@@ -581,6 +606,18 @@ export async function rider(root: Group) {
     }
     for (let j = 0; j < 4; j++) {
       if (clothBones[skinIndex.getComponent(i, j)]) clothWeight[i] += skinWeight.getComponent(i, j);
+    }
+    if (clothWeight[i] > 0) {
+      // Keep the underside of sleeves shaded and wear the elbows lighter.
+      // Store the result once in bind space for every equipment dye.
+      const { smoothstep } = MathUtils;
+      const x = Math.abs(position.getX(i));
+      const sleeve = smoothstep(x, 0.15, 0.3);
+      const elbow = sleeve * (1 - smoothstep(Math.abs(x - 0.37), 0.02, 0.086));
+      const waist = (1 - sleeve) * (1 - smoothstep(Math.abs(y - 0.97), 0.026, 0.11));
+      const underarm = sleeve * smoothstep(-normal.getY(i), 0.12, 0.74);
+      const fold = Math.sin(position.getZ(i) * 67 + y * 36 + x * 23);
+      clothShade[i] = 0.98 - 0.16 * waist - 0.17 * underarm + 0.11 * elbow + 0.044 * fold;
     }
   }
   villager.geometry.setAttribute('color', tint);
@@ -718,6 +755,22 @@ export async function rider(root: Group) {
       relaxed: new Quaternion(0.175, -0.46 * sign, 0.28 * sign, 0.82).normalize(),
     };
   });
+  // The kitchen solves Helena's offer after the rider pose. Reuse this rig's
+  // arm lengths so the reaching palm meets the actual underside of her loaf.
+  const right = limbs[0];
+  const support = new Quaternion().setFromUnitVectors(
+    new Vector3(0, 1, 0),
+    new Vector3(0.42, 0.05, 0.91).normalize(),
+  );
+  steadyLoaf.set(right.hand, (loaf, weight) => {
+    loaf.getWorldPosition(wrist);
+    wrist.x += 0.14;
+    wrist.y -= 0.107;
+    wrist.z -= 0.22;
+    root.worldToLocal(wrist);
+    reachJoint(right.hand, right.upper, right.lower, weight, -0.35, -1, 0);
+    faceJoint(right.hand, support, weight);
+  });
   const stance = ['LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg'].map((name) => {
     const joint = bone(name);
     return { joint, rest: joint.quaternion.clone() };
@@ -814,6 +867,19 @@ export async function rider(root: Group) {
     rollBoot = new Quaternion();
   const palmForward = new Quaternion(0, Math.cos(0.16), Math.sin(0.16), 0);
   const across = new Vector3(1, 0, 0);
+  // Seat the palm after the exchange has turned the visible body for this frame.
+  const palmAxis = new Vector3(0, 1, 0);
+  const caseRotation = new Quaternion();
+  caseGrip.set(right.hand, (point, weight) => {
+    root.worldToLocal(wrist.copy(point));
+    root.worldToLocal(right.hand.parent!.parent!.getWorldPosition(shoulder));
+    axis.subVectors(wrist, shoulder).normalize();
+    caseRotation.setFromUnitVectors(palmAxis, axis);
+    wrist.addScaledVector(axis, -0.08);
+    reachJoint(right.hand, right.upper, right.lower, weight, -0.55, -1, 0);
+    faceJoint(right.hand, caseRotation, weight);
+    flexHand(weight);
+  });
   const ropeGrip = new Quaternion(Math.SQRT1_2, 0, 0, Math.SQRT1_2);
   const ropePoint = new Vector3();
   const keyhole = new Vector3(),
@@ -871,7 +937,9 @@ export async function rider(root: Group) {
       dyed = gear.dye;
       const c = new Color(fabrics[dyed]);
       clothWeight.forEach((w, i) => {
-        if (w > 0) tint.setXYZ(i, 1 + w * (c.r - 1), 1 + w * (c.g - 1), 1 + w * (c.b - 1));
+        if (w <= 0) return;
+        const k = w * clothShade[i];
+        tint.setXYZ(i, 1 - w + k * c.r, 1 - w + k * c.g, 1 - w + k * c.b);
       });
       tint.needsUpdate = true;
     }

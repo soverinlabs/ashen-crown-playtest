@@ -3,6 +3,9 @@ import { unit } from '../world/scale';
 import { Carving, dice, paint } from './paint';
 import {
   attribute,
+  bumpMap,
+  cameraPosition,
+  positionWorld,
   mix,
   normalView,
   positionViewDirection,
@@ -16,6 +19,7 @@ import {
   Float32BufferAttribute,
   Mesh,
   MeshLambertNodeMaterial,
+  MeshStandardNodeMaterial,
   type BufferGeometry,
 } from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -48,6 +52,22 @@ export const moorings = landings.map(({ x, z }) => {
 export function docks(ctx: FrontierContext, port: Carving) {
   const grid = ctx.terrain.solids!;
   const material = shipMaterial();
+  const planks: { first: number; end: number; berth: number; offset: number }[] = [];
+  function board(
+    berth: number,
+    offset: number,
+    color: number,
+    x: number,
+    y: number,
+    z: number,
+    width: number,
+    thickness: number,
+    depth: number,
+  ) {
+    const first = port.indexCount;
+    port.block(color, x, y, z, width, thickness, depth);
+    planks.push({ first, end: port.indexCount, berth, offset });
+  }
   function moor(origin: Point, length: number, cloth: number, yaw: number, side: number) {
     const mast = length * 1.78;
     port.at(origin, -yaw);
@@ -78,7 +98,9 @@ export function docks(ctx: FrontierContext, port: Carving) {
     const oak = [0x895937, 0x9b6741, 0xa2744f, 0x865a40, 0x765339];
     for (let i = 0; i < 25; i++) {
       const z = i * 0.44;
-      port.block(
+      board(
+        berth,
+        i,
         oak[Math.floor(weather() * oak.length)],
         0,
         0.49,
@@ -157,6 +179,25 @@ export function docks(ctx: FrontierContext, port: Carving) {
     for (let i = 0; i < 11; i++)
       grid.tread(port.point([-2, 0.58, i]), port.point([2, 0.58, i]), 1.1);
     port.block(0x573a29, 0, 0.1, 13, 6, 0.68, 5);
+    // The foundation ends at .44 m. Meet the .504 m tread between the two sills.
+    for (let i = 0; i < 12; i++) {
+      const z = 10.78 + (i + 0.5) * 0.374;
+      const joint = (((i + berth) % 3) - 1) * 0.93;
+      for (const side of [-1, 1]) {
+        const span = 2.78 - side * joint;
+        board(
+          berth,
+          25 + i * 2 + (side + 1) / 2,
+          oak[Math.floor(weather() * oak.length)],
+          joint + (side * span) / 2,
+          0.472,
+          z,
+          span - 0.012,
+          0.064,
+          0.363,
+        );
+      }
+    }
     for (const s of [-1, 1]) {
       port.block(0xb17b4c, 0, 0.54, 13 + 2.38 * s, 6, 0.28, 0.21);
       port.block(0x6f4931, 2.93 * s, 0.39, 13, 0.28, 0.7, 5);
@@ -258,8 +299,41 @@ export function docks(ctx: FrontierContext, port: Carving) {
       port.beam(0xac864e, middle, tie, 0.052);
     }
   }
-  const mesh = port.mesh();
-  mesh.material.side = DoubleSide;
+  const finish =
+    ctx.quality === 'high' ? new MeshStandardNodeMaterial() : new MeshLambertNodeMaterial();
+  finish.side = DoubleSide;
+  finish.vertexColors = true;
+  const mesh = port.mesh(finish);
+  const { geometry } = mesh,
+    positions = geometry.getAttribute('position');
+  const uv = new Float32BufferAttribute(new Float32Array(positions.count * 3), 3);
+  // Keep grain along the cut even on the two east-west crossings. Other
+  // surfaces in the same batch have zero weight, including the signal cloth.
+  for (const { first, end, berth, offset } of planks) {
+    const { x, z, yaw } = landings[berth];
+    const c = Math.round(Math.cos(yaw)),
+      s = Math.round(Math.sin(yaw));
+    for (let k = first; k < end; k++) {
+      const i = geometry.index!.getX(k);
+      const dx = positions.getX(i) - x,
+        dz = positions.getZ(i) - z;
+      uv.setXYZ(i, dx * c - dz * s, dx * s + dz * c + offset * 0.619, 1);
+    }
+  }
+  geometry.setAttribute('dockBoard', uv);
+  const boardUV = attribute<'vec3'>('dockBoard', 'vec3');
+  const close = smoothstep(13, 54, positionWorld.distance(cameraPosition))
+    .oneMinus()
+    .mul(boardUV.z);
+  const wash = paint.sample(boardUV.xy.mul(vec2(0.095, 0.25)));
+  const fibres = paint.sample(boardUV.xy.mul(vec2(0.068, 1.54)).add(vec2(0, wash.g.mul(0.14))));
+  const rubbed = smoothstep(0.4, 1.64, boardUV.x.abs().add(wash.g.mul(0.43))).oneMinus();
+  const tone = wash.r.mul(0.46).add(fibres.r.mul(0.88), fibres.b.mul(0.24), rubbed.mul(0.17), 0.12);
+  finish.colorNode = mix(vec3(1), vec3(tone, tone, tone.add(rubbed.mul(0.08))), close);
+  if (finish instanceof MeshStandardNodeMaterial) {
+    finish.normalNode = bumpMap(fibres, close.mul(0.16));
+    finish.roughnessNode = close.mul(wash.g.mul(0.31).add(rubbed.mul(0.2))).oneMinus();
+  }
   mesh.receiveShadow = mesh.castShadow = true;
   ctx.scene.add(mesh);
 }

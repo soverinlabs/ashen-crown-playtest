@@ -173,8 +173,10 @@ it('keeps street walls solid through reversals, a tile change and a distant surv
 
 it('batches Ardea detail by site and keeps cart and mill lanes clear', () => {
   const scene = new Scene();
-  ardeaDetail({ scene, terrain: { heightAt: () => 0 } } as FrontierContext);
+  ardeaDetail({ scene, sim: { year: { household: {} } }, terrain: { heightAt: () => 0 } } as FrontierContext);
   expect(scene.children).toHaveLength(3);
+  // Flat fixture heights for the buried skirt, wheel groove, shoulder and stone cap.
+  const surface = new Set([-0.025, 0.002, 0.003, 0.004].map(Math.fround));
   for (const object of scene.children) {
     const mesh = object as Mesh;
     expect(mesh.castShadow).toBe(false);
@@ -182,6 +184,7 @@ it('batches Ardea detail by site and keeps cart and mill lanes clear', () => {
     const position = mesh.geometry.getAttribute('position');
     expect(position.array.every(Number.isFinite)).toBe(true);
     let clearance = Infinity;
+    let laneRelief = -Infinity;
     for (let i = 0; i < position.count; i++) {
       const x = position.getX(i),
         z = position.getZ(i);
@@ -191,8 +194,32 @@ it('batches Ardea detail by site and keeps cart and mill lanes clear', () => {
           : mesh.name === 'Mill verges'
             ? Math.abs(x + 219.3)
             : Math.abs(z + 70);
-      clearance = Math.min(clearance, gap);
+      if (mesh.name === 'Mill verges' && surface.has(position.getY(i))) {
+        if (gap <= 2) laneRelief = Math.max(laneRelief, position.getY(i));
+      } else clearance = Math.min(clearance, gap);
     }
+    if (mesh.name === 'Mill verges') expect(laneRelief).toBe(Math.fround(0.004));
     expect(clearance).toBeGreaterThan(mesh.name === 'Mill verges' ? 2 : 3.4);
+  }
+});
+
+it('anchors willow forks while the pendant tips sway', async () => {
+  const brush = new Proxy({}, { get: () => () => {} });
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => brush }) });
+  try {
+    const { flora } = await import('../src/frontier/world/flora');
+    const uv = flora('willow', 1).geometry.getAttribute('uv');
+    let forks = 0, tips = 0;
+    for (let i = 0; i < uv.count; i++) {
+      if (uv.getX(i) === 0.5) {
+        forks++;
+        expect(uv.getY(i)).toBe(0);
+      }
+      if (uv.getY(i) === 1) tips++;
+    }
+    expect(forks).toBe(48);
+    expect(tips).toBeGreaterThan(0);
+  } finally {
+    vi.unstubAllGlobals();
   }
 });

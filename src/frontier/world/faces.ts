@@ -46,7 +46,12 @@ function landmarks(role: Role) {
 
 function supportingPose(weights: number[][], role: Role, phase: number, t: number, alarm: number) {
   // Receiver clocks include a signed offset from their position on the road.
-  const cycle = MathUtils.euclideanModulo(t + phase, 3.17 + phase * 0.32);
+  // Vary the second interval without changing the first street beat or
+  // introducing a random clock that could diverge after a reload.
+  const period = 3.17 + phase * 0.32;
+  const time = MathUtils.euclideanModulo(t + phase, 3 * period);
+  const later = 2 * period + 0.65 * Math.sin(phase * 4.1);
+  const cycle = time >= later ? time - later : time >= period ? time - period : time;
   const { smoothstep } = MathUtils;
   const blink = smoothstep(cycle, 0, 0.071) * (1 - smoothstep(cycle, 0.089, 0.236));
   const brow =
@@ -484,6 +489,8 @@ function portraitDetail(mesh: Mesh, role: Role, model: Group) {
     return;
   }
   if (mat.name === 'eyes') {
+    mat.roughness = 0.29;
+    mat.metalness = 0;
     // The imported cornea samples the transparent disc in the lower right
     // of the atlas. In profile the actual iris behind it is hidden by the
     // lids. Project the matching iris onto that surface for street distance.
@@ -626,11 +633,15 @@ function portraitDetail(mesh: Mesh, role: Role, model: Group) {
       const grain = Math.sin(69 * x + 18 * y) * Math.cos(38 * z - 24 * y);
       beard = Math.max(jaw, lip) * smoothstep(z, -0.79, -0.39) * stubble * (1 + 0.12 * grain);
     }
+    const ear = smoothstep(x, 0.61, 0.77) * (1 - smoothstep(Math.abs(y + 0.17), 0.15, 0.44));
+    const nose =
+      front * (1 - smoothstep(x, 0.065, 0.18)) * (1 - smoothstep(Math.abs(y + 0.38), 0.056, 0.19));
+    const flush = 0.11 * ear + 0.065 * nose;
     tones.setXYZ(
       i,
-      shade * (1 - beard + 0.08 * malar),
-      shade * (1 - beard * 0.96) * (1 - 0.09 * malar - 0.37 * lips),
-      shade * (1 - beard * 0.89) * (1 - 0.06 * malar - 0.25 * lips),
+      shade * (1 - beard + 0.08 * malar + flush),
+      shade * (1 - beard * 0.96) * (1 - 0.09 * malar - 0.37 * lips - 0.48 * flush),
+      shade * (1 - beard * 0.89) * (1 - 0.06 * malar - 0.25 * lips - 0.63 * flush),
     );
   }
   softenSkin(g);

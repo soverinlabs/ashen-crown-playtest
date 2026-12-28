@@ -1,3 +1,4 @@
+import { intakeEnd, intakeRoad } from './intake-road';
 import type { Household } from './household';
 
 type Day = NonNullable<Household['day']>;
@@ -12,7 +13,7 @@ export const grainArrival = 36;
 // Renderers may pass tick + alpha. Orders and replay use the integer tick.
 export function convoy(day: Day, now: number) {
   const supply = day.stage === 'safe' && day.arrestSeen && day.resolved !== undefined;
-  const elapsed = day.stage === 'choice' ? 0 : Math.max(0, now - day.began);
+  const elapsed = day.stage === 'choice' && !day.street ? 0 : Math.max(0, now - day.began);
   const blocked = day.blockedAt !== undefined && day.clearedAt === undefined;
   // Start moving on the next simulation step so clearing mid-frame cannot teleport a cart.
   const waiting = blocked ? elapsed : (day.clearedAt ?? day.began - 1) + 1 - day.began;
@@ -28,10 +29,16 @@ export function convoy(day: Day, now: number) {
       : Math.min(stop, permitAge)
     : age;
   const grainAge = supply ? grainStart + watchAge : age;
-  const prisonX = Math.min(prisonGate.x, -252 + age * 1.76);
+  const distanceX = (day.street?.cageX ?? -252) + age * 1.76;
+  // The independent payroll encounter still owns its old exchange point.
+  const precinct = day.street && !day.street.free ? intakeRoad(distanceX) : undefined;
+  const prisonX = precinct?.x ?? Math.min(prisonGate.x, distanceX);
+  const arrival = precinct ? (intakeEnd - day.street!.cageX) / 1.76 : prison;
   return {
+    intakeTicks: Math.max(0, age - arrival),
     prisonX,
-    parked: prisonX >= prisonGate.x,
+    precinct,
+    parked: precinct?.parked ?? (prisonX >= prisonGate.x),
     age,
     gateAge,
     watchAge,
@@ -40,7 +47,7 @@ export function convoy(day: Day, now: number) {
     blocked,
     stopped: blocked && age >= stop,
     untilBarrier: Math.max(0, stop - age),
-    untilIntake: Math.max(0, prison - age),
+    untilIntake: Math.max(0, arrival - age),
     canBlock: day.stage === 'follow' && day.blockedAt === undefined && age < stop,
     canTrail: day.stage === 'follow' && day.trailedAt === undefined && age >= 5 && age < stop,
     canHear:
@@ -48,7 +55,7 @@ export function convoy(day: Day, now: number) {
       ((blocked && age >= stop) ||
         (day.trailedAt !== undefined && age >= (day.decoyAt !== undefined ? 7 : 12) && age < 15)),
     canAsk: day.stage === 'follow' && age >= 12,
-    atPrison: age >= prison,
+    atPrison: age >= arrival,
     grainAge: Math.min(grainAge, grainArrival),
     grainDelivered: grainAge >= grainArrival,
   };
@@ -171,4 +178,31 @@ export function canScreen(day: Day, now: number, x: number, z: number) {
   const forward = dx * Math.sin(p.yaw) + dz * Math.cos(p.yaw);
   const across = dx * Math.cos(p.yaw) - dz * Math.sin(p.yaw);
   return forward > 0 && Math.abs(across) <= 0.67 && Math.hypot(dx, dz) <= 1.12;
+}
+
+// Use the same clock as the porter. His sack reaches the landing after the lift.
+export const grainLane = {
+  watch: { cover: { x: -230.86, z: 1 }, landing: { x: -233.4, z: 2.71 } },
+  mill: { cover: { x: -226.3, z: 0.46 }, landing: { x: -225.74, z: -4.66 } },
+};
+
+export function grainRun(day: Day, now: number) {
+  if (!day.grainOrder || day.grainReleasedAt === undefined) return;
+  const age = now - day.grainReleasedAt;
+  const lane = grainLane[day.grainOrder];
+  const phase = day.grainSaved ?? (age < 7 ? 'cover' : age < 10 ? 'seized' : age < 22 ? 'recover' : 'lost');
+  return { age, phase, ...lane };
+}
+
+export function leftLever(day: Day, x:number, z:number) {
+  const start=day.grainOrigin;
+  return !start || Math.hypot(x-start.x,z-start.z)>=0.7;
+}
+
+export function grainMove(day: Day, now: number, x: number, z: number) {
+  const run = grainRun(day, now);
+  if (!run || !leftLever(day,x,z)) return;
+  const near = (p: { x: number; z: number }, range: number) => Math.hypot(p.x - x, p.z - z) <= range;
+  if (run.phase === 'cover' && run.age >= 5 && near(run.cover, 1.12)) return 'protected';
+  if (run.phase === 'recover' && near(run.landing, 1.6)) return 'recovered';
 }

@@ -8,15 +8,24 @@ import {
   texture,
   vec2,
 } from 'three/tsl';
+import { scree } from './scree';
+import { houseView } from './house-view';
 import { climbers } from './climbers';
 import { workshopAid } from './aid';
 import { crops, garden, gardenIndex } from './courtyards';
 import { trades, workshopOffer } from '../../sim/trades';
+import { veraBuildings, veraKey } from './vera-buildings';
 import { upperFloors } from './frontage';
 import { quarter } from './ardea';
-import { flora } from './flora';
+import { canopyWind, flora } from './flora';
 import { pasture } from './pasture';
-import { districtDetail, foundry, shipyards } from './district-detail';
+import {
+  districtDetail,
+  dressShoulders,
+  foundry,
+  shipyards,
+  shoulderBatch,
+} from './district-detail';
 import { docks } from './ferries';
 import { Solids } from '../ride/solids';
 import {
@@ -51,7 +60,11 @@ import type { FrontierContext } from '../types';
 
 import { buildingBatch, buildingIndex, buildingModel, dyeRoof, modelCount } from './buildings';
 
-export function outlands(ctx: FrontierContext, stoneMap?: Texture) {
+export function outlands(
+  ctx: FrontierContext,
+  stoneMap?: Texture,
+  lane?: (x: number, z: number, onlyRoad: boolean) => number,
+) {
   docks(ctx, new Carving());
   const field = ctx.terrain.island!,
     grid = ctx.terrain.solids!;
@@ -111,6 +124,8 @@ export function outlands(ctx: FrontierContext, stoneMap?: Texture) {
     }),
     40960,
   );
+  canopyWind(trees.material, 'pine');
+  canopyWind(shrubs.material, 'shrub');
   const courts = crops.map((kind) => {
     const model = garden(kind);
     return new InstancedMesh(model.geometry, model.material, 1024);
@@ -129,6 +144,7 @@ export function outlands(ctx: FrontierContext, stoneMap?: Texture) {
     7,
   );
   const shingle = new InstancedMesh(stone.mesh().geometry, courts[0].material, 2048);
+  const chips = new InstancedMesh(shingle.geometry,shingle.material,25*9*5);
   // Short runs of worn flags, bedded into the ground. One batch for every street.
   const flags = new Carving();
   flags.lathe(
@@ -156,6 +172,8 @@ export function outlands(ctx: FrontierContext, stoneMap?: Texture) {
     0.4,
   );
   const paths = new InstancedMesh(flags.mesh().geometry, courts[0].material, 4096);
+  const shoulders = shoulderBatch();
+  shoulders.name = 'Road shoulders';
   const reeds = flora('reed', 6656),
     palms = flora('palm', 2048),
     yucca = flora('yucca', 3072),
@@ -194,13 +212,15 @@ export function outlands(ctx: FrontierContext, stoneMap?: Texture) {
     trunks,
     ...courts,
     shingle,
+    chips,
     paths,
+    shoulders,
   ];
   for (const m of batches) {
     m.castShadow = m.receiveShadow = true;
     ctx.scene.add(m);
   }
-  paths.castShadow = false;
+  paths.castShadow = chips.castShadow = shoulders.castShadow = false;
   for (const vine of vines) vine.castShadow = false;
   const pose = new Object3D(),
     tint = new Color();
@@ -348,6 +368,11 @@ export function outlands(ctx: FrontierContext, stoneMap?: Texture) {
   const entrances: typeof field.doors = [];
   field.doorGrid = grid;
   const district = field.quarter;
+  const fittings = veraBuildings(ctx.sim.year.household ? district : [], houses[3].material);
+  for (const mesh of fittings.values()) {
+    batches.push(mesh);
+    ctx.scene.add(mesh);
+  }
   const sites = [{ x: -238, z: 0, id: -1, span: 0 }, ...settlements];
   let nextSite = 0;
   function prepareDistrict(cx: number, cz: number) {
@@ -365,6 +390,7 @@ export function outlands(ctx: FrontierContext, stoneMap?: Texture) {
       return;
     }
   }
+  const refreshHouses = houseView(ctx.scene, ctx.camera, houses);
   function update() {
     const p = field.view ?? ctx.commander.position;
     const cx = streamTile(p.x, lastX),
@@ -427,6 +453,15 @@ export function outlands(ctx: FrontierContext, stoneMap?: Texture) {
       entrances.push(...field.valleyDoors);
     }
     for (const m of batches) m.count = 0;
+    // Quantised metres are conservative at angled doors. Only index the
+    // nearby pavement, and discard it after this strip has been dressed.
+    const paving = new Set<number>();
+    function protect(x: number, z: number) {
+      if (Math.abs(x / tile - cx - 0.5) > 1.55 || Math.abs(z / tile - cz - 0.5) > 1.55) return;
+      for (let i = Math.floor(x - 1.45); i <= x + 1.45; i++)
+        for (let j = Math.floor(z - 1.45); j <= z + 1.45; j++) paving.add(i * 65536 + j);
+    }
+    for (const door of field.valleyDoors) protect(door.x, door.z);
     for (const group of detailed.values()) for (const m of group) m.visible = false;
     const nearby = [];
     for (const site of sites) {
@@ -462,6 +497,7 @@ export function outlands(ctx: FrontierContext, stoneMap?: Texture) {
         }
         for (const matrix of connect(homes, plots)) {
           if (paths.count >= paths.instanceMatrix.count) break;
+          protect(matrix.elements[12], matrix.elements[14]);
           paths.setMatrixAt(paths.count++, matrix);
         }
         for (const { x, y, z, yaw, h, tint: light, shade, cluster, work } of plots) {
@@ -480,15 +516,17 @@ export function outlands(ctx: FrontierContext, stoneMap?: Texture) {
               const density = noise(z + edge, x);
               const count = dryBed ? 2 : biome === 'forest' || biome === 'marsh' ? 5 : 3;
               for (let i = 0; i < count && shrubs.count < shrubs.instanceMatrix.count; i++) {
-                const across = edge * (1.28 + i * 0.09);
+                // The outer bed rail is 1.27 m from centre. Align the herb
+                // cards along it and keep their tips off the crop.
+                const across = edge * (1.47 + noise(x + i, z) * 0.13);
                 const along = (i / (count - 1) - 0.5) * 2.48;
                 const east = x + across * Math.cos(yaw) + along * Math.sin(yaw);
                 const north = z - across * Math.sin(yaw) + along * Math.cos(yaw);
                 const floor = ctx.terrain.heightAt(east, north);
                 if (Math.abs(floor - y) > 0.35 || field.street(east, north) < 2.6) continue;
                 pose.position.set(east, floor - 0.06, north);
-                pose.rotation.y = yaw + 1.1 + (i % 2) * 0.95;
-                const scale = 0.41 + density * 0.6 + noise(east, north) * 0.42;
+                pose.rotation.y = yaw + Math.PI / 2 + (i % 2 ? 0.24 : -0.24);
+                const scale = 0.31 + density * 0.32 + noise(east, north) * 0.21;
                 // Keep the same regional species on both sides of the town boundary.
                 const plant = dryBed ? yucca : biome === 'marsh' ? reeds : undefined;
                 if (plant && plant.count < plant.instanceMatrix.count) {
@@ -498,7 +536,7 @@ export function outlands(ctx: FrontierContext, stoneMap?: Texture) {
                   plant.setMatrixAt(plant.count++, pose.matrix);
                   continue;
                 }
-                pose.scale.set(scale, scale * (biome === 'forest' ? 0.95 : 0.72), scale);
+                pose.scale.set(scale, scale * (biome === 'forest' ? 0.68 : 0.55), scale);
                 pose.updateMatrix();
                 shrubs.setColorAt(
                   shrubs.count,
@@ -590,6 +628,13 @@ export function outlands(ctx: FrontierContext, stoneMap?: Texture) {
           tint.setRGB(0.78 + finish * 0.38, 0.8 + finish * 0.26, 1.05 - finish * 0.28),
         );
         mesh.setMatrixAt(mesh.count++, pose.matrix);
+        if (homes === district) {
+          const frame = fittings.get(veraKey(b, index));
+          if (frame) {
+            frame.setColorAt(frame.count, tint);
+            frame.setMatrixAt(frame.count++, pose.matrix);
+          }
+        }
         if (homes !== district && (trade !== undefined || (style < 3 && civic === undefined))) {
           const region = habitat(u, v, y);
           const cover = region === 'desert' ? 0.22 : region === 'meadow' ? 0.6 : 0.82;
@@ -618,6 +663,11 @@ export function outlands(ctx: FrontierContext, stoneMap?: Texture) {
             rise;
         const c = Math.cos(yaw),
           s = Math.sin(yaw);
+        if (!tower) {
+          const front = trade !== undefined ? 5 * size : d + 0.52;
+          protect(u + s * front, v + c * front);
+          protect(u - s * (d + 0.52), v - c * (d + 0.52));
+        }
         if (trade !== undefined) {
           const id = site.id * trades.length + trade;
           const dye = tint
@@ -740,6 +790,15 @@ export function outlands(ctx: FrontierContext, stoneMap?: Texture) {
     }
     for (let i = cx - 3; i <= cx + 3; i++)
       for (let j = cz - 3; j <= cz + 3; j++) {
+        if(Math.max(Math.abs(i-cx), Math.abs(j-cz))<=2)
+          scree(field,i,j,(x,y,z,yaw,r,cold)=>{
+            pose.position.set(x,y,z);
+            pose.rotation.y=yaw;
+            pose.scale.set(r,r*.27,r*.63);
+            pose.updateMatrix();
+            chips.setColorAt(chips.count,tint.setHex(cold?0xb9cde2:0xffd393));
+            chips.setMatrixAt(chips.count++,pose.matrix);
+          });
         // Only sample the shoreline where terrain crosses sea level.
         if (
           Math.abs(field.sample((i + 0.5) * tile, (j + 0.5) * tile)) < 28 &&
@@ -869,6 +928,19 @@ export function outlands(ctx: FrontierContext, stoneMap?: Texture) {
           field.doors.push(door);
       }
     }
+    dressShoulders(
+      shoulders,
+      field,
+      cx,
+      cz,
+      ctx.terrain.heightAt,
+      (x, z) =>
+        paving.has(Math.floor(x) * 65536 + Math.floor(z)) ||
+        (lane?.(x, z, true) ?? 0) > 12 ||
+        grid.roofAt(x, z) > -Infinity ||
+        !!grid.nearest(x, z, 0.96, 0, undefined, 0.38, 'mounted') ||
+        (inspecting && (solids.roofAt(x, z) > -Infinity || !!solids.nearest(x, z, 0.96))),
+    );
     openCounters(sales, aided);
     for (const m of batches) {
       if (m === awnings || aid.batches.includes(m)) continue;
@@ -879,6 +951,7 @@ export function outlands(ctx: FrontierContext, stoneMap?: Texture) {
       m.computeBoundingSphere();
       m.visible = m.count > 0;
     }
+    refreshHouses();
   }
   update();
   // Include every district material in the hidden loading frames, even when the
@@ -887,7 +960,8 @@ export function outlands(ctx: FrontierContext, stoneMap?: Texture) {
   pose.position.set(0, -1000, 0);
   pose.updateMatrix();
   for (const m of hidden) {
-    if (m === awnings || houses.includes(m) || plants.includes(m)) m.setColorAt(0, tint);
+    if (m === awnings || m === shoulders || m === chips || houses.includes(m) || plants.includes(m))
+      m.setColorAt(0, tint);
     m.setMatrixAt(0, pose.matrix);
     m.count = 1;
     m.visible = true;

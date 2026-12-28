@@ -7,6 +7,46 @@ import { newRoute } from '../src/sim/route-operation';
 import { bell, gate as gatePoint, newSignal, stepSignal, watchPost } from '../src/sim/south-hollow';
 import { signalRoad } from '../src/frontier/world/signal-road';
 import { hollowGate } from '../src/frontier/world/hollow-gate';
+import { handcart, path, type Split } from '../src/sim/split-shipment';
+
+test('the lookout guides a moving cart, breaks off on retreat and stays by the received case', () => {
+  const scene = new Scene();
+  const draw = hollowGate({ scene, terrain: { heightAt: () => 0 } } as unknown as FrontierContext);
+  const split: Split = {
+    rack: { x: -233.5, z: 17.95 },
+    lane: 'trees',
+    lift: 2.2,
+    distance: 0,
+    phase: 'moving',
+    withdraw: false,
+    seen: false,
+    diverted: false,
+  };
+  draw(0, null, 0, undefined, split);
+  const person = scene.getObjectByName('HollowWatchLookout')!;
+  const arm = scene.getObjectByName('WatchReceivingArm')!;
+  const stationed = person.position.clone();
+  const palm = () => arm.localToWorld(new Vector3(0, -0.625, 0.084)).y;
+  const rest = palm();
+  const road = path(split.rack, split.lane);
+  split.distance =
+    road.slice(1).reduce((d, p, i) => d + Math.hypot(p.x - road[i].x, p.z - road[i].z), 0) - 1;
+  draw(0, null, 0.5, undefined, split);
+  expect(palm()).toBeGreaterThan(rest + 0.7);
+  const raised = palm();
+  draw(0, null, 0, undefined, split);
+  expect(palm()).toBe(raised);
+  split.phase = 'retreat';
+  draw(0, null, 0.5, undefined, split);
+  expect(palm()).toBeCloseTo(rest, 1);
+  split.phase = 'received';
+  split.distance += 1;
+  draw(0, null, 0, undefined, structuredClone(split));
+  const cart = handcart(split);
+  expect(person.position).toEqual(stationed);
+  expect(person.rotation.y).toBeCloseTo(Math.atan2(cart.x - watchPost.x, cart.z - watchPost.z), 4);
+  expect(palm()).toBeLessThan(rest + 0.4);
+});
 
 test.each(['barricade', 'escort'] as const)(
   'the %s operator holds the crank through a pause and the clerk posts public proof by hand',

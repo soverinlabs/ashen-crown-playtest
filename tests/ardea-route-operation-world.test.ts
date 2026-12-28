@@ -40,6 +40,60 @@ import { newPayroll, warehouseApproach, yardTurn } from '../src/sim/payroll';
 
 afterEach(() => vi.unstubAllGlobals());
 
+test('mill hoist signal reverses with the load before a river pass is earned', () => {
+  const scene = new Scene();
+  const position = new Vector3(merchantHandoff.x, 0, merchantHandoff.z);
+  const ctx = {
+    scene,
+    terrain: { heightAt: () => 0 },
+    commander: { position },
+  } as unknown as FrontierContext;
+  const crate = new Group();
+  crate.name = 'WeaponsCrate';
+  scene.add(crate);
+  const cargo = routeCargo(ctx);
+  const draw = routeOperationWorld(ctx);
+  const route = newRoute({ ...newPayroll('mill'), load: 'passage' });
+  Object.assign(route, {
+    loaded: true,
+    carrying: true,
+    grainCrew: 'mill',
+    cargo: { ...merchantHandoff },
+    branch: 'mill',
+  });
+  const frame = (dt: number) => {
+    cargo(route, dt);
+    draw(route, dt, cargo.body);
+  };
+  frame(0);
+  const signal = scene.getObjectByName('MillHoistSignal')!;
+  const pass = scene.getObjectByName('merchantPass')!;
+  const palm = () => signal.localToWorld(new Vector3(0, -0.319, 0.084)).y;
+  const rest = palm();
+  stepRoute(route, position, 0.6, 'KeyE');
+  frame(0.6);
+  expect(palm()).toBeGreaterThan(rest + 0.7);
+  expect(pass.visible).toBe(false);
+  const held = palm();
+  frame(0);
+  expect(palm()).toBe(held);
+  position.x += 6;
+  stepRoute(route, position, 0.5);
+  frame(0.5);
+  expect(route.ferry).toBeUndefined();
+  expect(route.carrying).toBe(false);
+  expect(palm()).toBeCloseTo(rest, 1);
+  expect(pass.visible).toBe(false);
+  position.x -= 6;
+  stepRoute(route, position, 0, 'KeyE');
+  expect(route.carrying).toBe(true);
+  stepRoute(route, position, 4, 'KeyE');
+  expect(route.result).toBe('merchant');
+  frame(0);
+  frame(0.42);
+  expect(pass.visible).toBe(true);
+});
+
 test('route stations keep the loaded cart lane clear', async () => {
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) });
   vi.stubGlobal('localStorage', { getItem: () => '7', setItem: () => {} });

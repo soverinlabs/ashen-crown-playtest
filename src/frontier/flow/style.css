@@ -718,11 +718,15 @@
 /* A zoomed browser can have less space than a phone in landscape. Keep
    camera and pointer coordinates in viewport pixels, reflow only the HUD. */
 @media (max-width: 640px), (max-height: 440px) {
-  .fr-flow .ard-caption:not(:empty) {
+  .fr-flow .ard-caption:not(:empty, .ard-response) {
     box-sizing: border-box;
     bottom: 4px;
     font-size: 14px;
     padding: 4px 8px;
+  }
+  .fr-flow .ard-caption[data-speaker] {
+    padding: 6px 14px;
+    font-size: 14px;
   }
   dialog.ard-choice[open]:not(.ard-next) {
     display: flex;
@@ -762,6 +766,14 @@
     font-size: 12px;
     text-align: center;
     padding: 2px;
+  }
+  dialog.ard-guard[open] .ard-caption {
+    position: relative;
+    inset: auto;
+    padding: 6px 14px;
+  }
+  dialog.ard-choice.ard-guard[open] > button {
+    padding: 7px;
   }
   .fr-flow .fr-gear,
   dialog.fr-counter {
@@ -820,9 +832,14 @@
     font-size: 13px;
     margin: 2px 0;
   }
-  .fr-field:has(.ard-response[data-speaker]:not(:empty)) :is(.ard-task, .fr-minimap, .ard-target) {
+  .fr-field:has(.ard-response[data-speaker]:not([hidden], :empty)) :is(.ard-task, .fr-minimap, .ard-target) {
     visibility: hidden;
   }
+}
+
+/* Proximity hints belong to travel, outside the sack handoff. */
+.fr-field:has(.ard-flour:not([hidden])) .fr-trail {
+  visibility: hidden;
 }
 
 @media (max-height: 220px) and (max-width: 480px) {

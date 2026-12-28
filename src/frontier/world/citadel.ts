@@ -382,7 +382,28 @@ export function terrace(kind: 'cloth' | 'dome' | 'vine' | 'kiln') {
       c.block(iron, x, 4.55, s * 3.04, 1.24, 1.76, 0.14);
       louvres(c, dye, (u, v, d) => [s * (3.515 + 0.105 * d), 4.55 + v * 0.88, x + u * 0.5]);
       c.block(trim, x, 3.65, s * 3.13, 1.6, 0.22, 0.42);
-      for (const k of [-1, 0, 1]) c.block(wall, x + 0.36 * k, 4.56, s * 3.14, 0.11, 1.76, 0.12);
+      c.block(0x916044, x, 4.56, s * 3.14, 0.095, 1.76, 0.12);
+      c.block(0x996749, x, 4.85, s * 3.14, 1.27, 0.09, 0.1);
+      // Lower a woven screen over one bay, leaving the opposite bay clear.
+      if (x * s < 0 || (x === 0 && kind === 'cloth')) {
+        const bottom = kiln ? 4.86 : red ? 4.41 : vine ? 4.63 : 4.12;
+        for (let fold = 0; fold < 5; fold++) {
+          const a = x - 0.675 + 0.27 * fold;
+          const b = a + 0.27;
+          const depth = (i: number) => s * (3.34 + 0.044 * (i % 2));
+          c.shadedQuad(
+            fold % 2 && !vine ? trim : dye,
+            [a, 5.43, depth(fold)],
+            [b, 5.43, depth(fold + 1)],
+            [b, bottom + 0.05 * (b - x) ** 2, depth(fold + 1)],
+            [a, bottom + 0.05 * (a - x) ** 2, depth(fold)],
+            0.51,
+            0.69,
+            1.21,
+            0.87,
+          );
+        }
+      }
       c.block(dye, x, 5.53, s * 3.21, 1.85, 0.22, 0.56);
     }
   }
@@ -461,7 +482,46 @@ export function terrace(kind: 'cloth' | 'dome' | 'vine' | 'kiln') {
     for (const x of [-2.32, 2.32]) {
       c.block(iron, x, 1.67, s * 3.13, 1.04, 1.31, 0.16);
       c.block(trim, x, 2.39, s * 3.2, 1.4, 0.18, 0.42);
-      for (const d of [-0.25, 0, 0.25]) c.block(wall, x + d, 1.66, s * 3.24, 0.08, 1.31, 0.1);
+      // Vary which shutters lie against the facade. Keep the lower storey
+      // distinct from the barred windows of the custody buildings.
+      const low = 1.13;
+      const high = 2.3;
+      const open = kiln ? 0 : vine ? 2 : 1;
+      for (const side of [-1, 1]) {
+        const folded = open === 2 || (open === 1 && side === (red ? -s : s));
+        const center = x + side * (folded ? 0.785 : 0.26);
+        louvres(
+          c,
+          dye,
+          (u, v, d) => [
+            center + u * 0.252,
+            low + (v + 1) * (high - low) * 0.5,
+            s * (3.23 + d * 0.104 - (folded ? (1 + side * u) * 0.1 : 0)),
+          ],
+          4,
+        );
+      }
+      if (open) {
+        c.shadedQuad(
+          0x916342,
+          [x - 0.495, low, s * 3.218],
+          [x - 0.495, high, s * 3.218],
+          [x + 0.495, high, s * 3.218],
+          [x + 0.495, low, s * 3.218],
+          0.84,
+          0.18,
+          0.13,
+          0.62,
+        );
+        c.face(
+          iron,
+          [x - 0.035, low, s * 3.24],
+          [x - 0.035, high, s * 3.24],
+          [x + 0.035, high, s * 3.24],
+          [x + 0.035, low, s * 3.24],
+        );
+      }
+      if (vine) leaves(x, 2.53, s * 3.24, 4, 0.246);
     }
     timberDoor(c, s, 3.215, 0.71, 2.53);
     for (const x of [-0.86, 0.86]) c.block(trim, x, 1.23, s * 3.21, 0.22, 2.57, 0.37);

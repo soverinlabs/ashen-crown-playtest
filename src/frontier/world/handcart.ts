@@ -71,47 +71,54 @@ export function flourSack(b: Carving, x: number, z: number, h: number, lean: num
   b.beam(0x8e572a, [x + lean, h - 0.1, z + 0.083], [x + lean - 0.07, h - 0.187, z + 0.176], 0.015);
 }
 
-// Pack each sack against its neighbours. Tension runs from the cord down to
-// the fuller shoulder, then settles into the rectangular space on the bed.
-function packedFlour(b: Carving, side: number, z: number) {
-  const x = side * 0.222,
-    slot = (side > 0 ? 4 : 1) + Math.sign(z),
-    h = [1.046, 1.093, 1.071, 0.994, 1.018, 1.095][slot],
-    phase = slot * 2.4,
-    knotX = 0.065 * Math.cos(phase),
-    knotZ = 0.052 * Math.sin(phase),
-    shade = new Color([0xc6a779, 0xd7b986, 0xbc9964, 0xe0c594, 0xc0a375, 0xd5b784][slot]);
+// One remaining load. The two madder stripes stay visible above the boards
+// and travel with the sack, including when it is seen from the far side.
+export const flourSeat = { x: 0, y: 0.65, z: 0.36 };
+function packedFlour(b: Carving) {
+  const h = 1.095, knotX = 0.055, knotZ = -0.028;
+  const shade = new Color(0xf5e3b6), stripe = new Color(0xa1321c);
   const folds: number[] = [];
   function ring(y: number, r: number, pinch: number, gather: number, light: number): Point[] {
     return Array.from({ length: 16 }, (_, i) => {
       const a = (tau * i) / 16,
-        seam = a + phase * 0.5 + pinch * 0.29,
+        seam = a + pinch * 0.29,
         crease = Math.cos(5 * seam) * 0.67 + Math.sin(3 * seam) * 0.33,
         width = r * (1 + gather * crease);
       folds.push(light * (1 + Math.min(0.55, gather * 3.2) * crease));
       const dx = width * Math.cos(a) + knotX * pinch,
         dz = width * Math.sin(a) + knotZ * pinch;
       return [
-        x + Math.max(-0.221, Math.min(0.221, dx)),
+        1.26 * dx,
         y + gather * 0.055 * Math.sin(3 * seam),
-        z + Math.max(-0.206, Math.min(0.206, dz)),
+        dz,
       ];
     });
   }
   const linen = new Color();
   const cloth = [
-    ring(0.244, 0.204, 0, 0, 0.25),
-    ring(0.54, 0.238, 0, 0.034, 0.54),
-    ring(h - 0.26, 0.227, 0.15, 0.081, 0.78),
+    ring(0.244, 0, 0, 0, 0.28),
+    ring(0.244, 0.19, 0, 0, 0.42),
+    ring(0.31, 0.229, 0, 0.034, 0.54),
+    ring(0.54, 0.238, 0, 0.034, 0.68),
+    ring(0.77, 0.237, 0.1, 0.066, 0.78),
+    ring(0.781, 0.236, 0.1, 0.066, 0.8),
+    ring(0.804, 0.235, 0.1, 0.066, 0.8),
+    ring(0.814, 0.234, 0.1, 0.066, 0.81),
+    ring(0.84, 0.227, 0.15, 0.081, 0.83),
+    ring(0.85, 0.222, 0.18, 0.084, 0.84),
+    ring(0.9, 0.199, 0.39, 0.12, 0.92),
+    ring(0.91, 0.19, 0.43, 0.124, 0.94),
     ring(h - 0.16, 0.163, 0.55, 0.141, 1),
     ring(h - 0.09, 0.056, 1, 0.139, 0.42),
     ring(h, 0.106, 1.27, 0.34, 1.04),
     ring(h - 0.014, 0.071, 1.27, 0.28, 0.54),
     ring(h - 0.078, 0.008, 1, 0, 0.16),
   ];
-  b.mantle(0xffffff, cloth, (row, i) => linen.copy(shade).multiplyScalar(folds[row * 16 + i]));
-  const tx = x + knotX,
-    tz = z + knotZ;
+  b.mantle(0xffffff, cloth, (row, i) => {
+    const dyed = row === 5 || row === 6 || row === 9 || row === 10;
+    return linen.copy(dyed ? stripe : shade).multiplyScalar(folds[row * 16 + i]);
+  });
+  const tx = 1.26 * knotX, tz = knotZ;
   b.lathe(
     0x684227,
     tx,
@@ -123,11 +130,11 @@ function packedFlour(b: Carving, side: number, z: number) {
     ],
     12,
   );
-  const tail = cloth[3][side > 0 ? (slot % 2 ? 1 : 15) : slot % 2 ? 9 : 7];
+  const tail = cloth[12][1];
   b.beam(
     0x875125,
-    [tx + side * 0.074, h - 0.094, tz],
-    [tail[0] + side * 0.012, tail[1], tail[2]],
+    [tx + 0.074, h - 0.094, tz],
+    [tail[0] + 0.012, tail[1], tail[2]],
     0.022,
   );
 }
@@ -255,10 +262,6 @@ export function wagon(pulling: boolean | 'payroll' = false, brace = false, steer
     } else cart.block(oak, side * 0.42, 0.12, 0.35, 0.1, 0.12, 2.37);
     for (const end of [-1, 1]) cart.block(iron, side * 0.52, 0.48, end * 0.62, 0.08, 0.68, 0.08);
     if (steering) {
-      for (const z of [-0.413, 0, 0.413]) {
-        if (side > 0 && z > 0) continue;
-        packedFlour(cart, side, z);
-      }
       cart.block(iron, side * 0.42, 0.05, 0, 0.137, 0.186, 0.156);
       for (const end of [-1, 1]) {
         cart.block(iron, side * 0.397, 0.471, end * 0.729, 0.056, 0.598, 0.022);
@@ -292,7 +295,16 @@ export function wagon(pulling: boolean | 'payroll' = false, brace = false, steer
     cart.block(oak, 0, braceHeight, 1.4, 0.92, 0.066, 0.072);
   }
   cart.block(iron, 0, 0, 0, 1.36, 0.105, 0.105);
-  cart.block(oak, 0, 0.2, 0, 1, 0.09, 1.38);
+  if (steering) {
+    // Expose the scuffed skid boards and tied roll of canvas when emptied.
+    for (let i = -2; i <= 2; i++)
+      cart.plank(i % 2 ? oak : 0x70452e, 0.2 * i, 0.2, 0, 0.198, 0.09, 1.38, i);
+    const roll = (x: number, r: number): Point[] => Array.from({ length: 12 }, (_, i) =>
+      [x, 0.36 - r * Math.cos(i * tau / 12), -0.455 + r * Math.sin(i * tau / 12)]);
+    cart.mantle(0x54645a, [roll(-0.395, 0), roll(-0.395, 0.12), roll(0.395, 0.115), roll(0.395, 0)]);
+    for (const x of [-0.245, 0.245])
+      cart.mantle(0xb18c5c, [roll(x, 0.122), roll(x + 0.03, 0.122)]);
+  } else cart.block(oak, 0, 0.2, 0, 1, 0.09, 1.38);
   const body = cart.mesh();
   function fit(wheels: Carving) {
     const wheel = wheels.mesh();
@@ -306,11 +318,11 @@ export function wagon(pulling: boolean | 'payroll' = false, brace = false, steer
   if (right) {
     // The collector can lift the exposed sack straight out of the load.
     const stock = new Carving();
-    packedFlour(stock, 1, 0.413);
+    packedFlour(stock);
     const sack = stock.mesh();
     sack.name = 'KitchenExposedStock';
-    sack.position.set(0.222, 0.65, 0.413);
-    sack.geometry.translate(-0.222, -0.65, -0.413);
+    sack.position.copy(flourSeat);
+    sack.geometry.translate(0, -flourSeat.y, 0);
     sack.castShadow = sack.receiveShadow = true;
     body.add(sack);
     // Only the contested kitchen cart has independently steered wheels.

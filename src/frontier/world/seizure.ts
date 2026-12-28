@@ -1,4 +1,6 @@
-import type { StreetAid, StreetEncounter } from '../../sim/street-turn';
+import { districtX, districtZ } from '../../sim/intake-road';
+import { prisonTraffic } from './prisonTraffic';
+import { crateDrop, type StreetAid, type StreetEncounter } from '../../sim/street-turn';
 import { holdBrake } from './brakeResponse';
 import { prisonCage, prisonerChain } from './prisonCage';
 import {
@@ -9,23 +11,21 @@ import {
   returnSeconds,
 } from '../../sim/ardea';
 import { callWitness, answerMarcus, loaderPost } from './marketSignals';
-import { yardLots, type Payroll } from '../../sim/payroll';
-import { convoy as convoyClock, chasingGuard, escapePosition, prisonGate, yardCrew } from '../../sim/convoy';
+import { bookingTicks, marchTicks, yardLots, type Payroll } from '../../sim/payroll';
+import { convoy as convoyClock, grainRun, chasingGuard, escapePosition, yardCrew } from '../../sim/convoy';
 import { convoy } from './convoy';
 import { castPalm } from './castPalm';
 import { streetArmour } from './streetArmour';
 import { kitchenFamilyWalkTicks, wagonBrakeCm, wagonDistanceCm } from '../../sim/household';
 import { rearOffset } from '../flow/wagon';
-import { actFaces, copiedExpression, guardGlance, streetFaces } from './faces';
+import { receivingPosts, riversidePrison } from './riverside';
+import { actFaces, copiedExpression, guardGlance, portraitCopies, streetFaces } from './faces';
 import { vessel } from './ferries';
 import { harness, helm, mantle, brass, steel, type Sculpt } from '../army/sculpt';
-import { part, roadKeyBelt } from '../ride/actor';
+import { part, roadKeyBelt, steadyLoaf } from '../ride/actor';
 import { gateHalf, guardTrail } from '../ride/solids';
 import {
-  CanvasTexture,
   Mesh,
-  PlaneGeometry,
-  SRGBColorSpace,
   Color,
   CubicBezierCurve,
   DataTexture,
@@ -42,7 +42,7 @@ import {
 } from 'three/webgpu';
 import type { FrontierContext } from '../types';
 import { Carving, fleetZ, paint } from './paint';
-import { pushBar, shaftGrip, wagon } from './handcart';
+import { flourSeat, pushBar, shaftGrip, wagon } from './handcart';
 
 const { lerp, smoothstep } = MathUtils;
 export const beyond = { x: -226, z: -0.98 },
@@ -60,6 +60,13 @@ export function prisonLockSocket(gate: Object3D, out: Vector3) {
 }
 
 export const homecoming = { x: -232, z: -1.85 };
+
+export const prisonRail = { offset: 0.85, height: 1.21 };
+
+// Both ends of the crate descend together, even after restoring mid-lift.
+export function kitchenCrateHeight(progress: number) {
+  return lerp(1.04, 0.315, smoothstep(progress, crateDrop.progress, 1));
+}
 
 // Keep the turn through the approaching column continuous. Tracking the
 // officer from behind Veyra before the cut would spin her back past Marcus.
@@ -93,7 +100,13 @@ const fiber = paint.value.image as { width: number; height: number; data: Uint8A
 const weave = new Uint8Array(fiber.width * fiber.height * 4);
 for (let i = 0; i < weave.length; i += 4) {
   const grain = fiber.data[i + 2] - 128;
-  const fleck = 175 + 0.19 * fiber.data[i] + grain * 0.27;
+  // Offset each pick by one thread for a twill diagonal. Keep all of
+  // the pattern in the existing mip chain so distant coats stay quiet.
+  const x = (i >> 2) % fiber.width;
+  const y = Math.floor((i >> 2) / fiber.width);
+  const pick = ((x + y) & 3) < 2 ? x : y;
+  const thread = (pick & 1 ? 11 : -11) + 6 * Math.sin(pick * 2.13);
+  const fleck = Math.min(255, 175 + 0.19 * fiber.data[i] + grain * 0.27 + thread);
   weave[i] = Math.min(255, fleck + 6);
   weave[i + 1] = fleck;
   weave[i + 2] = fleck - 8;
@@ -119,6 +132,8 @@ function textureCloth(mesh: ReturnType<typeof part>) {
 // Gather the fabric into changing folds without adding separate meshes or materials.
 function drape(b: Sculpt, tint: number, rows: [number, number, number, number?][], folds: number) {
   const count = folds * 4;
+  // Exposed fold edges lose dye, just above the darker sewn return.
+  const binding = new Color(tint).lerp(new Color(0xb79c6e), 0.18).getHex();
   for (const [row, [y, w, depth, offset = 0]] of rows.entries()) {
     for (let i = 0; i < count; i++) {
       const a = (i * 2 * Math.PI) / count;
@@ -128,8 +143,8 @@ function drape(b: Sculpt, tint: number, rows: [number, number, number, number?][
       const seam = Math.abs(Math.sin(a)) ** 14;
       const index = b.point(
         [Math.sin(a) * w * volume, y + w * 0.044 * bias, offset + Math.cos(a) * depth * volume],
-        tint,
-        0.89 + 0.29 * crease - 0.2 * seam,
+        row ? tint : binding,
+        (0.89 + 0.34 * crease - 0.24 * seam) * (row === 1 ? 0.76 : 1),
       );
       if (row) {
         const next = i === count - 1 ? index - i : index + 1;
@@ -140,7 +155,7 @@ function drape(b: Sculpt, tint: number, rows: [number, number, number, number?][
 }
 
 // Short acceleration and braking ramps leave the middle of a walk at a steady pace.
-function pace(age: number, start: number, end: number, ramp = 0.3) {
+export function pace(age: number, start: number, end: number, ramp = 0.3) {
   const span = end - start;
   const u = MathUtils.clamp(age - start, 0, span);
   if (u < ramp) return (u * u) / (2 * ramp * (span - ramp));
@@ -1272,7 +1287,12 @@ export function actor(
     // A costume fitted to an empty pivot before the intro can take the
     // original animated portrait once the opening actor leaves the street.
     fitPortrait(portrait: Group) {
-      if (!head || head === portrait) return;
+      if (!head) return;
+      if (head === portrait) {
+        // The trade costume can borrow this same pivot, including its hair.
+        if (head.parent !== torso) torso.add(head);
+        return;
+      }
       portrait.children.find((m) => m.name === 'StreetHeadwear')?.removeFromParent();
       const gear = head.children.find((m) => m.name === 'StreetHeadwear');
       if (gear) portrait.add(gear);
@@ -1786,12 +1806,14 @@ export function contestWagon(guard: ReturnType<typeof actor>) {
   const length = tips.length();
   tips.normalize();
   const turn = new Quaternion();
+  let stance = 0, lastPress = 0;
   return (
     body: ReturnType<typeof wagon>['body'],
     gap: number,
     elapsed: number,
     floor: (x: number, z: number) => number,
     released = 0,
+    braced = false,
   ) => {
     const press = (1 - smoothstep(gap, 1.18, 1.82)) * (1 - smoothstep(released, 0, 0.23));
     const distance = 1.54 + 0.62 * Math.max(0, gap - 1.18);
@@ -1813,7 +1835,12 @@ export function contestWagon(guard: ReturnType<typeof actor>) {
       arm.scale.setScalar(1);
       arm.rotation.set(0, 0, 0);
     }
-    guard.pose(elapsed, walking, 0, 0, 0, 1, press);
+    // A planted axle takes his full weight. Split his stance and bend
+    // at the knees without changing either shaft or the wheel contact.
+    const dt = elapsed >= lastPress ? elapsed - lastPress : 1;
+    stance = MathUtils.damp(stance, braced ? press : 0, 12, dt);
+    lastPress = elapsed;
+    guard.pose(elapsed, walking, 0, 0, 0, 1, press + 0.36 * stance, 0, stance);
     if (!press) return;
     for (const arm of arms) {
       const side = arm === guard.hand ? 1 : -1;
@@ -1836,6 +1863,210 @@ export const streetCustody = new WeakMap<
   { captive: Object3D; guard: Object3D; cart: Object3D }
 >();
 
+// The remand range has a locked rear door. Workers enter the grated
+// vestibule in front of it from the register lane, never through that door.
+const searchSeconds = bookingTicks / 4 / 60;
+function holdingLine(ctx: FrontierContext) {
+  const grid = ctx.terrain.solids;
+  const x = districtX - 212.48, z = districtZ - 15.58;
+  const floor = ctx.terrain.heightAt;
+  const pen = new Carving(), grille = new Carving();
+  const iron = 0x343337, wood = 0x664130;
+  function bars(c: Carving, a: number, b: number, side = false) {
+    const n = Math.ceil((b - a) / 0.16);
+    for (let i = 0; i <= n; i++) {
+      const at = lerp(a, b, i / n);
+      const size = i && i < n ? 0.039 : 0.073;
+      c.block(iron, side ? -3.68 : at, 1.31, side ? at : 0, size, 2.52, size);
+    }
+    for (const y of [0.14, 1.02, 2.35])
+      c.block(y === 1.02 ? wood : iron, side ? -3.68 : (a + b) / 2, y,
+        side ? (a + b) / 2 : 0, side ? 0.09 : b - a, 0.093, side ? b - a : 0.09);
+  }
+  bars(pen, -3.68, -0.62);
+  bars(pen, -1.35, 0, true);
+  bars(grille, -0.54, 0.54);
+  for (const side of [-1, 1]) {
+    pen.block(wood, side * 0.62, 1.45, 0, 0.13, 2.9, 0.15);
+    pen.block(iron, side * 0.62, 0.97, 0, 0.16, 0.18, 0.18);
+  }
+  pen.block(wood, -1.5, 2.62, 0, 4.4, 0.17, 0.21);
+  grille.block(iron, 0.39, 1.08, 0.06, 0.28, 0.22, 0.055);
+  grille.block(0xb3864d, 0.39, 1.08, 0.1, 0.09, 0.095, 0.052);
+  const rail = pen.mesh(), door = grille.mesh();
+  rail.name = 'RemandHolding';
+  door.name = 'RemandGrille';
+  rail.position.set(x, floor(x, z), z);
+  rail.castShadow = rail.receiveShadow = door.castShadow = door.receiveShadow = true;
+  rail.add(door);
+  ctx.scene.add(rail);
+  grid?.add('stone', x - 3.68, z - 1.35, 0.05, 2.6, x - 3.68, z);
+  // The guarded transfer threshold never admits the player.
+  grid?.add('stone', x - 3.68, z, 0.05, 2.6, x + 0.69, z);
+  const heads = portraitCopies(ctx.scene);
+  const queue = [0x8c6336, 0x58605c, 0x723f36].map((coat, i) => {
+    const worker = actor(coat, [0x985335, 0xb97a49, 0x875338][i], false, false, 'parent',
+      heads(i === 0 ? 'parent' : i === 1 ? 'grainDriver' : 'baker'));
+    worker.root.name = 'IntakeWorker' + i;
+    worker.root.visible = false;
+    ctx.scene.add(worker.root);
+    return worker;
+  });
+  return (now: number, seconds: number | undefined, transfer: number) => {
+    let opening = smoothstep(transfer, 5, 5.68) - smoothstep(transfer, 6.94, 7.8);
+    for (const [i, worker] of queue.entries()) {
+      worker.root.visible = seconds !== undefined;
+      if (seconds === undefined) continue;
+      const age = seconds - i * searchSeconds;
+      let waiting = i;
+      // Each search moves the rest of the line up by one pair of steps.
+      for (let j = 0; j < i; j++)
+        waiting -= pace(seconds - j * searchSeconds, 20.83, 22.14);
+      const walk = pace(age, 20, 22.56);
+      const settle = pace(age, 22.54, 24.98);
+      const across = (3 - i) * 0.985;
+      const nextX = x - across * settle;
+      const nextZ = z + 2.58 + waiting * 1.02 - 3.27 * walk;
+      const yaw = Math.PI - 1.39 * (smoothstep(age, 0, 1.1) - smoothstep(age, 18.7, 20.1)) +
+        Math.PI / 2 * (smoothstep(age, 22.19, 22.75) + smoothstep(age, 24.53, 25.12));
+      const active = age > 20 && age < 25 || waiting % 1 > 0;
+      worker.root.position.set(nextX, floor(nextX, nextZ), nextZ);
+      worker.root.rotation.y = yaw;
+      worker.pose(now + i * 0.69, active);
+      worker.detain(1);
+      worker.watch(x + 1.36, z + 2.47, 0.76 * (1 - walk), 0.13);
+      grid?.civilians.push(worker.root.position);
+      opening += smoothstep(age, 20.42, 21.2) - smoothstep(age, 22.52, 23.48);
+    }
+    // Slide along the fixed bars, leaving the stone gallery above untouched.
+    door.position.set(-1.18 * opening, 0, 0.135);
+  };
+}
+
+function intakeHouse(ctx: FrontierContext) {
+  const grid = ctx.terrain.solids;
+  // The register faces across the remand court. The building, ledger and
+  // gate duty remain when the travelling street cast retires.
+  riversidePrison(ctx);
+  const intake = new Group();
+  intake.name = 'PrisonIntake';
+  const front = districtX - 211.15, middle = districtZ - 12.5;
+  intake.position.set(front, ctx.terrain.heightAt(front, middle), middle);
+  intake.rotation.y = -Math.PI / 2;
+  ctx.scene.add(intake);
+  const house = new Carving();
+  const oak = 0x513526, iron = 0x29292e, stone = 0x928577;
+  const slate = [0x415268, 0x49596c, 0x526377, 0x42556c];
+  house.block(stone, 0, 0.03, -1.5, 3.18, 1.72, 3.18);
+  house.block(0x655547, 0, 0.89, -1.5, 3.24, 0.12, 3.24);
+  house.block(0xbca78a, 0, 1.87, -3, 3, 1.96, 0.16);
+  for (const side of [-1, 1]) {
+    house.block(0xbca78a, side * 1.5, 1.87, -1.5, 0.16, 1.96, 3);
+    house.block(oak, side * 1.5, 2.76, -1.5, 0.24, 0.21, 3.6);
+    for (const z of [0, -1.5, -3])
+      house.block(oak, side * 1.5, 1.5, z, 0.23, 3.08, 0.22);
+    for (let row = 0; row < 3; row++) {
+      for (let i = 0; i < 4; i++) {
+        const offset = (i - 1.5) * 0.78;
+        const shade = [0x877b70, 0xaa9886, 0x9e8d7d][(i + row) % 3];
+        house.block(shade, side * 1.59, row * 0.29 + 0.13, offset - 1.5, 0.07, 0.275, 0.76);
+        house.block(shade, offset, row * 0.29 + 0.13, side * 1.59 - 1.5, 0.76, 0.275, 0.07);
+      }
+    }
+    // A continuous roof under the overlapping courses keeps the rake closed.
+    house.beam(oak, [0, 4.18, -1.5], [1.84 * side, 2.71, -1.5], 0.16, 3.8);
+    for (let row = 0; row < 8; row++) {
+      const x = row * 0.23;
+      for (let tile = 0; tile < 10; tile++) {
+        const z = 0.21 - tile * 0.38;
+        house.beam(slate[(row + tile * 3) % 4],
+          [side * x, 4.28 - x * 0.8, z],
+          [side * (x + 0.245), 4.12 - x * 0.8, z], 0.07, 0.377);
+      }
+    }
+  }
+  house.block(oak, 0, 4.29, -1.5, 0.18, 0.18, 3.94);
+  for (const z of [0, -3]) {
+    house.face(0xcbb292, [-1.6, 2.78, z], [1.6, 2.78, z], [0, 4.13, z]);
+    house.block(oak, 0, 2.76, z, 3.26, 0.2, 0.24);
+    house.block(oak, 0, 3.44, z, 0.16, 1.33, 0.18);
+    for (const side of [-1, 1])
+      house.beam(oak, [0, 2.77, z], [side * 0.87, 3.43, z], 0.1, 0.16);
+  }
+  // Barred rear light and a locked, iron-strapped door beside the serving hatch.
+  house.block(iron, 0, 1.79, -3.1, 1.22, 1.01, 0.08);
+  house.block(0xb67e46, 0, 1.79, -3.15, 1.02, 0.81, 0.03);
+  for (let i = -2; i <= 2; i++) house.block(iron, i * 0.2, 1.79, -3.2, 0.05, 0.9, 0.05);
+  house.block(oak, 0, 1.28, -3.15, 1.4, 0.11, 0.23);
+  house.block(oak, 0.16, 1.36, 0, 0.17, 2.76, 0.24);
+  house.block(oak, 0, 2.43, 0, 3, 0.54, 0.2);
+  for (let i = 0; i < 7; i++)
+    house.block(i % 2 ? 0x68432c : 0x795236, 0.32 + i * 0.165, 1.09, 0.12, 0.16, 2.18, 0.12);
+  for (const y of [0.29, 1, 1.99]) house.block(iron, 0.82, y, 0.2, 1.18, 0.11, 0.07);
+  house.block(iron, 0.84, 1.61, 0.2, 0.77, 0.52, 0.06);
+  for (let i = -2; i <= 2; i++) house.block(0x897761, 0.84 + i * 0.14, 1.61, 0.25, 0.04, 0.52, 0.04);
+  house.block(0xc39952, 0.34, 0.94, 0.26, 0.16, 0.22, 0.09);
+  house.block(iron, 0.34, 0.95, 0.31, 0.04, 0.09, 0.02);
+  for (let i = -3; i <= 3; i++) house.block(iron, -0.62 + i * 0.2, 1.75, 0, 0.047, 0.88, 0.05);
+  house.block(iron, -0.62, 1.33, 0, 1.52, 0.062, 0.08);
+  house.block(0x815639, -0.64, 0.99, -0.08, 1.69, 0.12, 0.91);
+  house.block(0x6d2c22, -0.61, 1.07, -0.13, 0.69, 0.05, 0.41);
+  for (const x of [-0.77, -0.45]) house.block(0xffe6ab, x, 1.11, -0.13, 0.3, 0.04, 0.38);
+  house.block(0xf5b559, -1.47, 1.92, 0.21, 0.18, 0.3, 0.18);
+  for (const y of [1.75, 2.09]) house.block(iron, -1.47, y, 0.21, 0.25, 0.065, 0.27);
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j <= (i ? 4 : 2); j++)
+      house.block(j % 2 ? stone : 0xa79885, 0.36 + 0.48 * j, 0.015, 0.48 + i * 0.52, 0.465, 0.075, 0.5);
+  }
+  const building = house.mesh();
+  building.material.side = DoubleSide;
+  building.castShadow = building.receiveShadow = true;
+  intake.add(building);
+  const warder = actor(0x324a6d, 0xab714c, true, false, '', streetFaces(ctx.scene)?.guard?.clone());
+  warder.root.name = 'IntakeWarder';
+  warder.root.position.set(-0.61, 0, -0.82);
+  intake.add(warder.root);
+  // Keep the eaves, solid walls and crew independent of the rotating street cast.
+  for (const side of [-1, 1]) {
+    const x = front + 1.5 + side * 1.5, z = middle + side * 1.5;
+    grid?.add('stone', x, middle - 1.5, 0.19, 3, x, middle + 1.5);
+    grid?.add('stone', front, z, 0.15, 3, front + 3, z);
+  }
+  grid?.cover(front + 1.5, middle, 1.94, 1.84, intake.position.y + 4.38);
+  const face = portraitCopies(ctx.scene);
+  const watch = receivingPosts.map(([x, z, yaw], i) => {
+    const guard = actor(0x324a6d, i ? 0x905436 : 0xaf754c, true, false, '', face(i ? 'escort' : 'guard'));
+    guard.root.name = i ? 'ReceivingSentry' : 'RemandSentry';
+    guard.root.position.set(x, ctx.terrain.heightAt(x, z), z);
+    guard.root.rotation.y = yaw;
+    guard.patrol();
+    ctx.scene.add(guard.root);
+    grid?.add('person', x, z, 0.29, 1.83);
+    return guard;
+  });
+  const loads = ['PrisonCart', 'ServicePrisonWagon'].map(name => ctx.scene.getObjectByName(name));
+  return {
+    register: intake,
+    watch: warder.watch,
+    pose(t: number, moving: boolean, left: number, right: number) {
+      warder.pose(t, moving, left, right);
+      for (const [i, sentry] of watch.entries()) {
+        const pos = sentry.root.position;
+        const distance = ctx.camera.position.distanceToSquared(pos);
+        sentry.root.visible = distance < 95 ** 2;
+        if (!sentry.root.visible) continue;
+        const rider = ctx.commander.position;
+        const load = loads[i];
+        const near = pos.distanceToSquared(rider) < 3.7 ** 2;
+        const target = near ? rider : load?.visible && pos.distanceToSquared(load.position) < 12 ** 2
+          ? load.position : undefined;
+        sentry.pose(t + i * 0.71, false);
+        if (target) sentry.watch(target.x, target.z, 0.86, near ? 0 : 0.16);
+      }
+    },
+  };
+}
+
 export function seizure(ctx: FrontierContext) {
   const group = new Group();
   const fleet = [vessel(5.6, red), vessel(4.4, red)];
@@ -1854,6 +2085,11 @@ export function seizure(ctx: FrontierContext) {
   const upperAxis = new Vector3(0, -1, 0);
   const elbowTarget = new Vector3();
   const down = new Vector3(0, -1, 0);
+  function findHand() {
+    if (veyraHand) return;
+    const rider = ctx.scene.getObjectByName('char1') as SkinnedMesh | undefined;
+    veyraHand = rider?.skeleton?.getBoneByName('RightHand');
+  }
   let veyraHand: ReturnType<typeof ctx.scene.getObjectByName>;
   const stroke = new Vector3();
   const faces = streetFaces(ctx.scene);
@@ -1907,6 +2143,19 @@ export function seizure(ctx: FrontierContext) {
   // The cuffs are already part of the forearms. Join them in chest space once
   // the wrists meet, so the restraint follows every turn and the climb aboard.
   const upperArm = marcus.hand.parent!;
+  // The pay chest has a square iron key. The escort keeps the brass shackle key.
+  const payKey = part(marcus.otherHand, (b) => {
+    b.rod(iron, [0, 0, 0], [0, -0.18, 0], 0.014);
+    for (const y of [-0.14, -0.17]) b.rod(brass, [0, y, 0], [0.057, y, 0], 0.012);
+    for (const sign of [-1, 1]) {
+      b.rod(brass, [sign * 0.04, -0.04, 0], [sign * 0.04, 0.04, 0], 0.011);
+      b.rod(brass, [-0.04, sign * 0.04, 0], [0.04, sign * 0.04, 0], 0.011);
+    }
+  });
+  payKey.name = 'MarcusPayKey';
+  payKey.position.set(0, -0.625 - elbowY, 0.084);
+  payKey.visible = false;
+  const introduction = { loaf: 0, passedHand: false };
   const shoulder = new Vector3();
   const shoulderRotation = new Quaternion();
   const restraint = part(upperArm.parent!, (b) => {
@@ -1918,6 +2167,19 @@ export function seizure(ctx: FrontierContext) {
     { body: supply, roll: rollSupply } = wagon();
   const bars = new Group();
   cart.add(bars);
+  // Bolted to the cage, clear of the rotating wheel. The palm uses the same seat.
+  const sideRails = part(bars, (b) => {
+    const { offset, height } = prisonRail;
+    const y = height - 0.5;
+    for (const sign of [-1, 1]) {
+      const x = sign * offset;
+      for (const z of [-0.42, 0.42]) {
+        b.rod(0x453933, [sign * 0.48, 0.792, z], [x, y, z], 0.033);
+        b.rod(0xb98950, [x, y, z - 0.045], [x, y, z + 0.045], 0.058);
+      }
+      b.rod(0x966338, [x, y, -0.46], [x, y, 0.46], 0.044);
+    }
+  });
   const cage = prisonCage(bars);
   const wristLink = prisonerChain(group);
   // One brass key changes sockets. The guard keeps it when Veyra breaks off a reach.
@@ -2373,9 +2635,20 @@ export function seizure(ctx: FrontierContext) {
     meal.visible = false;
     return meal;
   });
-  const loads = porters.map(() => crate.mesh());
-  const collector = actor(0x653447, 0xac6e51, true, false, '', faces?.collector);
   const seized = crate.mesh();
+  const secondLoad = crate.mesh();
+  // Only the two-person load needs lifting cleats. Keep the grips in the
+  // existing carving so they follow the crate all the way to the floor.
+  for (const side of [-1, 1]) {
+    crate.block(iron, side * 0.385, 0.034, -0.048, 0.012, 0.095, 0.26);
+    crate.block(0xaa7543, side * 0.414, 0.025, -0.048, 0.074, 0.048, 0.25);
+    for (const z of [-0.15, 0.054]) crate.block(iron, side * 0.452, 0.025, z, 0.008, 0.02, 0.02);
+  }
+  const loads = [crate.mesh(), secondLoad];
+  loads[0].name = 'KitchenPorterCrate';
+  porters[0].hand.name = 'KitchenPorterTapArm';
+  porters[0].otherHand.name = 'KitchenPorterSupportArm';
+  const collector = actor(0x653447, 0xac6e51, true, false, '', faces?.collector);
   group.add(collector.root, seized);
   group.add(...loads, ...porters.map((p) => p.root));
   // A guard who is still at the wagon can interrupt the offer. Track the
@@ -2488,40 +2761,16 @@ export function seizure(ctx: FrontierContext) {
   const block = (x: number, z: number, r: number, u = x, v = z) =>
     grid?.add('stone', x, z, r, 1.6, u, v);
   const postsAtGate = [-gateHalf, gateHalf].map((z) => block(-230, z, 0.15));
-  const intake = new Group();
-  const grille = new Carving();
-  for (const x of [-1.35, 1.35]) grille.block(0x51331f, x, 1.35, 0, 0.18, 2.9, 0.22);
-  for (let i = -6; i <= 6; i++) grille.block(0x29282a, i * 0.19, 1.55, 0, 0.045, 1.3, 0.045);
-  grille.block(0x553720, 0, 0.48, 0, 2.6, 1, 0.15);
-  grille.block(0x754d31, 0, 1, 0, 2.95, 0.11, 0.48);
-  grille.block(0x54321e, 0, 2.44, 0, 3, 0.6, 0.2);
-  intake.add(grille.mesh());
-  if (typeof document !== 'undefined') {
-    const board = document.createElement('canvas');
-    board.width = 640;
-    board.height = 128;
-    const ink = board.getContext('2d')!;
-    ink.fillStyle = '#33251d';
-    ink.fillRect(0, 0, 640, 128);
-    ink.strokeStyle = ink.fillStyle = '#ffe3aa';
-    ink.lineWidth = 4;
-    ink.strokeRect(6, 6, 628, 116);
-    ink.textAlign = 'center';
-    ink.font = 'bold 57px Georgia, serif';
-    ink.fillText('PRISON INTAKE', 320, 84);
-    const sign = new CanvasTexture(board);
-    sign.colorSpace = SRGBColorSpace;
-    const plaque = new Mesh(new PlaneGeometry(2.94, 0.58), new MeshStandardMaterial({ map: sign }));
-    plaque.position.set(0, 2.44, 0.105);
-    intake.add(plaque);
-  }
-  // Face the approach from the barrier while keeping the clerk's lane clear.
-  const intakeYaw = -0.92;
-  put(intake, prisonGate.x, -4, intakeYaw);
-  group.add(intake);
-  const dx = 1.35 * Math.cos(intakeYaw);
-  const dz = -1.35 * Math.sin(intakeYaw);
-  postsAtGate.push(block(prisonGate.x - dx, -4 - dz, 0.23, prisonGate.x + dx, -4 + dz));
+  const warder = intakeHouse(ctx);
+  // The square key shown at breakfast finishes on the open register.
+  const seizedKey = payKey.clone();
+  seizedKey.name = 'ConfiscatedPayKey';
+  seizedKey.position.set(-0.77, 1.146, -0.03);
+  seizedKey.rotation.x = Math.PI / 2;
+  warder.register.add(seizedKey);
+  const line = holdingLine(ctx);
+  const arrive = prisonTraffic(ctx, group, actor, wagonGrip);
+  let arrivalAt: number | undefined;
   const rail = block(-230, gateHalf, 0.12, -230, -gateHalf),
     counter = block(-260, 4.13, 0.38, -258.65, 4.13),
     load = block(lane.x, lane.z, 0.67);
@@ -2665,8 +2914,12 @@ export function seizure(ctx: FrontierContext) {
     for (const sign of [-1, 1]) {
       const strength = sign > 0 ? weight * (1 - signal) : weight;
       const palm = sign > 0 ? person.hand : person.otherHand;
-      const shoulder = palm.parent!;
       body.localToWorld(clasp.set(side * 0.535, 0.747 + (sign > 0 ? tap : 0), -0.2 + side * sign * 0.24));
+      bendTo(palm, strength);
+    }
+  }
+  function bendTo(palm: typeof marcus.hand, strength: number) {
+      const shoulder = palm.parent!;
       shoulder.parent!.worldToLocal(clasp);
       clasp.sub(shoulder.position);
       const distance = clasp.length();
@@ -2679,17 +2932,16 @@ export function seizure(ctx: FrontierContext) {
       shoulder.quaternion.slerp(claspRotation.setFromUnitVectors(upperAxis, elbowTarget.normalize()), strength);
       clasp.multiplyScalar(distance).applyQuaternion(claspRotation.copy(shoulder.quaternion).invert()).sub(palm.position);
       palm.quaternion.slerp(claspRotation.setFromUnitVectors(palmAxis, clasp.normalize()), strength);
-    }
   }
   const board = new Vector3();
   const last = new Map<Group, Vector3>();
-  function step(person: typeof marcus, x: number, z: number, yaw: number, left = 0, right = 0, load = 0, sit = 0) {
+  function step(person: typeof marcus, x: number, z: number, yaw: number, left = 0, right = 0, load = 0, sit = 0, brace = 0) {
     const root = person.root;
     root.visible = true;
     put(root, x, z, yaw);
     const prior = last.get(root);
     const walking = !!prior && prior.distanceToSquared(root.position) > 0.0000001;
-    person.pose(ctx.time, walking, left, right, sit, 1, load);
+    person.pose(ctx.time, walking, left, right, sit, 1, load, 0, brace);
     if (prior) prior.copy(root.position);
     else last.set(root, root.position.clone());
   }
@@ -2715,7 +2967,100 @@ export function seizure(ctx: FrontierContext) {
     hand.scale.setScalar(lerp(1, MathUtils.clamp(gripTarget.length() / gripLength, 0.92, 1.08), weight));
     hand.quaternion.slerp(gripRotation.setFromUnitVectors(gripAxis, gripTarget.normalize()), weight);
   }
-  function streetCrew(e: StreetEncounter, body: Object3D, a: StreetAid, thief?: typeof marcus) {
+  const collectionPost = { x: -255.4, z: 3.25 };
+  // Preview uses the same linen and the collector's original reach. Only
+  // the household order changes custody. No intermediate pose is saved.
+  const flourRelease = 0.62;
+  let flourBody: Object3D | undefined;
+  let flourPull = 0;
+  function flourPreview(amount: number, start?: Vector3, end?: Vector3) {
+    const day = ctx.sim.year.household?.day;
+    const sack = flourBody?.getObjectByName('KitchenExposedStock');
+    if (!flourBody?.visible || !sack?.visible || day?.stage !== 'choice' || !day.street?.flour) {
+      flourPull = 0;
+      return false;
+    }
+    flourPull = MathUtils.clamp(amount, 0, 1);
+    if (start) sack.localToWorld(start.set(0, 0.16, 0));
+    // The collector stands between the shafts, 1.54 m ahead of the axle.
+    if (end) flourBody.localToWorld(end.set(0, 1.28, 1.54));
+    return true;
+  }
+  function seatFlour(body: Object3D) {
+    const sack = body.getObjectByName('KitchenExposedStock');
+    if (sack) {
+      sack.position.copy(flourSeat);
+      sack.rotation.set(0, 0, 0);
+    }
+    return sack;
+  }
+  function holdFlour(sack: Object3D, carrier: typeof marcus, weight: number, lift = 0, cradle = 0) {
+    if (!weight) return;
+    const yaw = carrier.root.rotation.y;
+    for (const hand of [carrier.hand, carrier.otherHand]) {
+      // Aim the palm centre outside the linen so its inner fingers take
+      // the weight. The two folds have slightly different radii.
+      const open = (1 - weight) * 0.15;
+      const side = hand === carrier.hand ? 0.352 + lift * 0.003 + open : -0.357 - lift * 0.01 - open;
+      sack.getWorldPosition(gripTarget);
+      // As the guard settles the sack against his chest, cup the taper
+      // below its widest seam instead of leaving daylight at the fingertips.
+      const tucked = side - (side > 0 ? 0.018 : -0.012) * cradle;
+      gripTarget.x += tucked * Math.cos(yaw);
+      gripTarget.y -= 0.135 + 0.022 * cradle;
+      gripTarget.z -= tucked * Math.sin(yaw);
+      if (carrier === marcus) {
+        clasp.copy(gripTarget);
+        bendTo(hand, weight);
+      } else aimArm(hand, weight);
+    }
+  }
+  // Negative age is the reach. Get a foot between the shafts and grip
+  // both sides before lifting vertically past the front board. Only then
+  // turn the hips and lower the load against the chest for the walk out.
+  function takeFlour(
+    body: Object3D, guard: typeof marcus, x: number, z: number, age: number,
+    meet = 0, recover = 0, back = 0, returnAge = 0,
+  ) {
+    const front = body.rotation.y;
+    const plant = smoothstep(age, -0.9, -0.13);
+    const crouch = plant * (1 - smoothstep(age, 0, 0.45));
+    const inset = 0.48 * plant * (1 - smoothstep(age, 0.27, 0.71));
+    const reach = smoothstep(age, -0.7, -0.04) * (1 - recover);
+    const rise = smoothstep(age, 0, 0.38);
+    const lower = smoothstep(age, 0.63, 1.14);
+    const pivot = smoothstep(age, 0.54, 1.12);
+    const dx = collectionPost.x - x, dz = collectionPost.z - z;
+    const rest = 1 - smoothstep(Math.hypot(dx, dz), 0.02, 0.87);
+    const heading = turnTo(Math.atan2(dx, dz), -Math.PI / 2, rest);
+    const yaw = turnTo(front - Math.PI, heading, pivot);
+    const handoff = Math.atan2(marcus.root.position.x - x, marcus.root.position.z - z);
+    for (const arm of [guard.hand, guard.otherHand]) {
+      arm.rotation.set(0, 0, 0);
+      arm.scale.setScalar(1);
+    }
+    step(guard, x - inset * Math.sin(front) + back * 0.56, z - inset * Math.cos(front),
+      turnTo(yaw, handoff, meet), reach * 1.19, reach * 1.19, 0.65 * reach + 0.62 * crouch, 0, crouch);
+    guard.watch(body.position.x, body.position.z, plant * (1 - pivot), 0.43 * (1 - rise));
+    const sack = seatFlour(body);
+    if (!sack) return;
+    if (rise) {
+      const stride = (guard.hand.position.y + guard.otherHand.position.y) / 2 - 1.323;
+      guard.root.localToWorld(board.set(0, 1.756 - 0.58 * lower + stride, 0.657));
+      const lift = smoothstep(returnAge, 2.4, 3.12);
+      const deposit = smoothstep(returnAge, 3.28, 4.02);
+      if (recover)
+        board.lerp(marcus.root.localToWorld(gripTarget.set(0, 1.18 + lift * 0.54, 0.5 + lift * 0.17)), recover);
+      sack.position.lerp(body.worldToLocal(board), rise * (1 - deposit));
+      const carryYaw = turnTo(guard.root.rotation.y + Math.PI, marcus.root.rotation.y, recover);
+      if (deposit < 1)
+        sack.rotation.set(-0.12 * lower * (1 - deposit), turnTo(carryYaw - front, 0, deposit), 0, 'YXZ');
+    }
+    holdFlour(sack, guard, reach, rise * (1 - lower), lower * (1 - recover));
+    holdFlour(sack, marcus, meet);
+  }
+  let porterCallAt: number | undefined;
+  function streetCrew(e: StreetEncounter, body: Object3D, a: StreetAid, thief?: typeof marcus, costAge = 0) {
     const { player, marcus: m, worker: w, holder, lead } = e;
     const yaw = body.rotation.y - Math.PI / 2;
     const time = e.phase === 'lift' ? 0 : e.phase === 'contest' ? e.age : 6;
@@ -2730,12 +3075,14 @@ export function seizure(ctx: FrontierContext) {
     // Helena leaves the board to shield the worker only once the sack is lost.
     const removed = e.stock === 'taken' || e.follow === 'cross';
     const nearCollector = e.follow === 'cross' ? 1 - smoothstep(distance(m, e.thief), 0.95, 1.46) : 0;
-    const meet = smoothstep(cross, 0.48, 0.78) * nearCollector;
+    const returnAge = e.follow === 'cross' && e.stock === 'safe' ? costAge : 0;
+    const meet = smoothstep(cross, 0.48, 0.78) * nearCollector * (1 - smoothstep(returnAge, 4.02, 4.31));
     const recover = smoothstep(cross, 0.72, 0.87);
     const away = removed ? smoothstep(e.stockAge, 0.24, 1.26) : 0;
     const signal = away || (smoothstep(a.worker, 0, 0.22) - smoothstep(a.worker, 0.66, 0.95));
     const hx = board.x - away * 0.61 + cross * 1.81;
-    const hz = lerp(board.z, 3.14, away);
+    // Make room between the rail and the counter for the passing load.
+    const hz = lerp(board.z - (e.duty ? 0.27 : 0), 3.14, away);
     step(helena, hx, hz, turnTo(yaw + Math.PI, Math.PI / 2, away),
       1.15, 1.18 + signal * 0.61, (a.released ? 0.92 : 0.45) * (1 - away));
     railGrip(helena, body, -1, 1 - away, 0, signal);
@@ -2751,8 +3098,21 @@ export function seizure(ctx: FrontierContext) {
     const rear = e.cage.x - m.x;
     const climb = aboard ? 1 : bound ? 1 - smoothstep(rear, 0.45, 1.32) : 0;
     const sit = aboard ? 1 : bound ? 1 - smoothstep(rear, 0.16, 1.04) : 0;
-    const look = turnTo(turnTo(angle, yaw, assist), facing(m, e.thief), nearCollector);
-    step(marcus, m.x, m.z, look, 1.18 * assist + e.pull + meet,
+    let look = turnTo(turnTo(angle, yaw, assist), facing(m, e.thief), nearCollector);
+    let mx = m.x, mz = m.z;
+    if (returnAge) {
+      // Walk the recovered sack around the player, clear the rim, then
+      // return to the saved position before the kitchen takes over.
+      body.localToWorld(board.set(0, 0, 1.03));
+      const there = pace(returnAge, 0.52, 3.32) - pace(returnAge, 4.4, 6.32);
+      const heading = facing(m, board);
+      mx = lerp(m.x, board.x, there);
+      mz = lerp(m.z, board.z, there) - 0.46 * Math.sin(there * Math.PI);
+      look = turnTo(look, heading, smoothstep(returnAge, 0, 0.73));
+      look = turnTo(look, body.rotation.y - Math.PI, smoothstep(returnAge, 2.55, 3.25));
+      look = turnTo(look, heading + Math.PI, smoothstep(returnAge, 4.16, 4.68));
+    }
+    step(marcus, mx, mz, look, 1.18 * assist + e.pull + meet,
       1.15 * assist + ask * 1.45 + meet, assist * 0.72 + meet * 0.52, sit);
     marcus.root.position.y += 0.43 * climb + 0.055 * Math.sin(climb * Math.PI);
     const tap = lifting ? e.age : time;
@@ -2761,47 +3121,63 @@ export function seizure(ctx: FrontierContext) {
     marcus.detain(bound || aboard ? 1 : held ? smoothstep(e.held, 0, 0.58) : 0);
 
     const worker = porters[0];
-    loads[0].visible = false;
+    const duty = e.duty;
+    const carrying = duty && duty.progress < 1;
+    const lower = duty ? smoothstep(duty.progress, crateDrop.progress, 1) : 0;
+    const crate = loads[0];
+    crate.visible = !!duty;
+    if (duty) {
+      // Leave the load at the kitchen when the porter goes back to the cart.
+      const x = carrying ? w.x : crateDrop.x;
+      put(crate, x - 0.625, crateDrop.z, -Math.PI / 2, kitchenCrateHeight(duty.progress));
+    }
     const support = helping && !freed ? 1 - smoothstep(distance(w, board), 0.03, 0.46) : 0;
-    step(worker, w.x, w.z, turnTo(strideYaw(worker, w, facing(w, e.cart)), yaw, support),
-      support, support, support * 0.54);
+    const direction = carrying ? -Math.PI / 2 : turnTo(strideYaw(worker, w, facing(w, e.cart)), yaw, support);
+    const reach = carrying ? 1.18 - lower * 0.72 : support;
+    // Before control passes to Veyra, the porter meets her eyes and taps
+    // the lid twice. The other palm never releases its corner of the load.
+    if (carrying && !duty.shared && !duty.released && duty.stage === 'work')
+      porterCallAt ??= ctx.time;
+    else porterCallAt = undefined;
+    const call = porterCallAt === undefined ? 0 : ctx.time - porterCallAt;
+    const askHand = smoothstep(call, 0.45, 1.06) - smoothstep(call, 2.88, 3.54);
+    const pat = smoothstep(call, 1.06, 1.51) - smoothstep(call, 1.51, 1.83)
+      + smoothstep(call, 1.92, 2.41) - smoothstep(call, 2.41, 2.72);
+    step(worker, w.x, w.z, direction, reach, reach,
+      carrying ? (duty.shared ? 0.52 : 1.02) + lower * 1.42 : support * 0.84,
+      0, carrying ? Math.max(askHand * 0.64, lower) : 0);
     for (const hand of [worker.hand, worker.otherHand]) {
-      body.localToWorld(gripTarget.set(0.535, 0.747, -0.2 + (hand === worker.hand ? 0.24 : -0.24)));
-      aimArm(hand, support);
+      const side = hand === worker.hand ? 1 : -1;
+      const tap = side > 0 ? askHand : 0;
+      // Slip the tapping hand around the cleat before crossing the lid.
+      // The opposite palm remains planted under its cleat on both beats.
+      const lid = smoothstep(tap, 0.73, 1);
+      const lift = smoothstep(tap, 0.12, 0.79);
+      const out = smoothstep(tap, 0, 0.2) * (1 - lid)
+        + smoothstep(lower, 0, 0.2) - smoothstep(lower, 0.2, 0.56);
+      if (carrying) crate.localToWorld(gripTarget.set(
+        side * (0.417 + out * 0.075 - lid * 0.135),
+        -0.045 + lower * 0.325 + lift * 0.39 + tap * pat * 0.108,
+        -0.048 + lift * 0.11,
+      ));
+      else body.localToWorld(gripTarget.set(0.535, 0.747, -0.2 + side * 0.24));
+      aimArm(hand, carrying ? 1 : support);
     }
-    worker.watch(hx, hz, 0.72 * (1 - support));
+    if (carrying) worker.watch(player.x, player.z, duty.shared ? 0.84 : 0.54 + askHand * 0.46,
+      lower * 0.52 + askHand * 0.43 - pat * 0.39);
+    else worker.watch(hx, hz, 0.72 * (1 - support));
 
-    // The same collector takes the same exposed sack, then turns out of the lane.
-    const sack = body.getObjectByName('KitchenExposedStock');
-    sack?.position.set(0.222, 0.65, 0.413);
-    if (removed && thief) {
-      const lift = smoothstep(e.stockAge, 0, 0.54);
-      const pivot = smoothstep(e.stockAge, 0.39, 0.86);
-      const heading = turnTo(strideYaw(thief, e.thief, Math.PI / 2), facing(e.thief, m), meet);
-      // Release the sack before the collector steps back empty-handed.
-      const back = smoothstep(cross, 0.8, 1);
-      step(thief, e.thief.x + 0.56 * back, e.thief.z, turnTo(yaw - Math.PI / 2, heading, pivot),
-        1.22 - recover, 1.22 - recover, 0.67 * (1 - recover));
-      if (sack) {
-        thief.root.localToWorld(board.set(0, 1.24, 0.524));
-        if (recover) board.lerp(marcus.root.localToWorld(gripTarget.set(0, 1.19, 0.39)), recover);
-        sack.position.lerp(body.worldToLocal(board), lift);
-        sack.position.y += 0.43 * Math.sin(lift * Math.PI);
-        for (const carrier of [thief, marcus]) {
-          const weight = carrier === thief ? 1 - recover : meet;
-          if (!weight) continue;
-          for (const hand of [carrier.hand, carrier.otherHand]) {
-            sack.getWorldPosition(gripTarget);
-            const side = hand === carrier.hand ? 0.19 : -0.19;
-            gripTarget.x += side * Math.cos(carrier.root.rotation.y);
-            gripTarget.z -= side * Math.sin(carrier.root.rotation.y);
-            aimArm(hand, weight);
-          }
-        }
-      }
-    }
+    if (thief && (removed || (e.stock === 'exposed' && e.seize > 0.45)))
+      takeFlour(body, thief, e.thief.x, e.thief.z, removed ? e.stockAge : e.seize - 1.35,
+        meet, recover, smoothstep(cross, 0.8, 1), returnAge);
+    else seatFlour(body);
 
     const watch = receivers.watch;
+    if (duty && duty.stage !== 'done') {
+      watch.root.visible = captain.root.visible = false;
+      for (const guard of guards) guard.root.visible = false;
+      return;
+    }
     const claim = smoothstep(time, 0.66, 1.36) - smoothstep(time, 2.03, 2.8);
     const deny = smoothstep(time, 1.22, 1.62) - smoothstep(time, 2.47, 2.95);
     const order = smoothstep(time, 0, 0.38) - smoothstep(time, 0.77, 1.22);
@@ -2815,10 +3191,11 @@ export function seizure(ctx: FrontierContext) {
 
     for (const [i, guard] of guards.entries()) {
       const p = i ? holder : lead;
-      const push = i ? e.recoil : e.shield;
+      const push = e.follow === 'wheel' ? (i ? 0 : Math.max(e.shield, e.recoil)) : i ? e.recoil : e.shield;
       const reach = (1 - smoothstep(distance(p, m), 0.74, 1.09)) * (1 - push) *
         (aboard || freed || e.phase === 'run' ? 0 : 1 - (i ? smoothstep(e.pull, 0.6, 1) : 0));
-      const turn = turnTo(strideYaw(guard, p, aboard ? Math.PI / 2 : facing(p, m)), facing(p, m), reach);
+      const rest = !i && e.follow === 'wheel' ? -Math.PI / 2 : aboard ? Math.PI / 2 : facing(p, m);
+      const turn = turnTo(strideYaw(guard, p, rest), facing(p, m), reach);
       const oppose = Math.max(push, i ? e.pull : 0);
       // The captured arm comes away from Marcus with the pull, then settles on release.
       const yieldStep = i ? 0.38 * smoothstep(e.pull, 0.32, 1) : 0;
@@ -2906,6 +3283,13 @@ export function seizure(ctx: FrontierContext) {
   }
   return {
     group,
+    introduction,
+    introContact(kind: 'loaf' | 'clasp' | 'copy', out: Vector3) {
+      if (kind === 'loaf') return warmLoaf.getWorldPosition(out);
+      if (kind === 'clasp') return marcus.hand.localToWorld(out.set(0, -0.625 - elbowY, 0.084));
+      return postedRoll.localToWorld(out.set(-0.195, -0.25, -0.012));
+    },
+    flourPreview,
     get paymentComplete() {
       return lastPaidAge !== undefined && lastPaidAge >= paymentEnd;
     },
@@ -2928,15 +3312,19 @@ export function seizure(ctx: FrontierContext) {
     refuseGrab() {
       refusedAt = ctx.sim.year.tick + ctx.sim.alpha + roadTime;
     },
-    crossing(dt: number, current?: Payroll) {
+    crossing(dt: number, current?: Payroll, body?: Object3D, thief?: typeof marcus) {
       if (!retained) return;
       crew = current;
       // The operation pauses the household clock. Keep this street on its
       // original timeline while the player can still see or touch the crossing.
       roadTime += dt;
       const hero = ctx.commander.position;
-      if (Math.hypot(hero.x - post.x, hero.z - post.z) > 60) return;
-      this.draw(45);
+      const day = ctx.sim.year.household?.day;
+      const escort = day?.street && convoyClock(day, ctx.sim.year.tick + ctx.sim.alpha + roadTime).precinct;
+      if (Math.hypot(hero.x - post.x, hero.z - post.z) > 60 &&
+          Math.hypot(hero.x - (districtX - 214), hero.z - (districtZ - 13)) > 60 &&
+          (!escort || Math.hypot(hero.x - escort.x, hero.z - escort.z) > 60)) return;
+      this.draw(45, true, undefined, body, undefined, thief);
     },
     streetElapsed() {
       if (!retained) return;
@@ -2976,6 +3364,17 @@ export function seizure(ctx: FrontierContext) {
     },
     prisoner,
     keyGuard: guards[0].root,
+    offerSlip(to: StreetPoint, tension: number, out: Vector3) {
+      const arm = guards[0].otherHand;
+      const shoulder = arm.getWorldPosition(out);
+      // Set the paper beside the reader when she steps inside a full arm’s reach.
+      const bearing = distance(shoulder, to) < 1.02
+        ? (to.x < shoulder.x ? 0.28 : -0.96)
+        : Math.atan2(to.x - shoulder.x, to.z - shoulder.z);
+      gripTarget.set(shoulder.x + Math.sin(bearing) * 0.58, shoulder.y - 0.18 + tension * 0.14, shoulder.z + Math.cos(bearing) * 0.58);
+      aimArm(arm, 1);
+      return arm.localToWorld(out.set(0, -0.625, 0.084));
+    },
     prisonGate: cage.gate,
     // Use the moving portrait, including the seated lean, rather than the axle.
     marcusPosition: marcus.root.position,
@@ -2984,9 +3383,10 @@ export function seizure(ctx: FrontierContext) {
     },
     helena: helena.root.position,
     friend,
-    draw(t: number, walkable = t === 45, aid?: StreetAid, body?: Object3D, street?: StreetEncounter, thief?: typeof marcus) {
+    draw(t: number, walkable = t === 45, aid?: StreetAid, body?: Object3D, street?: StreetEncounter, thief?: typeof marcus, costAge = 0) {
       // Use the stationary street for the whole interactive turn. Only the crew
       // moves until Marcus reaches the rear post and custody passes to pursuit.
+      const working = !!street?.duty && street.duty.stage !== 'done';
       if (street) aid ??= settled;
       if (aid) t = 45;
       group.visible = true;
@@ -3009,7 +3409,9 @@ export function seizure(ctx: FrontierContext) {
       }
       carryKey(day.keyTakenAt !== undefined, day.unlockedAt !== undefined);
       const now = y.tick + ctx.sim.alpha + roadTime;
-      const elapsed = day.stage === 'choice' ? 0 : now - day.began;
+      warder.pose(now, false, 1.29, 1.32 + 0.052 * Math.sin(now * 4));
+      warder.watch(-0.61, 0, 0.8, 0.37);
+      const elapsed = day.stage === 'choice' && !day.street ? 0 : now - day.began;
       // Dialogue drives the opening. Once control returns, keep the same
       // faces live on the simulation clock during pursuit and recovery.
       if (t >= 45 && !retained) actFaces(ctx.scene, t + elapsed);
@@ -3018,6 +3420,22 @@ export function seizure(ctx: FrontierContext) {
         passing = day.stage === 'passage',
         leaving = day.stage === 'follow' || day.stage === 'lead';
       const traffic = convoyClock(day, now);
+      const intake = crew?.booking ? crew.booking.ticks / 60
+        : traffic.precinct && walkable && day.unlockedAt === undefined ? traffic.intakeTicks : undefined;
+      const transfer = intake !== undefined && intake >= bookingTicks / 60 && !crew?.freed
+        ? crew?.booking ? (crew.booking.postTicks ?? marchTicks) / 60 : intake - bookingTicks / 60
+        : -1;
+      seizedKey.visible = transfer >= 0;
+      // Winning freezes Marcus's booking. The other workers finish their
+      // searches on the same retained road clock, including after Continue.
+      const queueTime = crew?.freed && intake !== undefined
+        ? Math.max(intake, traffic.intakeTicks) : intake;
+      line(now, queueTime, transfer);
+      // The service detail is independent of Marcus. Trigger at the first sightline,
+      // even if the player has already missed his wagon.
+      const observer = ctx.commander.position;
+      if (walkable && Math.abs(observer.x + 190) < 25 && observer.z < districtZ + 20) arrivalAt ??= now;
+      arrive(arrivalAt === undefined ? 0 : Math.max(0, now - arrivalAt), walkable);
       const hero = ctx.commander.position;
       const familyTime = passing ? since - 12 : now - (day.toldHelenaAt ?? Infinity);
       const released = now - (day.releasedAt ?? Infinity);
@@ -3213,12 +3631,12 @@ export function seizure(ctx: FrontierContext) {
       const clearance = saved ? smoothstep(paidAge, 1.79, 2.21) : 0;
       for (const [i, mark] of marks.entries()) {
         const paint = i ? move(34.46, 35.13) : move(33.25, 33.92);
-        mark.visible = paint > 0 && clearance < 1;
+        mark.visible = !working && paint > 0 && clearance < 1;
         put(mark, doorX + (i ? 0.46 : -0.46), doorZ - i * 0.01, 0, 1.88);
         mark.scale.setScalar(Math.max(0.01, paint * (1 - clearance)));
       }
       loaves.visible = !day.bread;
-      postedRoll.visible = clearance < 1;
+      postedRoll.visible = !working && clearance < 1;
       strike.visible = clearance > 0;
       strike.scale.y = clearance;
       strike.position.y = floor(doorX, doorZ) + 1.49 * (1 - clearance);
@@ -3312,11 +3730,11 @@ export function seizure(ctx: FrontierContext) {
       const offer = smoothstep(familyTime, -0.25, 0.32) * (1 - smoothstep(handed, 0.35, 0.79));
       bundle.visible = offer > 0 && handed < 0.47;
       bundle.scale.setScalar(smoothstep(offer, 0, 0.8) * (1 - smoothstep(handed, 0.3, 0.47)));
-      const serve = move(3, 5) - move(6.9, 8.8);
+      const serve = move(3, 5) - move(7.15, 8.8);
       const returnBread = move(7, 9.1) - move(10.1, 12.3);
       const stepAway = move(9.3, 9.91) - move(10.63, 12.3);
       const hx = lerp(
-        -258.15 + 0.81 * serve - 0.276 * returnBread,
+        -258.15 + 1.055 * serve - 0.276 * returnBread,
         headingToGate ? beyond.x : -234,
         walk,
       );
@@ -3324,7 +3742,7 @@ export function seizure(ctx: FrontierContext) {
         ? lerp(3.3, 2.4, Math.min(1, walk * 10)) -
           2.03 * smoothstep(hx, -253.5, -248) +
           (beyond.z - 0.37) * smoothstep(hx, -230, beyond.x)
-        : lerp(3.3 + 0.243 * returnBread - 0.365 * stepAway, 2.8, Math.min(1, walk * 5.8));
+        : lerp(3.3 - 0.59 * serve + 0.243 * returnBread - 0.365 * stepAway, 2.8, Math.min(1, walk * 5.8));
       put(
         helena.root,
         hx,
@@ -3398,6 +3816,12 @@ export function seizure(ctx: FrontierContext) {
           1 - setDown;
         helena.hand.morphTargetInfluences![2] = helena.otherHand.morphTargetInfluences![2] =
           1 - move(7.83, 8.95);
+        // They steady the loaf together. Helena keeps it for the counter.
+        const reach = introduction.loaf * (1 - move(7.15, 7.7));
+        for (const palm of [helena.hand, helena.otherHand]) {
+          palm.parent!.rotation.x -= reach * 0.22;
+          palm.rotation.x += reach * 0.32;
+        }
         leftPalm.set(0, -0.63 - elbowY, 0.123);
         warmLoaf.position.copy(leftPalm);
         helena.otherHand.localToWorld(leftPalm);
@@ -3411,6 +3835,10 @@ export function seizure(ctx: FrontierContext) {
           0,
           'YXZ',
         );
+        if (reach > 0) {
+          findHand();
+          if (veyraHand) steadyLoaf.get(veyraHand)?.(warmLoaf, smoothstep(reach, 0, 0.92));
+        }
       } else {
         warmLoaf.position.copy(breadSpot);
         warmLoaf.rotation.set(0, Math.PI * 0.75, 0);
@@ -3543,6 +3971,16 @@ export function seizure(ctx: FrontierContext) {
       // Keep moving beyond the checkpoint. Derive departure from the saved clock on reload.
       const departing = !traffic.parked;
       prisoner.x = street?.cage.x ?? traffic.prisonX;
+      const spur = !street && traffic.precinct;
+      prisoner.z = street?.cage.z ?? (spur ? spur.z : 0);
+      // Rotate the seated prisoner and escort in the same frame as the axle.
+      function roundGate(root: typeof cart | Group) {
+        if (!spur || spur.z === 0) return;
+        const angle = spur.yaw - Math.PI / 2;
+        const dx = root.position.x - prisoner.x, dz = root.position.z;
+        put(root, prisoner.x + dx * Math.cos(angle) + dz * Math.sin(angle),
+          spur.z + dz * Math.cos(angle) - dx * Math.sin(angle), root.rotation.y + angle);
+      }
       const refuse = smoothstep(traffic.millAge, 0, 0.33) - smoothstep(traffic.millAge, 1.18, 1.69);
       const grain = deliver(t, now, refuse);
       // The same outer sack leaves the cart on opposite sides of the bar.
@@ -3554,18 +3992,24 @@ export function seizure(ctx: FrontierContext) {
         const west = order === 'watch';
         const age = west ? traffic.watchAge - 4.75 : traffic.millAge - 5;
         const near = smoothstep(age, -1.9, 0);
-        const away = smoothstep(age, 0.88, 3.65);
+        const away = smoothstep(age, 1.15, 3.65);
         const lift = smoothstep(age, 0, 0.64);
         const grip = smoothstep(age, -0.43, 0);
         const face = west ? Math.PI + 0.303 : 0;
-        const yaw = turnTo(face, west ? -0.68 : -2.5, smoothstep(age, 0.67, 1.96));
+        const yaw = turnTo(face, west ? -0.68 : -2.5, smoothstep(age, 0.56, 1.59));
         put(
           porter.root,
           west ? -232.1 + 0.397 * near - 1.7 * away : -224.09 - 1.65 * away,
           west ? 2.36 - 2.085 * near + 2.44 * away : -4.25 + 1.84 * near - 2.25 * away,
           yaw,
         );
-        const reach = grip * (1.23 + 0.52 * lift);
+        // Bend to take the weight, straighten before turning, then carry it close.
+        const brace = grip * (1 - smoothstep(age, 0.04, 0.68));
+        const settle = smoothstep(age, 0.48, 0.72) - smoothstep(age, 0.72, 1.13);
+        const reach = grip * (1.23 + 0.52 * lift - 0.13 * settle);
+        porter.root.rotation.order = 'YXZ';
+        porter.root.rotation.x = 0.19 * brace + 0.065 * lift;
+        porter.root.position.y -= 0.095 * brace;
         porter.pose(now, (near > 0 && near < 1) || (away > 0 && away < 1), reach, reach);
         grid?.civilians.push(porter.root.position);
         if (lift > 0) {
@@ -3612,11 +4056,12 @@ export function seizure(ctx: FrontierContext) {
         : 0;
       const detour = (x: number) =>
         -clearanceZ * (smoothstep(x, -268.2, -264) - smoothstep(x, -256, -252));
-      const prisonHeading = street ? Math.PI / 2 : Math.atan2(0.1, detour(prisonAxle + 0.05) - detour(prisonAxle - 0.05));
+      const prisonHeading = street ? Math.PI / 2 : spur ? spur.yaw : Math.atan2(0.1, detour(prisonAxle + 0.05) - detour(prisonAxle - 0.05));
       // Close the grille before fastening the wrist chain to the rear bolt.
       // Pre-turn saves carry Marcus seated on the open rail.
       const chained = !!day.turn || !!aid;
       bars.visible = chained;
+      sideRails.visible = !!street;
       const loading = street
         ? street.custody === 'bound'
           ? 1 - smoothstep(prisonAxle - street.marcus.x, 1.7, 2.6)
@@ -3637,9 +4082,9 @@ export function seizure(ctx: FrontierContext) {
       // Roll the existing handle home without moving the chain anchor.
       const securing = chained && !traded && released < 0;
       cage.bolt.rotation.x = securing ? -0.46 * (move(42, 42.13) - move(42.16, 42.32)) : 0;
-      put(cart, prisonAxle, street?.cage.z ?? detour(prisonAxle), prisonHeading, 0.5);
+      put(cart, prisonAxle, spur ? spur.z : street?.cage.z ?? detour(prisonAxle), prisonHeading, 0.5);
       marcus.root.visible = !traded;
-      rollCart(cart.position.x + 268.2);
+      rollCart((spur ? spur.rolled : cart.position.x) + 268.2);
       put(
         puller.root,
         prisonAxle + 1.35 * Math.sin(prisonHeading),
@@ -3650,9 +4095,11 @@ export function seizure(ctx: FrontierContext) {
       else puller.pose(t + elapsed, (t > 30.75 && t < 40.8) || (departing && elapsed > 0), 0, 0, 0, 1 - rest);
       puller.watch(-230, gateHalf, rest);
       holdWagon(puller, cart, shaftGrip);
-      if (walkable) grid?.civilians.push(puller.root.position);
-      if (walkable)
+      cart.visible = puller.root.visible = !working;
+      if (walkable && !working) {
+        grid?.civilians.push(puller.root.position);
         grid?.wagon(cart.position, cartContacts, ctx.commander.mounted, cart.rotation.y);
+      }
       if (grid && walkable && securing && t >= 41.69 && t < 43.18) {
         // Cover the bolt during the reach and withdraw with the hand. Otherwise the gap
         // behind the wheel admits Veyra between the glove and the bolt.
@@ -3680,22 +4127,35 @@ export function seizure(ctx: FrontierContext) {
       const watch = turnTo(turnTo(-2.1, -Math.PI, follow), buyer, collect);
       const outbound = Math.atan2(grain.position.x - post.x, grain.position.z - post.z);
       const faceCart = turnTo(turnTo(watch, 2.49, signal), outbound, refuse);
-      if (pins[1]) pins[1].active = !standDown;
+      const run = saved ? grainRun(day, now) : undefined;
+      const guardApproach = run ? smoothstep(run.age, 2.6, 6.6) : 0;
+      // Protection can resolve on either tick 5 or 6. Never jump into a retreat
+      // that was already half over when the player arrived.
+      const guardRecoil = run?.phase === 'protected' ? smoothstep(run.age, 6.1, 8.35) : 0;
+      const guardSignal = run ? smoothstep(run.age, 3.7, 5.3) * (1 - smoothstep(run.age, 6.25, 7.6)) : 0;
+      const escort = run ? smoothstep(run.age, 6.8, 9.65) : 0;
+      const advanceGuard = guardApproach * (1-guardRecoil);
+      const postX = guardWalk.x(), postZ = guardWalk.z();
+      const goalX = run ? lerp(run.cover.x, run.landing.x + .83, escort) : postX;
+      const goalZ = run ? lerp(run.cover.z, run.landing.z, escort) : postZ;
+      if (pins[1]) pins[1].active = !standDown && !advanceGuard;
       put(
         jailer.root,
-        guardWalk.x(),
-        guardWalk.z(),
-        turnTo(turnTo(faceCart, -2.1, grasp), -2.52, standDown),
+        lerp(postX, goalX, advanceGuard),
+        lerp(postZ, goalZ, advanceGuard),
+        turnTo(turnTo(turnTo(faceCart, -2.1, grasp), -2.52, standDown),
+          Math.atan2(goalX-postX,goalZ-postZ), guardApproach),
       );
-      if (standDown) grid?.civilians.push(jailer.root.position);
+      if (standDown || advanceGuard) grid?.civilians.push(jailer.root.position);
       jailer.hand.rotation.set(0, 0, 0);
       jailer.hand.scale.setScalar(1);
       const checking = smoothstep(listed, 0, 0.42) - smoothstep(listed, 1.7, 2.1);
       jailer.pose(
         elapsed,
-        guardWalk.moving,
+        guardWalk.moving || (advanceGuard > 0 && (guardApproach < 1 || guardRecoil > 0 || (escort > 0 && escort < 1))),
         1.1 + 0.34 * collect + 0.79 * halt + 0.92 * Math.sin(Math.PI * standDown),
-        1.55 * checking * (1 - receive) +
+        1.8 * guardSignal +
+          1.55 * checking * (1 - receive) +
           1.44 * collect +
           2.04 * signal +
           2.49 * beckon +
@@ -3710,6 +4170,7 @@ export function seizure(ctx: FrontierContext) {
         gripRotation.setFromUnitVectors(gripAxis, gripTarget.normalize());
         jailer.hand.quaternion.slerp(gripRotation, grasp);
       }
+      if (guardSignal) jailer.watch(hero.x, hero.z, guardSignal);
       if (refuse) jailer.watch(grain.position.x, grain.position.z, refuse * (1 - grasp));
       if (follow > 0) jailer.watch(hx, hz, follow * (1 - grasp));
       if (beckon > 0 || refuseWagon > 0)
@@ -3808,7 +4269,7 @@ export function seizure(ctx: FrontierContext) {
       captain.hand.rotation.set(0, 0, 0);
       // Receive the wages with the free hand, stow them, then point the
       // brush at the kitchen. The saved tick also reconstructs the belt pouch.
-      purse.visible = saved && paidAge >= 0.24;
+      purse.visible = saved && !day.street?.traded && paidAge >= 0.24;
       if (!saved) {
         if (atDoor) grid?.civilians.push(captain.root.position);
         captainZ = officer.z;
@@ -3979,7 +4440,7 @@ export function seizure(ctx: FrontierContext) {
             turnTo(marcus.root.rotation.y, Math.PI / 2, ease),
           );
       }
-      if (!aid && released < 0)
+      if (!aid && released < 0 && transfer < 0)
         marcus.pose(
           t + elapsed,
           runner
@@ -3991,7 +4452,8 @@ export function seizure(ctx: FrontierContext) {
                 (arrest > 0 && arrest < 1) ||
                 (chained && t >= 45 && elapsed > 0 && departing && rest < 1),
           0.98 * warn + 1.74 * (move(34.4, 35.3) - move(37, 38)),
-          greetingStop ? 0 : 1.46 * (move(11, 11.58) - move(13.25, 13.94)),
+          greetingStop ? 0 : 0.84 * (move(10.5, 11) - move(11, 11.58)) +
+            (introduction.passedHand ? 0 : 1.46 * (move(11, 11.58) - move(13.25, 13.94))),
           chained ? 0 : sit,
           1,
           0,
@@ -4029,14 +4491,34 @@ export function seizure(ctx: FrontierContext) {
         marcus.hand.morphTargetInfluences![0] = 0.76 * pull + 0.55 * drive;
         far.morphTargetInfluences![0] = 0.76 * pull + 0.55 * drive;
       }
+      flourBody = !aid && thief && day.street?.flour && day.stage === 'choice' ? body : undefined;
+      if (!flourBody) flourPull = 0;
       if (aid && body) {
-        if (street) streetCrew(street, body, aid, thief);
+        if (street) streetCrew(street, body, aid, thief, costAge);
         else kitchenCrew(aid, body);
         if (walkable && grid) {
           for (const person of [helena, porters[0], receivers.watch])
-            grid.civilians.push(person.root.position);
+            if (person.root.visible) grid.civilians.push(person.root.position);
         }
+      } else if (body && thief && day.street) {
+        // A trade is a second, deliberate handoff. A seizure already
+        // happened during play, so restore the guard at his collection
+        // post with the sack in his hands instead of replaying the lift.
+        body.localToWorld(board.set(0, 0, 1.54));
+        // First engage both hands, then clear the rim. At release continue
+        // from that exact lift instead of returning the sack to the seat.
+        const age = day.street.flour
+          ? flourPull < 0.34
+            ? lerp(-1.35, 0, flourPull / 0.34)
+            : lerp(0, flourRelease, (flourPull - 0.34) / 0.66)
+          : day.street.traded ? paidAge + flourRelease : 12;
+        const walk = pace(age, 0.64, 0.94 + distance(board, collectionPost) / 1.18, 0.15);
+        takeFlour(body, thief, lerp(board.x, collectionPost.x, walk),
+          lerp(board.z, collectionPost.z, walk), age);
+        if (age < -0.9) thief.watch(helena.root.position.x, helena.root.position.z, 0.84);
       }
+      // The hidden street rig still supplies the wrist position to the payroll handoff.
+      if ((securing || traded) && !runner) roundGate(marcus.root);
       wristLink.visible = street ? street.custody === 'aboard' : aid ? aid.restraint >= 0.97 : chained && marcus.root.visible && hold === 1 && sit > 0;
       if (wristLink.visible) {
         marcus.hand.localToWorld(wristLink.position.set(0, -0.22, 0.072));
@@ -4162,13 +4644,18 @@ export function seizure(ctx: FrontierContext) {
           marcus.watch(p.x, p.z + 1, glance * (1 - smoothstep(unlocked, 0.86, 1.13)), -0.14);
         }
       }
+      payKey.visible = t >= 12.1 && t < 14.77;
+      if (t >= 11.7 && t < 15.4) {
+        const hide = move(13.83, 14.8);
+        marcus.root.localToWorld(clasp.set(-0.15 + 0.13 * hide, 1.26 - 0.15 * hide, 0.46 - 0.3 * hide));
+        bendTo(marcus.otherHand, move(11.7, 12.4) - move(14.83, 15.4));
+        marcus.otherHand.getWorldQuaternion(payKey.quaternion).invert();
+        payKey.rotateY(0.5);
+      }
       // Follow the animated wrist through the brief handshake, retaining the
       // authored gesture when the player rig is unavailable or out of reach.
-      if (!greetingStop && t > 11.32 && t < 13.57) {
-        if (!veyraHand) {
-          const rider = ctx.scene.getObjectByName('char1') as SkinnedMesh | undefined;
-          veyraHand = rider?.skeleton?.getBoneByName('RightHand');
-        }
+      if (!greetingStop && !introduction.passedHand && t > 11.32 && t < 13.57) {
+        findHand();
         if (veyraHand) {
           veyraHand.getWorldPosition(clasp);
           // Aim for the far side of the palm. The bone origin is in Veyra's wrist.
@@ -4264,14 +4751,22 @@ export function seizure(ctx: FrontierContext) {
       // Release is possible only after the prison cart has cleared the street.
       if (released >= 0) {
         const progress = Math.min(1, released / returnSeconds);
-        friend.x = lerp(traffic.prisonX - 1.1, homecoming.x, progress);
-        friend.z = lerp(-0.86, homecoming.z, smoothstep(progress, 0.974, 1));
+        if (day.street?.free) {
+          // He left on the kitchen side. Take the outside lane past the wagons.
+          friend.x = lerp(-256.25, homecoming.x, Math.min(1, progress / 0.8));
+          friend.z = lerp(3, 4.32, smoothstep(progress, 0, 0.08))
+            + (homecoming.z - 4.32) * smoothstep(progress, 0.8, 1);
+        } else {
+          friend.x = lerp(traffic.prisonX - 1.1, homecoming.x, progress);
+          friend.z = lerp(-0.86, homecoming.z, smoothstep(progress, 0.974, 1));
+        }
         const arrived = released - returnSeconds;
+        if (day.street?.free) marcus.detain(0);
         const wave = smoothstep(arrived, -0.2, 0.33) - smoothstep(arrived, 1.67, 2.03);
         const look = Math.atan2(hero.x - friend.x, hero.z - friend.z);
         marcus.root.visible = true;
         const thanks = smoothstep(arrived, 2.03, 2.6) - smoothstep(arrived, 3.7, 4.42);
-        put(marcus.root, friend.x, friend.z, turnTo(-1.57, look, smoothstep(arrived, -0.25, 0.25)));
+        put(marcus.root, friend.x, friend.z, turnTo(day.street?.free ? (progress < 0.8 ? 1.57 : Math.PI) : -1.57, look, smoothstep(arrived, -0.25, 0.25)));
         marcus.pose(
           now * 1.33,
           progress < 1,
@@ -4505,6 +5000,18 @@ export function seizure(ctx: FrontierContext) {
             roadStride = back > 0 && back < 1;
           }
         }
+        if (!freed) roundGate(g.root);
+        // Escort moves to the seal handoff on the west side as the van parks.
+        if (!i && spur && !freed && traffic.untilIntake < 3) {
+          const post = smoothstep(3 - traffic.untilIntake, 0, 3);
+          const p = g.root.position;
+          put(
+            g.root,
+            lerp(p.x, districtX - 215.15, post),
+            lerp(p.z, districtZ - 12 + traffic.untilIntake * 1.76, post),
+            turnTo(g.root.rotation.y, Math.PI / 2, post),
+          );
+        }
         g.pose(
           t + elapsed + i * 0.35,
           roadStride ??
@@ -4622,6 +5129,32 @@ export function seizure(ctx: FrontierContext) {
           g.watch(hero.x, hero.z, smoothstep(refusal, 0, 0.1) - smoothstep(refusal, 0.52, 0.94));
         }
         g.watch(mx, mz, 0.76 * (move(33 + i * 0.4, 36) - move(38, 40)));
+      }
+      if (transfer >= 0) {
+        // After the fourth search there is no release window. Open the rear
+        // grille, step off its sill, round the axle and follow the last worker.
+        const open = smoothstep(transfer, 0.12, 0.86) - smoothstep(transfer, 2.25, 3.02);
+        cage.gate.position.y = 1.51 + 0.88 * open;
+        cage.bolt.position.x = -0.31 * (smoothstep(transfer, 0, 0.14) - smoothstep(transfer, 3, 3.16));
+        wristLink.visible = false;
+        const descend = smoothstep(transfer, 0.76, 1.63);
+        const out = pace(transfer, 0.81, 1.85);
+        const east = pace(transfer, 1.73, 2.93);
+        const march = pace(transfer, 2.8, 6.88);
+        const x = lerp(marcus.root.position.x, districtX - 212.48, east);
+        const z = lerp(lerp(marcus.root.position.z, districtZ - 11.12, out), districtZ - 16.27, march);
+        const yaw = turnTo(marcus.root.rotation.y, 0, smoothstep(transfer, 0.38, 1.21)) +
+          Math.PI / 2 * (smoothstep(transfer, 1.49, 2.02) + smoothstep(transfer, 2.59, 3.14)) +
+          Math.PI * smoothstep(transfer, 6.75, 7.87);
+        // Payroll hides its captive when booking closes. Reclaim his live
+        // portrait even if Continue starts partway through the march.
+        if (traded && faces?.marcus) marcus.fitPortrait(faces.marcus);
+        marcus.root.visible = true;
+        marcus.root.position.set(x, lerp(marcus.root.position.y, floor(x, z), descend), z);
+        marcus.root.rotation.y = yaw;
+        marcus.pose(t + elapsed, transfer > 0.81 && transfer < 6.88, 0, 0, chained ? 0 : 1 - descend);
+        marcus.detain(1);
+        if (!securing) grid?.civilians.push(marcus.root.position);
       }
       if (walkable && grid) {
         if (t < 45 && departing && !traded) {

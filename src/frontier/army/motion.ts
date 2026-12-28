@@ -40,8 +40,12 @@ export function block(age: number, gap: number, row: number, variety: number) {
 // A soldier occasionally shifts weight and changes grip. Feet stay planted.
 export function idleShift(now: number, variety: number, jitter: number) {
   const period = 5.1 + variety * 4.8;
-  const age = (now + period * (jitter + 0.5)) % period;
-  return pulse(age, 0.54, 1.16, 2.03) * (variety < 0.5 ? -1 : 1);
+  const t = now + period * (jitter + 0.5);
+  const age = t % period;
+  const side = Math.floor(t / period) % 2 ? -1 : 1;
+  const load = pulse(age, 0.38 + variety * 0.23, 1.05 + variety * 0.64, 2.17);
+  const recover = pulse(age - 1.92, 0.24, 0.28, 0.64);
+  return (load - 0.13 * recover) * side * (variety < 0.5 ? -1 : 1);
 }
 
 // The last half of an unobstructed step eases to rest at the exact goal.

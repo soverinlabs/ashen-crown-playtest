@@ -2,8 +2,7 @@ import { MathUtils, type PerspectiveCamera } from 'three/webgpu';
 
 const { smoothstep, lerp } = MathUtils;
 
-// Stay over Veyra's shoulder as Helena offers the loaf. Aim between her
-// eyes and the loaf, then let the turn to the counter reveal Marcus.
+// Slide alongside both women for the offer, then turn to reveal Marcus.
 export function kitchenShot(camera: PerspectiveCamera, t: number, yard: number) {
   // Street warm-up leaves a 75 cm near plane. The camera comes inside
   // that distance from Veyra's shoulder before Marcus reaches for her.
@@ -29,7 +28,16 @@ export function kitchenShot(camera: PerspectiveCamera, t: number, yard: number) 
     yard + 1.57 + (10.8 * 0.47 - 1.57) * wide + (distance * 0.69 - 1.57) * smoothstep(t, 7, 9.5),
     z - distance - clearance,
   );
-  camera.lookAt(x, yard + 1.34 + 1.98 * wide + 0.035 * offer, z);
+  const pair = smoothstep(t, 3.5, 5.5) * (1 - smoothstep(t, 6.99, 8.1));
+  const back = Math.max(0, 0.98 / camera.aspect - 1.15);
+  camera.position.x = lerp(camera.position.x, -258.05 + back * 1.25, pair);
+  camera.position.y = lerp(camera.position.y, yard + 1.54, pair);
+  camera.position.z = lerp(camera.position.z, 1.07 - back * 1.05, pair);
+  camera.lookAt(
+    lerp(x, -256.71 + 0.09 * back + 0.055 * narrow * (1 - back), pair),
+    yard + lerp(1.34 + 1.98 * wide + 0.035 * offer, 1.34, pair),
+    lerp(z, 2.36, pair),
+  );
 }
 
 export function arrestShot(

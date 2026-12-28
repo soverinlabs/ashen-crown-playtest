@@ -1,5 +1,6 @@
 import {
   CylinderGeometry,
+  DoubleSide,
   Group,
   MathUtils,
   Mesh,
@@ -9,10 +10,11 @@ import {
   Vector3,
 } from 'three/webgpu';
 import { positionGeometry } from 'three/tsl';
+import { district } from '../../sim/intake-road';
 import { shipmentFork, warehouseLoad } from '../../sim/payroll';
 import {
   cartStart,
-  loadSeconds,
+  loadSeconds, ferrySeconds,
   merchantHandoff,
   type RouteOperation,
 } from '../../sim/route-operation';
@@ -24,6 +26,15 @@ const oak = 0x744126,
   iron = 0x352c28,
   brass = 0xba8344,
   hemp = 0xd2ab70;
+// Keep the tackle solid from above and below, even on narrow diagonal beams.
+function solidTackle(mesh: Mesh) {
+  mesh.castShadow = mesh.receiveShadow = true;
+  if (mesh.material instanceof MeshLambertNodeMaterial) {
+    mesh.material.positionNode = positionGeometry;
+    mesh.material.side = DoubleSide;
+  }
+}
+
 const east = Math.PI / 2;
 const cartLengthScale = 1.14;
 const shaftEye = 1.49 * cartLengthScale;
@@ -55,30 +66,31 @@ function loadingRail(ctx: FrontierContext, start: Vector3, site: Object3D) {
     runner.block(iron, 0, 0, side * 0.15, 0.25, 0.29, 0.06);
     runner.block(brass, 0, 0.04, side * 0.19, 0.092, 0.092, 0.035);
     for (const end of [-1, 1]) {
-      sling.beam(hemp, [0, 1.41, 0], [side * 0.47, 0.82, end * 0.43], 0.038);
-      sling.beam(hemp, [side * 0.47, 0.82, end * 0.43], [side * 0.47, 0.52, end * 0.43], 0.038);
+      sling.beam(hemp, [0, 1.41, 0], [side * 0.47, 0.82, end * 0.43], 0.057);
+      sling.beam(hemp, [side * 0.47, 0.82, end * 0.43], [side * 0.47, 0.52, end * 0.43], 0.057);
       sling.block(iron, side * 0.47, 0.52, end * 0.43, 0.08, 0.11, 0.05);
     }
   }
   runner.block(brass, 0, -0.12, 0, 0.14, 0.1, 0.32);
   sling.block(iron, 0, 1.41, 0, 0.16, 0.12, 0.11);
   const cable = new Carving();
-  cable.block(hemp, 0, -0.5, 0, 0.038, 1, 0.038);
+  cable.block(hemp, 0, -0.5, 0, 0.075, 1, 0.075);
   const rail = frame.mesh(),
     straps = sling.mesh(),
     block = runner.mesh(),
     line = cable.mesh();
+  rail.name = 'WarehouseRail';
+  line.name = 'WarehouseHoistLine';
   rail.position.copy(start);
   straps.name = 'CargoSling';
   block.name = 'CargoPulley';
   block.add(line);
   site.add(rail, straps, block);
   for (const mesh of [rail, straps, block, line]) {
-    mesh.castShadow = mesh.receiveShadow = true;
-    if (mesh.material instanceof MeshLambertNodeMaterial)
-      mesh.material.positionNode = positionGeometry;
+    solidTackle(mesh);
   }
   return (progress: number, crate: Vector3) => {
+    rail.position.copy(start);
     const travel = MathUtils.smoothstep(progress, 0.3, 0.82);
     block.position.set(start.x + dx * travel, start.y + top - 0.12, start.z + dz * travel);
     straps.visible = progress > 0 && progress < 1;
@@ -89,7 +101,7 @@ function loadingRail(ctx: FrontierContext, start: Vector3, site: Object3D) {
 
 // The mill's jib reaches the whole stopping window, not just the midpoint.
 // The same inspected shipment travels from the wagon to the merchant's skid.
-function millHoist(ctx: FrontierContext, crate: Object3D, site: Object3D) {
+function millHoist(ctx: FrontierContext, site: Object3D) {
   const { terrain } = ctx;
   const x = merchantHandoff.x + 2.55,
     z = merchantHandoff.z - 2.32;
@@ -97,6 +109,7 @@ function millHoist(ctx: FrontierContext, crate: Object3D, site: Object3D) {
   const mast = x + 1.05;
   const top = Math.max(floor, terrain.heightAt(merchantHandoff.x, z)) + 4.05;
   const base = new Carving(),
+    tower = new Carving(),
     arm = new Carving(),
     gear = new Carving(),
     hooks = new Carving();
@@ -113,42 +126,56 @@ function millHoist(ctx: FrontierContext, crate: Object3D, site: Object3D) {
     for (const end of [-1, 1]) {
       base.block(brass, side * 0.58, 0.24, end * 0.66, 0.025, 0.14, 0.08);
       // Seat the four irons on the existing teal bands of the lid.
-      hooks.beam(hemp, [0, 1.46, 0], [side * 0.47, 0.94, end * 0.33], 0.045);
+      hooks.beam(hemp, [0, 1.46, 0], [side * 0.47, 0.94, end * 0.33], 0.06);
       hooks.block(iron, side * 0.47, 0.94, end * 0.33, 0.11, 0.085, 0.09);
     }
     gear.block(iron, 0, 0, side * 0.12, 0.22, 0.27, 0.05);
     gear.block(brass, 0, 0, side * 0.15, 0.087, 0.087, 0.03);
   }
-  gear.block(iron, 0, 0, 0, 0.09, 0.09, 0.24);
+  gear.block(iron, 0, -0.045, 0, 0.19, 0.19, 0.24);
+  gear.block(brass, 0, -0.14, 0, 0.12, 0.07, 0.13);
   for (let i = -4; i <= 4; i++)
     base.block(i % 2 ? oak : 0xa06738, 0, 0.325, 0.18 * i, 1.16, 0.07, 0.17);
   const h = top - floor;
-  base.beam(oak, [mast - x, -0.42, 0], [mast - x, h + 0.53, 0], 0.24);
+  tower.beam(oak, [mast - x, -0.42, 0], [mast - x, h + 0.53, 0], 0.24);
   for (const y of [0.26, 1.31, h - 0.3, h + 0.46])
-    base.block(iron, mast - x, y, 0, 0.29, 0.135, 0.29);
-  base.block(teal, mast - x, 1.71, 0, 0.25, 0.66, 0.25);
-  base.block(brass, mast - x, 1.71, 0, 0.26, 0.11, 0.26);
-  arm.block(oak, -2.36, 0, 0, 4.92, 0.17, 0.17);
-  arm.block(iron, -2.36, -0.096, 0, 4.92, 0.045, 0.2);
-  arm.beam(hemp, [0, 0.47, 0], [-4.65, 0.08, 0], 0.052);
+    tower.block(iron, mast - x, y, 0, 0.29, 0.135, 0.29);
+  tower.block(teal, mast - x, 1.71, 0, 0.25, 0.66, 0.25);
+  tower.block(brass, mast - x, 1.71, 0, 0.26, 0.11, 0.26);
+  tower.block(oak, mast - x, 0.12, 0, 0.56, 0.42, 0.62);
+  tower.block(iron, mast - x, h, 0, 0.41, 0.31, 0.41);
+  arm.beam(oak, [0, -0.91, 0], [-1.21, -0.08, 0], 0.15);
+  arm.block(oak, -2.36, 0, 0, 4.92, 0.24, 0.23);
+  arm.block(iron, -2.36, -0.134, 0, 4.92, 0.06, 0.26);
+  arm.beam(hemp, [0, 0.47, 0], [-4.65, 0.12, 0], 0.075);
   hooks.block(iron, 0, 1.46, 0, 0.15, 0.1, 0.12);
   const cable = new Carving();
-  cable.block(hemp, 0, -0.5, 0, 0.046, 1, 0.046);
+  cable.block(hemp, 0, -0.5, 0, 0.075, 1, 0.075);
+  // The nested iron rail slides out for wagons stopped wide of the dock.
+  const rail = new Carving();
+  rail.block(iron, 2.31, 0, 0, 4.62, 0.12, 0.14);
+  rail.block(brass, 0.06, 0, 0, 0.12, 0.18, 0.18);
   const skid = base.mesh(),
+    extension = rail.mesh(),
+    support = tower.mesh(),
     boom = arm.mesh(),
     runner = gear.mesh(),
     sling = hooks.mesh(),
     line = cable.mesh();
   skid.name = 'MillReceivingSkid';
   skid.position.set(x, floor, z);
+  support.name = 'MillMast';
+  support.position.copy(skid.position);
+  boom.name = 'MillJib';
+  boom.add(extension);
+  solidTackle(extension);
+  runner.name = 'MillPulley';
   boom.position.set(mast, top, z);
   sling.name = 'MillSling';
   line.name = 'MillHoistLine';
-  for (const mesh of [skid, boom, runner, sling, line]) {
+  for (const mesh of [skid, support, boom, runner, sling, line]) {
     site.add(mesh);
-    mesh.castShadow = mesh.receiveShadow = true;
-    if (mesh.material instanceof MeshLambertNodeMaterial)
-      mesh.material.positionNode = positionGeometry;
+    solidTackle(mesh);
   }
   const post = terrain.solids?.add('stone', mast, z, 0.19, h);
   const hit = terrain.solids?.add('crate', x, z - 0.37, 0.54, 0.36, x, z + 0.37);
@@ -156,19 +183,53 @@ function millHoist(ctx: FrontierContext, crate: Object3D, site: Object3D) {
     for (const item of [post, hit])
       if (item) Object.defineProperty(item, 'active', { get: () => site.parent === ctx.scene });
   }
+  // The raised millrace runs beside the wagon lane. The receiving skid
+  // forms the deck of the punt. Keep a single crate through lift and landing.
+  const channel = new Carving(), hull = new Carving();
+  channel.block(0x316e76,0,-.045,-2,2.04,.27,6.36);
+  for (const side of [-1,1]) {
+    channel.block(oak,side*1.06,-.06,-2,.16,.55,6.5);
+    channel.block(0x618d8d,side*.93,.096,-2,.055,.01,6.3);
+    channel.block(oak,0,.01,-2+side*3.22,2.26,.4,.14);
+    for (let i=0; i<5; i++) {
+      channel.block(oak,side*1.09,.02,1-i*1.5,.22,.82,.22);
+      channel.block(iron,side*1.09,.32,1-i*1.5,.24,.066,.24);
+    }
+    hull.block(oak,side*.65,.18,0,.15,.31,1.87);
+    hull.block(teal,side*.65,.34,0,.16,.08,1.87);
+    hull.block(oak,0,.21,side*.95,1.38,.34,.12);
+  }
+  hull.block(oak,0,.1,0,1.32,.15,1.9);
+  for (let i=0;i<22;i++) {
+    channel.block(i%3 ? 0x64999c : 0x97b7b4, ((i*7)%17-8)*.087,.097,.95-i*.28,.12+(i%4)*.065,.013,.024);
+  }
+  const race = channel.mesh(), punt = hull.mesh();
+  race.position.set(x,floor,z);
+  race.name = 'Millrace';
+  race.visible = punt.visible = false;
+  site.add(race);
+  skid.add(punt);
   const bed = new Vector3(x, floor + 0.345, z);
   const level = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -east);
   const hook = new Vector3(),
     down = new Vector3(0, -1, 0),
     span = new Vector3();
   let age = 0;
-  return (s: RouteOperation | undefined, dt: number, reset: boolean) => {
+  return (s: RouteOperation | undefined, dt: number, reset: boolean, crate: Object3D) => {
     const delivered = s?.result === 'merchant';
-    age = !delivered ? 0 : reset ? 2 : Math.min(2, age + dt);
+    const staffed = s?.grainCrew === 'mill';
+    race.visible = punt.visible = staffed;
+    age = staffed ? (delivered ? ferrySeconds : s.ferry ?? 0)
+      : !delivered ? 0 : reset ? 2 : Math.min(2, age + dt);
+    const glide = staffed ? MathUtils.smoothstep(age,1.8,ferrySeconds) : 0;
+    const bob = .036*Math.sin(glide * Math.PI * 4);
+    skid.position.set(x,floor+bob,z-4*glide);
+    bed.y = skid.position.y + .345;
+    bed.z = skid.position.z;
     const lower = MathUtils.smoothstep(age, 1.03, 1.44);
     if (hit) hit.height = lower === 1 ? 1.3 : 0.36;
     let swing = 0;
-    if (delivered) {
+    if (delivered || s?.ferry !== undefined) {
       const rise = MathUtils.smoothstep(age, 0.21, 0.53);
       const traverse = MathUtils.smoothstep(age, 0.51, 1.07);
       swing = Math.sin(2 * Math.PI * traverse);
@@ -182,15 +243,19 @@ function millHoist(ctx: FrontierContext, crate: Object3D, site: Object3D) {
     }
     // Start tracking as the cart approaches. Lower the irons before removing
     // the lashings and reel them back in only once the crate is resting.
-    const reach = s?.loaded ? 1 - MathUtils.smoothstep(Math.abs(crate.position.z - z), 2.5, 6) : 0;
+    const approach = s?.loaded ? 1 - MathUtils.smoothstep(Math.abs(crate.position.z - z), 2.5, 6) : 0;
     const engage = MathUtils.smoothstep(age, 0, 0.21) * (1 - MathUtils.smoothstep(age, 1.44, 1.79));
+    const reach = Math.max(approach, engage);
     sling.position.lerpVectors(bed, crate.position, reach);
+    if (glide) sling.position.z = z;
     sling.quaternion.copy(level).slerp(crate.quaternion, reach);
     sling.position.y = MathUtils.lerp(top - 1.73, crate.position.y, engage);
     hook.set(0, 1.46, 0).applyQuaternion(sling.quaternion).add(sling.position);
     runner.position.copy(hook);
     runner.position.x += 0.13 * swing;
     runner.position.y = top - 0.16;
+    // Keep the trolley on timber even at the far edge of the stopping window.
+    extension.position.x = -Math.max(4.75, Math.hypot(runner.position.z - z, mast - runner.position.x) + 0.16);
     boom.rotation.y = Math.atan2(runner.position.z - z, mast - runner.position.x);
     runner.rotation.y = boom.rotation.y;
     line.position.copy(runner.position);
@@ -201,12 +266,65 @@ function millHoist(ctx: FrontierContext, crate: Object3D, site: Object3D) {
   };
 }
 
-// The harness runs from the two shaft eyes to the saddle girth, with a
-// shallow catenary under tension. Reuse all sections through turns and retries.
+// Verlet particles keep the traces moving as the horse brakes or turns.
+// The hitch refresh after posing the mare never adds time.
+function trace(length: number) {
+  const points = Array.from({ length: length + 1 }, () => new Vector3());
+  const previous = points.map(() => new Vector3());
+  const delta = new Vector3(), start = new Vector3(), finish = new Vector3();
+  let lastStep = 0;
+  return (a: Vector3, b: Vector3, dt: number, reset: boolean) => {
+    const span = a.distanceTo(b);
+    const extra = MathUtils.clamp(1.06 - span, 0, 0.21);
+    const rest = (span + extra) / length;
+    // A large pose correction can take up all slack before the next physics step.
+    const repin = dt === 0 && Math.abs(span - points[0].distanceTo(points[length])) > 0.05;
+    if (reset || repin || dt > 0.15 || points[0].distanceTo(a) > 1 || points[length].distanceTo(b) > 1) {
+      const sag = Math.min(0.31, Math.sqrt(0.375 * span * extra));
+      for (let i = 0; i <= length; i++) {
+        const t = i / length;
+        points[i].lerpVectors(a, b, t).y -= 4 * sag * t * (1 - t);
+        previous[i].copy(points[i]);
+      }
+      lastStep = 0;
+      return points;
+    }
+    start.copy(points[0]);
+    finish.copy(points[length]);
+    const steps = Math.max(1, Math.ceil(dt * 90));
+    const h = dt / steps;
+    for (let k = 1; k <= steps; k++) {
+      points[0].lerpVectors(start, a, k / steps);
+      points[length].lerpVectors(finish, b, k / steps);
+      if (!h) break;
+      const inertia = lastStep ? Math.exp(-5 * h) * h / lastStep : 0;
+      lastStep = h;
+      for (let i = 1; i < length; i++) {
+        const p = points[i];
+        delta.subVectors(p, previous[i]);
+        previous[i].copy(p);
+        p.addScaledVector(delta, inertia).y -= 9.81 * h * h;
+      }
+      for (let pass = 0; pass < 8; pass++) {
+        for (let j = 0; j < length; j++) {
+          const i = pass % 2 ? length - j - 1 : j;
+          delta.subVectors(points[i + 1], points[i]);
+          const size = delta.length();
+          if (!size) continue;
+          delta.multiplyScalar((1 - rest / size) * (i === 0 || i === length - 1 ? 1 : 0.5));
+          if (i) points[i].add(delta);
+          if (i + 1 < length) points[i + 1].sub(delta);
+        }
+      }
+    }
+    return points;
+  };
+}
+
 function harness(ctx: FrontierContext, body: Mesh, site: Object3D) {
   const group = new Group(),
     base = new Mesh(
-      new CylinderGeometry(0.022, 0.022, 1, 7).rotateX(Math.PI / 2).translate(0, 0, 0.5),
+      new CylinderGeometry(0.03, 0.03, 1, 7).rotateX(Math.PI / 2).translate(0, 0, 0.5),
       new MeshLambertNodeMaterial({ color: hemp }),
     );
   const saddle = ctx.scene.getObjectByName('MareSaddle');
@@ -217,19 +335,20 @@ function harness(ctx: FrontierContext, body: Mesh, site: Object3D) {
   const straps = [-1, 1].map((side) => {
     const links = Array.from({ length: 6 }, () => base.clone());
     group.add(...links);
-    return { side, links };
+    return { side, links, solve: trace(links.length) };
   });
   const origin = new Vector3(),
     end = new Vector3(),
-    next = new Vector3(),
     axis = new Vector3(),
     forward = new Vector3(0, 0, 1);
-  return (attached: boolean) => {
+  group.visible = false;
+  return (attached: boolean, dt = 0, reset = false) => {
+    const fresh = reset || !group.visible;
     group.visible = attached;
     if (!attached) return;
     const { position, heading, mounted } = ctx.commander;
     const yaw = heading ?? 0;
-    for (const { side, links } of straps) {
+    for (const { side, links, solve } of straps) {
       body.localToWorld(origin.set(side * 0.42, 0.12, shaftEye));
       const width = side * (mounted ? 0.37 : 0.23);
       // Rear girth ring on the animated pad, including weight transfer.
@@ -240,21 +359,11 @@ function harness(ctx: FrontierContext, body: Mesh, site: Object3D) {
           position.y + (mounted ? 1.17 : 0.98),
           position.z - Math.sin(yaw) * width - Math.cos(yaw) * 0.37,
         );
-      // As the girth approaches, the extra length hangs under gravity.
-      // Limit the droop on tight turns rather than letting it drag underfoot.
-      const span = origin.distanceTo(end);
-      const slack = Math.max(0, 0.99 - span);
-      const sag = 0.025 + Math.min(0.27, Math.sqrt((3 * span * slack) / 8));
-      next.copy(origin);
-      for (const [j, link] of links.entries()) {
-        link.position.copy(next);
-        const t = (j + 1) / links.length;
-        next.lerpVectors(origin, end, t);
-        const curve = 4 * t * (1 - t);
-        next.y -= sag * curve;
-        next.x += Math.cos(yaw) * side * 0.067 * curve;
-        next.z -= Math.sin(yaw) * side * 0.067 * curve;
-        axis.subVectors(next, link.position);
+      const points = solve(origin, end, dt, fresh);
+      for (let j = 0; j < links.length; j++) {
+        const link = links[j];
+        link.position.copy(points[j]);
+        axis.subVectors(points[j + 1], link.position);
         link.scale.z = axis.length();
         link.quaternion.setFromUnitVectors(forward, axis.normalize());
       }
@@ -263,14 +372,17 @@ function harness(ctx: FrontierContext, body: Mesh, site: Object3D) {
 }
 
 export function routeCargo(ctx: FrontierContext, site: Object3D = ctx.scene) {
-  const crate = site.getObjectByName('WeaponsCrate')!;
+  let crate = site.getObjectByName('WeaponsCrate')!;
+  let moved = false;
+  const receiving = district(warehouseLoad.x, warehouseLoad.z);
+  const riversideCart = district(cartStart.x, cartStart.z);
   const home = new Vector3(
     warehouseLoad.x,
     ctx.terrain.heightAt(warehouseLoad.x, warehouseLoad.z),
     warehouseLoad.z,
   );
   const lift = loadingRail(ctx, home, site);
-  const unload = millHoist(ctx, crate, site);
+  const unload = millHoist(ctx, site);
   const { body } = wagon(true),
     rack = new Carving(),
     lash = new Carving();
@@ -334,11 +446,17 @@ export function routeCargo(ctx: FrontierContext, site: Object3D = ctx.scene) {
     }
     return true;
   }
-  function draw(s: RouteOperation | undefined, dt: number, forkPreview = false) {
+  function draw(s: RouteOperation | undefined, dt: number, forkPreview = false, riverside = !!s?.riverside) {
+    if (moved !== riverside || !crate.parent) {
+      moved = riverside;
+      crate = site.getObjectByName('WeaponsCrate')!;
+      const at = moved ? receiving : warehouseLoad;
+      home.set(at.x, ctx.terrain.heightAt(at.x, at.z), at.z);
+    }
     const reset = run !== s;
     const t = s?.loaded ? 1 - s.loading / loadSeconds : forkPreview ? 1 : 0;
     ties.visible = t >= 1;
-    const { x, z } = s?.cargo ?? (forkPreview ? shipmentFork : cartStart);
+    const { x, z } = s?.cargo ?? (forkPreview ? shipmentFork : moved ? riversideCart : cartStart);
     const yaw = s?.heading ?? (forkPreview ? -Math.PI / 4 : east);
     const sin = Math.sin(yaw),
       cos = Math.cos(yaw);
@@ -375,7 +493,7 @@ export function routeCargo(ctx: FrontierContext, site: Object3D = ctx.scene) {
       solids.hitchShafts = s?.carrying ? shafts : undefined;
       solids.civilians.push(...contacts);
     }
-    hitch(!!s?.carrying && t >= 1);
+    hitch(!!s?.carrying && t >= 1, dt, reset);
     if (!s?.loaded && !forkPreview) {
       crate.position.copy(home);
       crate.quaternion.identity();
@@ -394,7 +512,7 @@ export function routeCargo(ctx: FrontierContext, site: Object3D = ctx.scene) {
       }
     }
     lift(t, crate.position);
-    if (unload(s, dt, reset)) ties.visible = false;
+    if (unload(s, dt, reset, crate)) ties.visible = false;
   }
   return Object.assign(draw, {
     body,

@@ -1,3 +1,4 @@
+import { scree } from '../src/frontier/world/scree';
 import { vendorSpot, cityWalks, sideStreet } from '../src/frontier/world/ardea';
 import { gallop, migratePoint } from '../src/frontier/world/scale';
 import exits from '../src/frontier/world/exits.json';
@@ -727,4 +728,29 @@ it('mixes three regional materials on one roof shape along the west street at 54
   expect(Math.max(...material) - Math.min(...material)).toBeGreaterThan(0.8);
   expect(red('meadow')).toEqual(material);
   expect(red('alpine')).not.toEqual(material);
+});
+
+it('beds low scree clear of every road and stays within the pooled tile allowance', () => {
+  const counts = [0, 0];
+  let bad = 0,
+    most = 0;
+  for (let i = -29; i <= 29; i++)
+    for (let j = -19; j <= 14; j++) {
+      let n = 0;
+      scree(field, i, j, (x, y, z, yaw, r, cold) => {
+        counts[Number(cold)]++;
+        n++;
+        if (
+          !Number.isFinite(yaw + y + r) ||
+          field.street(x, z) < 6 ||
+          y >= field.floor(x, z) ||
+          y + 0.81 * r * 0.27 > field.floor(x, z) + 0.18
+        )
+          bad++;
+      });
+      most = Math.max(n, most);
+    }
+  expect(bad).toBe(0);
+  expect(most).toBeLessThanOrEqual(45);
+  expect(Math.min(...counts)).toBeGreaterThan(0);
 });

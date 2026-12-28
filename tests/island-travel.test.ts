@@ -34,10 +34,25 @@ function road(seed = 719) {
       } as unknown as FrontierContext,
       seed,
     );
-    const poses: { x: number; z: number; task: number; pace: number; yaw: number; step: number }[] =
-      [];
+    const poses: {
+      x: number;
+      z: number;
+      task: number;
+      pace: number;
+      yaw: number;
+      step: number;
+      glance: number;
+    }[] = [];
     draw(1 / 60, (p, yaw, _, pace) =>
-      poses.push({ x: p.pos.x, z: p.pos.z, task: p.task, pace, yaw, step: p.step }),
+      poses.push({
+        x: p.pos.x,
+        z: p.pos.z,
+        task: p.task,
+        pace,
+        yaw,
+        step: p.step,
+        glance: p.glance,
+      }),
     );
     expect(poses).toHaveLength(1);
     return poses[0];
@@ -66,6 +81,28 @@ it('works at opposite stops, varies cadence, and matches a fresh load at the sam
   expect(route.frame(120.4)).toEqual(road().frame(120.4));
   expect(route.frame(120.4).step).not.toBe(road(720).frame(120.4).step);
 });
+it('looks into a turn before pivoting and tracks a passing rider without moving the stop', () => {
+  const route = road();
+  let t = 0;
+  while (t < 40 && route.frame(t).pace < 1) t += 0.05;
+  const walkTime = t;
+  const walk = route.frame(walkTime);
+  while (t < 80 && route.frame(t).glance < 0.1) t += 0.02;
+  const lead = route.frame(t);
+  expect(lead.glance).toBeGreaterThanOrEqual(0.1);
+  expect(lead.yaw).toBeCloseTo(walk.yaw);
+  expect(route.frame(t + 0.4).yaw).toBeGreaterThan(lead.yaw);
+  for (const side of [-1, 1]) {
+    const pass = road();
+    pass.hero.x = walk.x + side * Math.cos(walk.yaw) * 1.6;
+    pass.hero.z = walk.z - side * Math.sin(walk.yaw) * 1.6;
+    const passing = pass.frame(walkTime);
+    expect(passing.glance * side).toBeGreaterThan(0.9);
+    expect(passing.x).toBeCloseTo(walk.x);
+    expect(passing.z).toBeCloseTo(walk.z);
+  }
+});
+
 it('keeps a resident visible on one side of a fence for repeated round trips', () => {
   const route = road();
   route.block(20030);

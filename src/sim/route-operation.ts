@@ -1,3 +1,5 @@
+import { district } from './intake-road';
+import {advanceCase,type Split} from './split-shipment';
 import type { Household } from './household';
 import {
   caseWitness,
@@ -48,6 +50,8 @@ export const millPost = { x: -218.6, z: 31 };
 export const eastBend = { x: -210, z: -3.7 };
 const sentryPost = { x: -205, z: -5.3 };
 const sentryVerge = { x: -204, z: -6.7 };
+export const watchLine = { x: -210.45, z: -2 };
+export const ferrySeconds = 3.6;
 const checkpoint = { x: -209.5, z: -4.908 };
 const escape = { x: -201, z: -5.6 };
 const inspectorAlley = { x: -203.45, z: -7 };
@@ -55,6 +59,8 @@ export { transferSeconds };
 
 type Branch = 'yard' | 'road' | 'mill';
 export type RouteOperation = {
+  riverside?: true;
+  split?: Split;
   evidence?: Payroll['evidence'];
   entry?: OpeningEntry;
   yardAlarm?: boolean;
@@ -73,6 +79,9 @@ export type RouteOperation = {
   sale?: 'chase' | 'return' | 'abandoned' | 'exchange' | 'witnessed' | 'sold';
   inspection: 'waiting' | 'closing' | 'diverted' | 'cleared' | 'seized' | 'returned';
   inspectionTime: number;
+  grainCrew?: 'watch' | 'mill';
+  drawing?: true;
+  ferry?: number;
   heading: number;
   towSpeed: number;
   loaded: boolean;
@@ -118,10 +127,13 @@ export function newRoute(payroll: Payroll, day?: Household['day']): RouteOperati
         day.clearedAt !== undefined &&
         day.clearedAt >= day.resolved));
   return {
-    entry: payroll.entry,
+    // A stamped shipment alone cannot establish a release at Riverside.
+    entry: payroll.booking && !payroll.freed && start === 'passage' ? 'records' : payroll.entry,
+    ...(day?.grainSaved === 'protected' && day.grainOrder && payroll.entry === day.grainOrder &&
+      { grainCrew: day.grainOrder }),
     ...(separated && { brothersSeparated: true }),
     ...(payroll.yardAlarm && { yardAlarm: true }),
-    ...((payroll.yardAlarm || cageAlert || reported) && {
+    ...((payroll.yardAlarm || cageAlert || reported || (day?.grainSaved === 'protected' && payroll.entry === 'mill')) && {
       millGuard: {
         x: -216.1,
         z: 28,
@@ -133,7 +145,8 @@ export function newRoute(payroll: Payroll, day?: Household['day']): RouteOperati
     ...(payroll.evidence && { evidence: payroll.evidence }),
     start,
     ...(fork && { shipment: pledge('guard') }),
-    cargo: { ...(fork ? watchFork : cartStart) },
+    ...(payroll.booking && !fork && { riverside: true as const }),
+    cargo: { ...(fork ? watchFork : payroll.booking ? riversideStart : cartStart) },
     inspector: { ...(fork ? sentryVerge : sentryPost) },
     inspection: 'waiting',
     inspectionTime: 0,
@@ -143,7 +156,7 @@ export function newRoute(payroll: Payroll, day?: Household['day']): RouteOperati
     loading: 0,
     carrying: false,
     branch: fork ? 'road' : 'yard',
-    progress: fork ? nearest(watchFork).progress : yardTurn.x - cartStart.x,
+    progress: fork ? nearest(watchFork).progress : payroll.booking ? depotDistance : yardTurn.x - cartStart.x,
     rookAvailable: payroll.ally && !payroll.favor,
     tomasAvailable: witness === 'Tomas',
     witness,
@@ -175,6 +188,7 @@ export function transferring(s: RouteOperation) {
 }
 
 function inspect(s: RouteOperation, state: RouteOperation['inspection'], message: string) {
+  delete s.drawing;
   s.inspection = state;
   s.inspectionTime = 0;
   s.message = message;
@@ -217,7 +231,8 @@ function millPatrol(s: RouteOperation) {
   }
   if (g.action === 'watch') {
     g.action = 'close';
-    s.message = g.cageAlert
+    s.message = s.grainCrew === 'mill' ? 'The redcoat wants your ammunition. If he takes it, the mill pays half.'
+      : g.cageAlert
       ? 'The cage escort warned the mill. Cut between the redcoat and the cart or lose the ammunition.'
       : (s.brothersSeparated || g.filed) && !s.yardAlarm
         ? 'The clerk warned the mill. Shield the wheel or lose the ammunition.'
@@ -257,6 +272,7 @@ function canShield(s: RouteOperation, p: Point) {
 }
 
 function patrol(s: RouteOperation, p: Point) {
+  if (s.split) return;
   const mill = s.millGuard;
   if (mill?.action === 'buyback') return millPatrol(s);
   millPatrol(s);
@@ -281,6 +297,22 @@ function patrol(s: RouteOperation, p: Point) {
   if (transferring(s)) return;
   if (s.sale) return salePatrol(s, p);
   const guard = s.inspector;
+  // The permit calls for help. The rider still has to bring the inspector
+  // within reach of the post before the ammunition crosses his line.
+  if (s.drawing && s.inspection === 'closing') {
+    if (s.branch !== 'road' || distance(p, checkpoint) > 9 || !s.carrying) {
+      delete s.drawing;
+    } else if (distance(p, watchLine) <= 2.6 && distance(guard, p) < 8) {
+      const d = distance(guard, watchLine);
+      if (d <= 1.05) {
+        inspect(s, 'cleared', 'The Watch has him. Take the cart east while they hold the road.');
+        return;
+      }
+      guard.x += (watchLine.x - guard.x) * 2.7 * step / d;
+      guard.z += (watchLine.z - guard.z) * 2.7 * step / d;
+      return;
+    }
+  }
   if (canLure(s) && !s.carrying && p.x > guard.x + 1 && distance(guard, p) < 4) {
     if (canDeal(s)) s.inspectorLead = 'pursuit';
     inspect(
@@ -304,6 +336,8 @@ function patrol(s: RouteOperation, p: Point) {
             : escape
           : s.inspection === 'closing' || s.inspection === 'seized'
             ? checkpoint
+            : s.grainCrew === 'watch' && s.inspection === 'cleared' && distance(guard,watchLine) <= 1.1
+              ? guard
             : s.shipment
               ? sentryVerge
               : sentryPost;
@@ -338,6 +372,23 @@ export const paths = {
   road: lane(yardTurn, warehouseGate, roadTurn, eastBend, forkTurn, watchFork),
   mill: lane(yardTurn, { x: -221, z: 19 }, { x: -218.6, z: 22 }, millPost, merchantHandoff),
 };
+const riversideStart = district(cartStart.x, cartStart.z);
+const depotLoad = district(warehouseLoad.x, warehouseLoad.z);
+const depotGate = district(warehouseGate.x, warehouseGate.z);
+const depotTurn = district(yardTurn.x, yardTurn.z);
+const depotStreet = district(roadTurn.x, roadTurn.z);
+const depotApproach = district(warehouseApproach.x, warehouseApproach.z);
+const depotExit = { x: -190, z: riversideStart.z };
+const avenue = { x: depotExit.x, z: 0 };
+// The return lane meets the original fork west of the inspector. Keep
+// market saves on their original lane coordinates, including reverse tows.
+const districtPaths = {
+  yard: lane(roadTurn, avenue, depotExit, riversideStart),
+  road: lane(roadTurn, eastBend, forkTurn, watchFork),
+  mill: lane(roadTurn, warehouseGate, yardTurn, ...paths.mill.map(e => e.b)),
+};
+const depotDistance = districtPaths.yard.reduce((d, e) => d + e.length, 0);
+const lanes = (s: RouteOperation) => s.riverside ? districtPaths : paths;
 const sidestreet = { x: -191, z: -4.55 };
 const clearOfCart = { x: -208, z: -4.925 };
 export const saleDuration = 0.85;
@@ -394,12 +445,12 @@ function interceptSale(s: RouteOperation, p: Point) {
   );
 }
 const branches = Object.keys(paths) as Branch[];
-function nearest(p: Point) {
+function nearest(p: Point, network = paths) {
   let branch: Branch = 'yard',
     progress = 0,
     best = Infinity;
   for (const name of branches)
-    for (const e of paths[name]) {
+    for (const e of network[name]) {
       const x = p.x - e.a.x,
         z = p.z - e.a.z;
       const t = Math.max(0, Math.min(e.length, x * e.dx + z * e.dz));
@@ -414,6 +465,7 @@ function nearest(p: Point) {
 }
 
 function release(s: RouteOperation, message: string) {
+  delete s.drawing;
   s.carrying = false;
   s.towSpeed = 0;
   s.message = message;
@@ -425,8 +477,8 @@ type CartClearance = (x: number, z: number, yaw: number) => boolean;
 // and left the loading yard. Scouting, luring a sentry and standing still are safe.
 function leaveYard(s: RouteOperation, p: Point) {
   if (s.entry === 'barricade' || s.start === 'intercept' || s.result) return;
-  if (!s.convoy && !s.loaded && distance(p, warehouseLoad) <= 2.5) {
-    s.convoy = { phase: 'waiting', driver: { ...driverPost } };
+  if (!s.convoy && !s.loaded && distance(p, s.riverside ? depotLoad : warehouseLoad) <= 2.5) {
+    s.convoy = { phase: 'waiting', driver: s.riverside ? district(driverPost.x, driverPost.z) : { ...driverPost } };
     s.message = 'The army driver is waiting. Leave the yard without the load and he takes it.';
   }
   if (
@@ -435,7 +487,7 @@ function leaveYard(s: RouteOperation, p: Point) {
     s.branch !== 'yard' ||
     (s.loaded && !s.shipment) ||
     s.inspection !== 'waiting' ||
-    p.x < yardTurn.x - 1 ||
+    p.x < (s.riverside ? depotTurn.x : yardTurn.x) - 1 ||
     distance(p, s.cargo) < 7
   )
     return;
@@ -453,12 +505,14 @@ function escapeCart(s: RouteOperation, p: Point, clear?: CartClearance) {
     return;
   }
   const c = s.convoy!;
-  const last = paths.road[paths.road.length - 1];
+  const network = lanes(s);
+  const last = network.road[network.road.length - 1];
   const end = last.offset + last.length;
   const at = s.branch === 'road' ? s.progress : -s.progress;
   const ahead = (pos: number) => {
-    if (pos < 0) return { x: yardTurn.x + pos, z: yardTurn.z };
-    const e = paths.road.find((e) => pos <= e.offset + e.length) ?? last;
+    const path = pos < 0 ? network.yard : network.road;
+    pos = Math.abs(pos);
+    const e = path.find((e) => pos <= e.offset + e.length) ?? last;
     return { x: e.a.x + e.dx * (pos - e.offset), z: e.a.z + e.dz * (pos - e.offset) };
   };
   const lead = ahead(at + 1.6);
@@ -562,7 +616,7 @@ function tow(
       velocity = -velocity;
     }
   }
-  const route = paths[branch];
+  const route = lanes(s)[branch];
   const last = route[route.length - 1];
   if (progress > last.offset + last.length) {
     progress = last.offset + last.length;
@@ -610,6 +664,7 @@ function credentials(s: RouteOperation) {
   if (s.yardAlarm) return;
   if (s.order === 'rook' || s.order === 'forgery') return 'Show the seizure order';
   if (s.entry === 'escort') return 'Call in the army clerk’s favor';
+  if (s.grainCrew === 'watch') return s.drawing ? undefined : 'Call the Watch · lead him to the blue post';
   if (s.entry === 'watch') return 'Show the Watch supply permit';
   // Grain kept by the mill pays for the ferry. A docket proves whose
   // weapons these are, but the Watch did not supply an escort on this road.
@@ -636,6 +691,7 @@ export function canRecover(s: RouteOperation, p: Point) {
   );
 }
 function choices(s: RouteOperation, p: Point, mounted: boolean): Choice[] {
+  if (s.ferry !== undefined) return [];
   if (s.result || s.loading > 0 || transferring(s)) return [];
   const orders: Choice[] = screenOrders(s, p);
   const crew = s.shipment?.screen;
@@ -658,6 +714,7 @@ function deliveryChoices(s: RouteOperation, p: Point, mounted: boolean): Choice[
   if (s.convoy?.phase === 'hauling' || s.convoy?.phase === 'unloading') return convoyActions(s, p);
   if (s.shipment && s.shipment.owner !== 'sabina') return shipmentActions(s, p);
   const offers: Choice[] = [];
+  const loadPoint = s.riverside ? depotLoad : warehouseLoad;
   function add(key: string, label: string, target: Point, accept: () => void) {
     offers.push({ key, label, target, accept });
   }
@@ -667,13 +724,13 @@ function deliveryChoices(s: RouteOperation, p: Point, mounted: boolean): Choice[
     else add('KeyR', 'Call or mount your horse to lead the cart', target, () => {});
   }
   if (!s.loaded) {
-    if (p.z >= 14.6 && distance(p, warehouseLoad) <= 2.5) {
+    if (p.z >= loadPoint.z - 0.4 && distance(p, loadPoint) <= 2.5) {
       function load() {
         s.loaded = true;
         s.carrying = mounted;
         s.loading = loadSeconds;
       }
-      hitch('Load the weapons · hitch the cart', warehouseLoad, () => {
+      hitch('Load the weapons · hitch the cart', loadPoint, () => {
         load();
         s.message =
           s.entry === 'barricade'
@@ -700,7 +757,7 @@ function deliveryChoices(s: RouteOperation, p: Point, mounted: boolean): Choice[
                             : 'The Watch needs a seizure order.');
       });
       if (s.start === 'verified')
-        add('KeyG', 'Pledge the docket to Sabina’s crew · load for the mill', warehouseLoad, () => {
+        add('KeyG', 'Pledge the docket to Sabina’s crew · load for the mill', loadPoint, () => {
           load();
           s.shipment = pledge('verify');
           s.message =
@@ -712,7 +769,7 @@ function deliveryChoices(s: RouteOperation, p: Point, mounted: boolean): Choice[
           mounted
             ? 'Guard Sabina’s load · hitch for the mill'
             : 'Guard Sabina’s shipment to the mill',
-          warehouseLoad,
+          loadPoint,
           () => {
             load();
             s.shipment = pledge('guard');
@@ -812,7 +869,10 @@ function deliveryChoices(s: RouteOperation, p: Point, mounted: boolean): Choice[
     const papers = credentials(s);
     if (papers)
       add('KeyF', papers, s.inspector, () => {
-        if (s.entry === 'barricade')
+        if (s.grainCrew === 'watch' && s.carrying && !s.order && !s.yardAlarm) {
+          s.drawing = true;
+          s.message = 'The Watch answered your call. Keep the inspector close so the guards can intercept him.';
+        } else if (s.entry === 'barricade')
           inspect(s, 'diverted', 'Your neighbors drew the inspector off the road.');
         else inspect(s, 'cleared', 'The inspector steps aside. The ammunition stays with you.');
       });
@@ -840,7 +900,7 @@ function deliveryChoices(s: RouteOperation, p: Point, mounted: boolean): Choice[
         inspect(s, 'returned', 'He returns the ammunition and tears up the signed pass.');
       });
   }
-  const short = s.inspection === 'seized';
+  const short = s.inspection === 'seized' || !!s.split;
   const price = short ? 4 : 8;
   function finish(result: NonNullable<RouteOperation['result']>, reward: number, message: string) {
     if (s.inspectorLead === 'pledged') {
@@ -917,16 +977,23 @@ function deliveryChoices(s: RouteOperation, p: Point, mounted: boolean): Choice[
       'KeyE',
       pay ? `Trade for a river seal and ${pay} gold` : 'Trade for a river seal',
       merchantHandoff,
-      () =>
+      () => {
+        if (s.grainCrew === 'mill' && s.ferry === undefined) {
+          s.ferry = 0;
+          s.message = 'Stay by the hoist to complete the trade. Riding away brings the crate back.';
+          return;
+        }
         finish(
           'merchant',
           pay,
           'The crew hides the weapons. Your seal opens the river.' +
             (pay ? ` You pocket ${pay} gold.` : ''),
-        ),
+        );
+        delete s.ferry;
+      },
     );
   }
-  const needsOrder = s.start === 'passage' ? !watchAuthorized(s) : !millPays(s);
+  const needsOrder = !s.split && (s.start === 'passage' ? !watchAuthorized(s) : !millPays(s));
   const post = s.start === 'passage' ? eastBend : millPost;
   if (
     needsOrder &&
@@ -950,7 +1017,7 @@ function deliveryChoices(s: RouteOperation, p: Point, mounted: boolean): Choice[
       },
     );
   }
-  if (!s.order && !arrived(s, p, merchantHandoff)) {
+  if (!s.split && !s.order && !arrived(s, p, merchantHandoff)) {
     if (s.rookAvailable && s.start === 'passage' && !atInspection(s, p))
       add('Digit1', 'Rook · use his order to authorize a seizure', watchFork, () => {
         s.rookAvailable = false;
@@ -1058,7 +1125,7 @@ export function routeActions(s: RouteOperation, p: Point, mounted = true): Offer
     } else if (s.entry === 'mill' && target === merchantHandoff && key === 'KeyE') {
       offer.detail =
         s.inspection === 'seized'
-          ? 'Keep the bell quiet for a free family ferry. Without ammunition the crew cannot free Marcus.'
+          ? 'Keep the bell quiet for a free ferry. Without ammunition, the mill crew cannot help your guards rescue Marcus.'
           : s.inspectorLead === 'turned' || s.inspectorLead === 'pledged'
             ? 'Keep the bell quiet for a free family ferry. The inspector can free Marcus at the quay.'
             : 'Keep the bell quiet for a free family ferry. At the quay, send its crew to Marcus instead.';
@@ -1122,14 +1189,24 @@ export function routeObjective(s: RouteOperation, p: Point): Guidance {
     }[s.result];
     return [title, 'Shipment', s.cargo];
   }
+  if (s.ferry !== undefined)
+    return [
+      !arrived(s, p, merchantHandoff)
+        ? 'Return to the hoist to keep the trade alive.'
+        : s.ferry < 1.8
+          ? 'The crew is lowering your crate onto the boat.'
+          : 'Guard the boat until it reaches the far bank.',
+      'Mill hoist',
+      merchantHandoff,
+    ];
   const mill = s.millGuard;
   if (mill?.action === 'buyback')
     return ['He carries the ammunition back to your cart.', 'Mill guard', mill];
   if (s.millGuard?.action === 'close' && s.carrying)
     return [
       canShield(s, p)
-        ? 'G · Drive him off before he reaches the ammunition.'
-        : 'Ride beside the redcoat to shield the wheel.' +
+        ? 'Press G now to drive the redcoat away.'
+        : 'Ride between the redcoat and the wheel, then press G.' +
           (s.rookAvailable && !s.order ? ' Or hold Space for Rook.' : ''),
       'Mill guard',
       s.millGuard,
@@ -1198,6 +1275,16 @@ export function routeObjective(s: RouteOperation, p: Point): Guidance {
       'Sabina',
       sabinaReply,
     ];
+  if (s.riverside && !s.loaded) {
+    const goal = 'Take the weapons cart at the Riverside depot.';
+    if (p.z < depotStreet.z + 3 && Math.abs(p.x - depotStreet.x) > 1.1)
+      return [goal, 'Street turn', depotStreet];
+    if (p.z < depotGate.z - 1 || offCenterAtGate(p, depotGate))
+      return [goal, 'Striped gate', depotGate];
+    if (p.z < depotTurn.z - 0.8 && p.x > depotLoad.x + 3)
+      return [goal, 'Yard turn', depotTurn];
+    return [goal, 'Cart', depotApproach];
+  }
   if ((!s.loaded || s.carrying) && offCenterAtGate(p))
     return ['Back up and line up between the striped posts.', 'Striped gate', warehouseGate];
   if (!s.loaded) {
@@ -1272,13 +1359,13 @@ export function routeObjective(s: RouteOperation, p: Point): Guidance {
         : ['Ride east past the inspector alone to draw him away.', 'Lure him east', eastBend];
     return ['Ride back to the cart and take the reins.', 'Cart', s.cargo];
   }
-  const { branch, progress } = nearest(p);
+  const { branch, progress } = nearest(p, lanes(s));
   const returnToMill =
     s.start === 'intercept' ||
     (s.convoy?.phase === 'stopped' && s.shipment && s.branch === 'road' && progress < s.progress);
   const west =
     returnToMill && branch === 'road' && !arrived(s, p, watchFork)
-      ? (paths.road.find((e) => progress <= e.offset + e.length + 0.65)?.a ?? yardTurn)
+      ? (lanes(s).road.find((e) => progress <= e.offset + e.length + 0.65)?.a ?? yardTurn)
       : null;
   if (canRecover(s, p))
     return [
@@ -1287,6 +1374,12 @@ export function routeObjective(s: RouteOperation, p: Point): Guidance {
       west ?? watchFork,
     ];
   if (s.inspection === 'closing' && s.branch === 'road' && p.z < 4) {
+    if (s.drawing)
+      return [
+        distance(p, watchLine) <= 2.6 ? 'Wait here for the Watch to stop the inspector.' : 'Lead the inspector to the blue post.',
+        'Watch',
+        watchLine,
+      ];
     const goal =
       atInspection(s, p) && credentials(s)
         ? 'Press F before he takes your ammunition.'
@@ -1300,7 +1393,7 @@ export function routeObjective(s: RouteOperation, p: Point): Guidance {
                 : 'Unhitch before the bend. Ride past alone to draw him away.'
             : 'Too close to lure him. Back up or risk your ammunition.';
     if (west) return [goal, 'Mill road', west];
-    return p.x < eastBend.x - 0.6 ? [goal, 'Inspector', eastBend] : [goal, 'Turn', paths.road[3].b];
+    return p.x < eastBend.x - 0.6 ? [goal, 'Inspector', eastBend] : [goal, 'Turn', forkTurn];
   }
   if (arrived(s, p, watchFork))
     return [
@@ -1330,8 +1423,14 @@ export function routeObjective(s: RouteOperation, p: Point): Guidance {
             ? 'Your docket protects the family berth. Reach the mill for half pay.'
             : 'Bring the full load through the yard to the mill for family passage.',
       'Mill road',
-      west ?? paths.mill[0].b,
+      west ?? lanes(s).mill[0].b,
     ];
+  if (s.riverside && branch === 'yard') {
+    const edge = districtPaths.yard.find(e => progress <= e.offset + e.length + 0.65);
+    if (edge?.a === depotExit) return ['Take the cart east to the causeway.', 'Depot exit', depotExit];
+    if (edge?.a === avenue) return ['Ride south to the market.', 'Market', avenue];
+    return ['Ride west. Turn south for the mill or back east for the Watch.', 'Market turn', roadTurn];
+  }
   if (branch === 'yard' || progress < 0.4)
     return [
       s.millGuard?.filed && s.millGuard.action === 'watch' && !s.yardAlarm
@@ -1348,10 +1447,10 @@ export function routeObjective(s: RouteOperation, p: Point): Guidance {
       'Yard turn',
       yardTurn,
     ];
-  const path = paths[branch];
+  const path = lanes(s)[branch];
   const edge = path.find((e) => progress < e.offset + e.length - 0.65) ?? path[path.length - 1];
   const road = branch === 'road';
-  const needOrder = !s.order && (road ? !watchAuthorized(s) : !millPays(s));
+  const needOrder = !s.split && !s.order && (road ? !watchAuthorized(s) : !millPays(s));
   const post = road ? eastBend : millPost;
   const nearPost = distance(p, post) <= 5 && distance(s.cargo, post) <= 7;
   if (mill?.action === 'seized' && !road && nearPost && s.carrying) {
@@ -1388,7 +1487,7 @@ export function routeObjective(s: RouteOperation, p: Point): Guidance {
       ];
   }
   const goal =
-    s.inspection === 'seized' && (!road || s.entry !== 'barricade')
+    s.split ? (road ? 'Supply the army for 4 gold or turn back to the mill.' : 'Take the remaining load to the mill for 4 gold.') : s.inspection === 'seized' && (!road || s.entry !== 'barricade')
       ? road
         ? 'Short load. Army pays 4 gold. The Watch cannot defend the harbor.'
         : 'Missing ammunition. The mill pays at most 4 gold.'
@@ -1430,15 +1529,15 @@ export function stepRoute(
   mounted = true,
 ) {
   if (
-    (s.result && s.sale !== 'abandoned' && s.sale !== 'exchange') ||
+    (s.result && !s.split && s.sale !== 'abandoned' && s.sale !== 'exchange') ||
     !Number.isFinite(dt) ||
     dt < 0 ||
     !Number.isFinite(p.x) ||
     !Number.isFinite(p.z)
   )
     return;
-  leaveYard(s, p);
-  if (action)
+  if (!s.result || !s.split) leaveYard(s, p);
+  if (action && (!s.result || !s.split))
     choices(s, p, mounted)
       .find((a) => a.key === action)
       ?.accept();
@@ -1446,11 +1545,28 @@ export function stepRoute(
   s.remainder += dt;
   const ticks = Math.floor(s.remainder / step + 1e-9);
   s.remainder = Math.max(0, s.remainder - ticks * step);
-  const rider = nearest(p);
+  const rider = nearest(p, lanes(s));
   for (let i = 0; i < ticks; i++) {
     if (s.loading > 0) {
       s.loading = Math.max(0, s.loading - step);
       if (s.loading < 1e-9) s.loading = 0;
+      continue;
+    }
+    if (s.split) advanceCase(s, p, step);
+    if (s.result && s.split) continue;
+    if (s.ferry !== undefined) {
+      if (!arrived(s, p, merchantHandoff)) {
+        s.ferry = Math.max(0, s.ferry - step * 2);
+        if (s.ferry === 0) {
+          delete s.ferry;
+          s.message = 'The crew returned the crate. Bring it back or divert it.';
+        }
+      } else {
+        s.ferry += step;
+        if (s.ferry >= ferrySeconds) {
+          deliveryChoices(s, p, mounted).find(a => a.target === merchantHandoff && a.key === 'KeyE')?.accept();
+        }
+      }
       continue;
     }
     advanceScreen(s, step);

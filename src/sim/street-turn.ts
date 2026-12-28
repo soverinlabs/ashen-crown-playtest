@@ -2,6 +2,7 @@
 // Leave the guard room between the front board and the payroll shafts.
 export const turnLimit = 1.94;
 export const joinedLimit = 2.52;
+const deliveryLine = 2.45;
 export function kitchenTurn() {
   return { travel: 0, across: 0, speed: 0.84, yaw: 0, rolled: 0, guard: 3.7, gripped: true };
 }
@@ -39,6 +40,7 @@ export function rollTurn(
   dt: number,
   aid?: StreetAid,
   limitX = turnLimit,
+  maxSpeed = 1.42,
 ) {
   c.gripped = input.grip;
   // Only the rut across a lane can hold a wedge against the guard.
@@ -49,7 +51,7 @@ export function rollTurn(
     (input.grip && input.push ? 3.35 + (aid?.support ?? 0) * 1.65 : 0) - (contact ? 1.85 : 0);
   const velocity = c.speed + force * dt;
   c.speed = Math.sign(velocity) * Math.max(0, Math.abs(velocity) - dt * (brace ? 6 : 0.55));
-  c.speed = Math.max(-0.72, Math.min(1.42, c.speed));
+  c.speed = Math.max(-0.72, Math.min(maxSpeed, c.speed));
   if (input.grip) {
     // Keep the guard at the front board clear of Helena at the kitchen threshold.
     const limit = Math.asin(Math.min(Math.sin(0.86), (0.65 + c.across) / 1.54));
@@ -110,6 +112,12 @@ function approach(value: number, target: number, step: number) {
 
 type Point = { x: number; z: number };
 export interface StreetEncounter {
+  duty?: {
+    stage: 'work' | 'return' | 'done';
+    shared: boolean;
+    released: boolean;
+    progress: number;
+  };
   phase: 'lift' | 'contest' | 'run' | 'escort' | 'follow' | 'done';
   custody: 'free' | 'held' | 'bound' | 'aboard' | 'escaped';
   stock: 'exposed' | 'safe' | 'taken';
@@ -143,6 +151,7 @@ export interface StreetEncounter {
   stepped: boolean;
   crossing: number;
   nearWheel: boolean;
+  rail: boolean;
 }
 const at = (x: number, z: number): Point => ({ x, z });
 const gap = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -157,18 +166,22 @@ function move(p: Point, target: Point, d: number) {
   p.z += ((target.z - p.z) * d) / r;
   return false;
 }
-export function newStreet(): StreetEncounter {
+export const crateDrop = { x: -260.55, z: 3.23, progress: 0.9 } as const;
+export function newStreet(beforeAttack = false): StreetEncounter {
   return {
+    ...(beforeAttack && {
+      duty: { stage: 'work', shared: false, released: false, progress: 0 },
+    }),
     phase: 'lift',
     custody: 'free',
     stock: 'exposed',
     witness: null,
     follow: null,
-    player: at(-261.9, 1.85),
+    player: beforeAttack ? at(-258.6, crateDrop.z) : at(-261.9, 1.85),
     marcus: at(-260.75, 0.81),
     lead: at(-253, -1.8),
     holder: at(-254.9, 0.35),
-    worker: at(-257.35, 3.77),
+    worker: at(-257.35, beforeAttack ? crateDrop.z : 3.77),
     cart: at(-260.55, 1.85),
     pay: at(-254, 1.8),
     cage: at(-252, 0),
@@ -192,6 +205,7 @@ export function newStreet(): StreetEncounter {
     stepped: false,
     crossing: 0,
     nearWheel: false,
+    rail: false,
   };
 }
 function shift(e: StreetEncounter, phase: StreetEncounter['phase']) {
@@ -212,21 +226,66 @@ function solid(p: Point, e: StreetEncounter, c: KitchenTurn) {
     Math.abs(dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw)) < 0.96
   );
 }
-function gripRange(e: StreetEncounter, c: KitchenTurn) {
+export function gripRange(e: StreetEncounter, c: KitchenTurn) {
   return gap(e.player, shaft(c, -1.35)) < 0.83;
 }
+export function atCrate(e: StreetEncounter) {
+  return gap(e.worker, e.player) <= 1.45;
+}
 export function streetKey(e: StreetEncounter, c: KitchenTurn) {
+  const duty = e.duty;
+  if (duty && duty.stage !== 'done') {
+    if (duty.stage === 'work' && duty.progress < crateDrop.progress && atCrate(e)) {
+      duty.shared = !duty.shared;
+      if (!duty.shared) duty.released = true;
+    }
+    return;
+  }
   if (e.phase === 'done') return;
   if (c.gripped) {
     c.gripped = false;
     e.raised = false;
   } else if (gripRange(e, c)) {
     e.reaching = !e.reaching;
+  } else if (e.follow === 'wheel' && !e.recoil && !e.reaching) {
+    e.raised = true;
+    if (atRail(e) && !guardInReach(e)) {
+      e.nearWheel = side(e.player) === 'near';
+      e.rail = true;
+    }
   } else if (e.custody === 'held' && gap(e.player, e.holder) < 1.16 && !e.recoil) {
     e.raised = true;
   }
 }
+export type Departure = 'aboard' | 'escaped' | 'rail-left' | 'rail-right';
+export type DepartureOrder = `day-depart-${Departure}:${'flour' | 'lost'}:${number}:${number}:${number}:${number}`;
+
+// A player still holding the shafts can let the escort leave. On foot the
+// back of the street is an exit, so a failed reach never forces a retry.
+export function streetDeparture(e: StreetEncounter, c: KitchenTurn): DepartureOrder | undefined {
+  const left = e.phase === 'follow' && !c.gripped && e.player.x <= -262.65;
+  const passed = e.phase === 'follow' && e.follow === 'wheel' && c.gripped && e.cage.x >= -249.91;
+  if (e.phase !== 'done' && !left && !passed) return;
+  if (e.custody !== 'aboard' && e.custody !== 'escaped') return;
+  const result = e.phase === 'done' && e.rail && e.custody === 'aboard'
+    ? e.player.z < 0 ? 'rail-left' : 'rail-right'
+    : e.custody;
+  const cm = (n: number) => Math.round(n * 100);
+  return `day-depart-${result}:${e.stock === 'safe' ? 'flour' : 'lost'}:${cm(c.travel)}:${cm(c.across)}:${cm(c.yaw)}:${cm(e.cage.x + 252)}`;
+}
+
 export function streetLabel(e: StreetEncounter, c: KitchenTurn) {
+  const duty = e.duty;
+  if (duty?.stage === 'work') {
+    if (duty.progress >= crateDrop.progress) return 'Lowering the crate at the kitchen';
+    if (duty.shared) return 'Hold D · Carry it back to the kitchen   E · Let go';
+    if (!atCrate(e)) return 'A · Return to the crate   D · Go to the cart';
+    return 'E · Take the other end   D · Leave it to the porter';
+  }
+  if (duty?.stage === 'return')
+    return duty.progress === 1
+      ? 'Guards coming · The porter is free'
+      : 'Guards coming · The porter is still carrying';
   if (e.phase === 'done')
     return e.custody === 'escaped'
       ? e.follow === 'cross' && e.stock === 'safe'
@@ -234,17 +293,21 @@ export function streetLabel(e: StreetEncounter, c: KitchenTurn) {
         : 'Marcus is clear of the wagon.'
       : e.follow === 'push'
         ? 'Helena kept the flour. Marcus is aboard.'
-        : 'Marcus is aboard. You reached the wheel.';
+        : e.rail
+          ? 'Marcus is aboard. You held the rail.'
+          : 'Marcus is aboard. You reached the wheel.';
   if (e.reaching) return 'Taking the handles · E to stop';
   if (e.phase === 'follow') {
+    if (!c.gripped && e.player.x < -261.4) return 'D · Leave the struggle and continue down the street';
     if (e.follow === 'cross')
       return 'Cover Helena · Block the soldier by the kitchen';
-    if (e.follow === 'wheel')
-      return c.gripped
-        ? 'E · Release the cart to reach the wagon'
-        : e.witness
-          ? 'Reach the unguarded wheel of the cage'
-          : 'Reach either wheel of the cage';
+    if (e.follow === 'wheel') {
+      if (c.gripped) return 'E · Let go to reach Marcus, or let the wagon leave';
+      if (gripRange(e, c)) return 'E · Take the handles';
+      if (e.rail) return 'Hold E · Brace against the guard';
+      if (e.recoil || e.shield > 0.5) return 'Guard blocking · Step away';
+      return atRail(e) ? 'Hold E · Grip the side rail' : 'E · Reach for a wagon rail';
+    }
     if (c.gripped)
       return 'W · Push the last load with ' + (e.custody === 'escaped' ? 'Marcus' : 'the worker');
     return gripRange(e, c) ? 'E · Take the handles' : 'Return to the handles behind the cart';
@@ -253,6 +316,10 @@ export function streetLabel(e: StreetEncounter, c: KitchenTurn) {
     if (c.across < -0.33 && c.yaw < 0 && !c.speed)
       return 'A · Turn away from the wall while pushing';
     if (e.blocked.pay && e.blocked.prison) return 'Worker blocked · A/D steer or E release';
+    if (duty && e.stock === 'exposed' && e.blocked.pay && !e.workerSafe)
+      return duty.progress < 1
+        ? 'Porter busy · S to hold the flour   E to leave the cart'
+        : 'Porter coming · S to hold the flour   E to leave the cart';
     if (e.custody === 'held') return 'E · Leave the cart to break the soldier’s grip';
     if (e.phase === 'lift') return 'W · Push with Marcus   A/D · Steer   E · Let go';
     return 'S · Brace the wheel   E · Leave the handles';
@@ -299,18 +366,70 @@ function walkStreet(e: StreetEncounter, c: KitchenTurn, i: TurnInput, dt: number
   e.speed = gap(before, p) / dt;
 }
 
+// The crate and porter keep moving while Veyra turns to face the guard.
+// Only backing up with the other end gets the porter clear before contact.
+function carryCrate(e: StreetEncounter, i: TurnInput, dt: number) {
+  const d = e.duty!;
+  const lowering = d.progress >= crateDrop.progress;
+  // Set both feet before lowering. A carry step cannot also drop the load.
+  const pace = d.shared && i.steer < 0 ? 0.28 : 0.075;
+  d.progress = lowering
+    ? Math.min(1, d.progress + dt * (1 - crateDrop.progress) / 0.64)
+    : Math.min(crateDrop.progress, d.progress + dt * pace);
+  e.worker.x = crateDrop.x + 3.2 * Math.max(0, 1 - d.progress / crateDrop.progress);
+  if (d.progress === 1) d.shared = false;
+}
+
+function kitchenWork(e: StreetEncounter, c: KitchenTurn, i: TurnInput, dt: number) {
+  const d = e.duty!;
+  const p = e.player;
+  const before = { ...p };
+  c.gripped = false;
+  if (d.progress < 1) carryCrate(e, i, dt);
+  if (d.stage === 'work') {
+    const handle = e.worker.x - 1.25;
+    p.x = d.shared ? approach(p.x, handle, dt * 2.8)
+      : Math.min(handle, p.x + i.steer * dt * 2.8);
+    e.yaw = d.shared || i.steer >= 0 ? Math.PI / 2 : -Math.PI / 2;
+    if (p.x <= -261.9 || d.progress === 1 || e.age >= 5) {
+      d.stage = 'return';
+      if (d.shared) d.released = true;
+      d.shared = false;
+    }
+  } else {
+    const turning = p.x > -261.9;
+    const target = turning ? at(-261.9, crateDrop.z) : shaft(c, -1.35);
+    e.yaw = Math.atan2(target.x - p.x, target.z - p.z);
+    if (move(p, target, dt * 2.8) && !turning) {
+      c.gripped = true;
+      d.stage = 'done';
+      e.age = 0;
+      e.yaw = Math.PI / 2;
+    }
+  }
+  e.speed = gap(before, p) / dt;
+}
+
 function moveLoad(e: StreetEncounter, c: KitchenTurn, a: StreetAid, i: TurnInput, dt: number) {
   const braced = i.grip && i.brace;
   if (i.grip) e.wedged = braced && (e.blocked.pay || e.blocked.prison);
   const helping = e.phase === 'follow' && e.follow === 'push' && a.helper === 1;
-  const force = i.grip && i.push && (e.phase !== 'follow' || helping);
+  // Holding the first push through the arrest should brace the load until a fresh shove.
+  const joined = helping && (!e.duty || a.pushReady);
+  const force = i.grip && i.push && (e.phase !== 'follow' || joined);
+  // Leave room to brake before the handoff, even when the porter joins a rolling cart.
+  const walkingPace = joined ? 1.1 : 1.2;
+  const speedLimit = joined && force
+    ? Math.min(walkingPace, Math.sqrt(5 * Math.max(0, deliveryLine - c.travel)))
+    : walkingPace;
   if (!e.wedged || i.grip)
     rollTurn(
       c,
-      { ...i, push: force, brace: i.brace || (e.follow === 'push' && !helping && i.push) },
+      { ...i, push: force, brace: i.brace || (e.follow === 'push' && !joined && i.push) },
       dt,
       undefined,
       helping ? joinedLimit : turnLimit,
+      e.duty ? speedLimit : undefined,
     );
   else c.speed = 0;
   if (!helping && c.travel > 1.7) {
@@ -335,9 +454,11 @@ function moveLoad(e: StreetEncounter, c: KitchenTurn, a: StreetAid, i: TurnInput
     if (e.stockAge > 0.55) move(e.thief, at(-255.4, 3.25), dt * 1.18);
     if (!i.grip && e.stockAge > 5) e.wedged = false;
   }
-  if (!e.workerSafe && !both && e.phase !== 'lift') {
-    e.workerSafe = move(e.worker, at(-261.6, 3.77), dt * 1.08);
-    if (e.workerSafe && e.stock === 'exposed' && e.blocked.pay && i.grip) e.stock = 'safe';
+  if (e.duty && e.duty.progress < 1) carryCrate(e, i, dt);
+  else if (!e.workerSafe && !both && e.phase !== 'lift') {
+    // Step around the deposited crate before reaching the stock.
+    if (e.worker.z < 3.77) move(e.worker, at(crateDrop.x, 3.77), dt * 1.08);
+    else e.workerSafe = move(e.worker, at(-261.6, 3.77), dt * 1.08);
   }
   if (e.workerSafe && e.stock === 'exposed' && e.blocked.pay && !both && i.grip) e.stock = 'safe';
   a.worker = e.workerSafe ? 1 : Math.max(0, (-257.35 - e.worker.x) / 4.25);
@@ -463,6 +584,78 @@ function struggle(e: StreetEncounter, c: KitchenTurn, a: StreetAid, dt: number) 
   }
 }
 
+// The cage screens the guard's view. Test the segment against its body,
+// including diagonal sightings across the rear corners.
+function seesReach(e: StreetEncounter) {
+  const g = e.lead, p = e.player;
+  if (gap(g, p) > 4.1 || gap(p, e.cage) > 4) return false;
+  let enter = 0, exit = 1;
+  for (const axis of ['x', 'z'] as const) {
+    const radius = axis === 'x' ? 1.25 : 0.72;
+    const offset = g[axis] - e.cage[axis];
+    const delta = p[axis] - g[axis];
+    if (Math.abs(delta) < 1e-6) {
+      if (Math.abs(offset) > radius) return true;
+      continue;
+    }
+    const a = (-radius - offset) / delta, b = (radius - offset) / delta;
+    enter = Math.max(enter, Math.min(a, b));
+    exit = Math.min(exit, Math.max(a, b));
+  }
+  return enter > exit;
+}
+
+function atRail(e: StreetEncounter) {
+  const z = Math.abs(e.player.z - e.cage.z);
+  return Math.abs(e.player.x - e.cage.x) < 0.43 && z > 1.04 && z < 1.54;
+}
+
+function guardInReach(e: StreetEncounter) {
+  return side(e.lead) === side(e.player) && gap(e.lead, e.player) < 1.03;
+}
+
+function guardRail(e: StreetEncounter, c: KitchenTurn, dt: number) {
+  const g = e.lead, p = e.player, x = e.cage.x;
+  const lane = side(p);
+  const reaching = e.raised && !c.gripped && !e.reaching && !e.recoil;
+  if (!reaching) e.rail = false;
+  if (reaching && Math.abs(p.z) >= 1.02 && seesReach(e)) e.witness = lane;
+  if (e.rail) {
+    // Loading the rail alerts the escort even on the screened side.
+    e.witness = lane;
+    move(p, at(x - 0.1, lane === 'near' ? -1.3 : 1.3), dt * 1.8);
+    e.speed = 0;
+  }
+  if (reaching) e.yaw = Math.atan2(x - p.x, -p.z);
+  if (reaching && guardInReach(e) && !e.rail) {
+    e.raised = false;
+    e.recoil = 1;
+  }
+
+  const target = e.witness;
+  const flank = target === 'near' ? -1 : 1;
+  const rear = x - 2.16;
+  let goal = at(x - 1.92, -0.76);
+  if (target) {
+    if (g.z * flank < 1.2) {
+      goal = g.x > rear + 0.02 && g.z * flank < 0
+        ? at(rear, -1.28 * flank)
+        : at(rear, 1.28 * flank);
+    } else {
+      goal = at(x - 0.9, 1.28 * flank);
+    }
+  }
+  const stride = { ...g };
+  move(stride, goal, dt * (e.rail ? 2.85 : 2.15));
+  if (gap(stride, p) >= Math.min(0.58, gap(g, p))) Object.assign(g, stride);
+  const cutoff = guardInReach(e);
+  e.shield = approach(e.shield, cutoff ? 1 : 0, dt * 4);
+  if (e.rail && cutoff && e.shield >= 1) {
+    e.speed = 0;
+    shift(e, 'done');
+  }
+}
+
 function followStreet(e: StreetEncounter, c: KitchenTurn, a: StreetAid, i: TurnInput, dt: number) {
   const free = e.custody === 'escaped';
   const p = e.player;
@@ -472,34 +665,29 @@ function followStreet(e: StreetEncounter, c: KitchenTurn, a: StreetAid, i: TurnI
     move(e.lead, at(-255.8, -2.65), dt * 1.45);
     e.shield = approach(e.shield, 0, dt * 2);
   } else {
-    if (!e.blocked.prison) e.cage.x = Math.min(-249.9, e.cage.x + 0.57 * dt);
+    const previousX = e.cage.x;
+    if (!e.blocked.prison) e.cage.x = Math.min(-249.9, previousX + 0.57 * dt);
+    if (e.rail) p.x = Math.min(-250, p.x + (e.cage.x - previousX));
     e.marcus.x = e.cage.x - 0.13;
-    move(e.holder, at(e.cage.x - 1.85, 0), dt * 1.7);
-    if (e.witness) {
-      move(e.lead, at(e.cage.x - 0.9, e.witness === 'near' ? -1.25 : 1.25), dt * 1.7);
-    } else move(e.lead, at(e.cage.x - 1.92, -0.76), dt * 1.7);
+    if (e.follow === 'wheel') {
+      move(e.holder, at(e.cage.x - 3.0, 0), dt * 1.7);
+      guardRail(e, c, dt);
+    } else {
+      move(e.holder, at(e.cage.x - 1.85, 0), dt * 1.7);
+      if (e.witness) {
+        move(e.lead, at(e.cage.x - 0.9, e.witness === 'near' ? -1.25 : 1.25), dt * 1.7);
+      } else move(e.lead, at(e.cage.x - 1.92, -0.76), dt * 1.7);
+    }
   }
   if (e.follow === 'push') {
     const helper = free ? e.marcus : e.worker;
     const seat = shaft(c, -0.2, -1.04);
-    if (!free && helper.z > seat.z + 0.03) move(helper, at(e.cart.x - 2.45, seat.z), dt * 1.55);
+    if (!free && e.duty && helper.z > 2.6) move(helper, at(-262.15, 2.6), dt * 1.55);
+    else if (!free && helper.z > seat.z + 0.03) move(helper, at(e.cart.x - 2.45, seat.z), dt * 1.55);
     else if (move(helper, seat, dt * 1.55)) a.helper = 1;
     if (!i.push) a.pushReady = true;
-    if (c.gripped && i.push && a.pushReady && a.helper && c.travel >= 2.45) shift(e, 'done');
-  } else if (e.follow === 'wheel') {
-    const watched = e.witness === side(p);
-    e.shield = approach(e.shield, watched && gap(e.lead, p) < 1.25 ? 1 : 0, dt * 4);
-    if (
-      !watched &&
-      !i.grip &&
-      Math.abs(p.x - e.cage.x) < 0.43 &&
-      Math.abs(p.z) > 1.04 &&
-      Math.abs(p.z) < 1.62 &&
-      e.speed > 0.05
-    ) {
-      e.nearWheel = side(p) === 'near';
-      e.yaw = Math.atan2(e.cage.x - p.x, -p.z);
-      e.speed = 0;
+    if (c.gripped && i.push && a.pushReady && a.helper && c.travel >= deliveryLine) {
+      if (e.duty) e.speed = c.speed = 0;
       shift(e, 'done');
     }
   } else if (free && e.follow === 'cross') {
@@ -535,10 +723,11 @@ export function advanceStreet(
     return;
   }
   e.age += dt;
+  if (e.duty && e.duty.stage !== 'done') return kitchenWork(e, c, i, dt);
   e.recoil = approach(e.recoil, 0, dt * 1.8);
-  if (!key) e.raised = false;
+  if (!key) e.raised = e.rail = false;
   moveLoad(e, c, a, i, dt);
-  walkStreet(e, c, i, dt);
+  if (!e.rail) walkStreet(e, c, i, dt);
   if (e.phase === 'lift') {
     a.support = approach(a.support, 1, dt * 1.1);
     Object.assign(e.marcus, shaft(c, -0.2, -1.04));
@@ -549,7 +738,7 @@ export function advanceStreet(
     else struggle(e, c, a, dt);
   }
   if (e.phase === 'escort' || e.follow) {
-    e.raised = false;
+    if (e.follow !== 'wheel') e.raised = false;
     e.pull = approach(e.pull, 0, dt * 4);
   }
   a.age = e.age;

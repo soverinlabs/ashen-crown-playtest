@@ -1,13 +1,13 @@
 import { cityClose, dayEnd, dayReading, lastCall } from '../../sim/ardea-day';
 import type { OperationSave } from './operation-save';
 
-export function dayAccount(run?: OperationSave) {
+export function dayAccount(run?: OperationSave, escaped = false) {
   const port = run?.harbor;
   const cargo = run?.route?.result;
   return [
     port ? 'Port held by the ' + port.city + '.' : 'The army kept the port.',
     port?.message,
-    port?.personal || (run?.state.freed ? 'Marcus is free.' : 'Marcus remains in custody.'),
+    escaped ? 'Marcus is free.' : port?.personal || (run?.state.freed ? 'Marcus is free.' : 'Marcus remains in custody.'),
     !port && 'The families stayed ashore.',
     cargo === 'watch'
       ? 'The Watch took the weapons.'

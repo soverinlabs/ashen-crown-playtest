@@ -1,9 +1,28 @@
 import { cityWalks } from './ardea';
 import { localDress, safeGround, walkable } from './footpaths';
-import { Color, Vector3 } from 'three/webgpu';
+import { Color, Vector3, type Frustum, type Matrix4 } from 'three/webgpu';
 import { habitat, settlements, streamTile, tile, type Island } from './island';
 import { dice, smooth } from './paint';
 import type { FrontierContext } from '../types';
+
+// Test one footpoint per actor. Expand each camera plane by enough for a
+// loaded walker, then include the part of a shadow travelling into that plane.
+// Capping the sum at the old all-directions radius retains the broad rejection.
+export function crowdFrustum(
+  view: Frustum,
+  projection: Matrix4,
+  camera: FrontierContext['camera'],
+  sun: Vector3,
+) {
+  camera.updateMatrixWorld();
+  projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  view.setFromProjectionMatrix(projection, camera.coordinateSystem, camera.reversedDepth);
+  const reach = Math.max(10, 3 / Math.max(0.1, sun.y));
+  for (const plane of view.planes) {
+    const sweep = Math.max(0, -plane.normal.dot(sun)) * reach;
+    plane.constant += Math.min(reach, 4 + sweep);
+  }
+}
 
 export const crowdLimit = 144;
 export const residentsPerSite = (span: number) => (span >= 10 ? span * span * 2 : span * 6);
@@ -101,6 +120,12 @@ function freight(x: number, z: number, y: number) {
   if (zone === 'marsh' || y < 10) return 'fish' as const;
   if (zone === 'forest' || zone === 'alpine') return 'wood' as const;
   return 'grain' as const;
+}
+
+function stopTurn(rest: number, pause: number) {
+  return pause > 2
+    ? 0.5 * (smooth(rest / 0.78) + smooth((rest - pause + 0.78) / 0.78))
+    : smooth(rest / pause);
 }
 
 export function traffic(ctx: FrontierContext, seed: number) {
@@ -358,14 +383,10 @@ export function traffic(ctx: FrontierContext, seed: number) {
       // Face a frontage, settle, then turn back. The return stop is shorter
       // for some people and longer for others, independent of the frame rate.
       const rest = u - leg;
-      const turn =
-        pause > 2
-          ? 0.5 * (smooth(rest / 0.78) + smooth((rest - pause + 0.78) / 0.78))
-          : smooth(rest / pause);
+      const turn = stopTurn(rest, pause);
       const yaw = p.yaw + (sign < 0 ? Math.PI : 0) + Math.PI * turn;
       const settled = p.city || blocked ? 0 : smooth((Math.min(rest, pause - rest) - 0.54) / 0.5);
       p.task = settled * (0.68 + 0.32 * Math.cos(rest * (3 + p.load * 2)));
-      p.glance = settled * Math.sin(2.4 * rest + p.phase);
       if (p.cargo === 'wood') p.bend = 0.05 + 0.08 * p.task;
       else if (p.cargo === 'water' || p.cargo === 'fish') {
         const water = p.cargo === 'water';
@@ -448,6 +469,15 @@ export function traffic(ctx: FrontierContext, seed: number) {
           }
         }
       }
+      // Look into each turn just before the feet pivot. A close pass
+      // takes priority over the job, without changing the route clock.
+      const lead = blocked ? 0 : 3.4 * (stopTurn(rest + 0.26, pause) - turn);
+      const taskLook = settled * Math.sin(2.4 * rest + p.phase);
+      const attention = smooth((2.6 + r - gap) / 1.4);
+      const toHero = (hero.x - px) * Math.cos(yaw) - (hero.z - pz) * Math.sin(yaw);
+      p.glance =
+        (1 - attention) * Math.max(-1, Math.min(1, lead + taskLook)) +
+        attention * Math.tanh(toHero * 2);
       p.pos.set(px, ctx.terrain.heightAt(px, pz), pz);
       grid.civilians.push(p.pos);
       p.seen = true;

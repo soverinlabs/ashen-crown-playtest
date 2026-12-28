@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { newPayroll, payrollYard, startBooking } from '../src/sim/payroll';
+import { payrollScene } from '../src/frontier/world/payroll';
 import { rider } from '../src/frontier/ride/actor';
 import { loadout } from '../src/frontier/ride/gear';
 import { transfer } from '../src/frontier/ride/transfer';
@@ -7,6 +9,7 @@ import { expect, test, vi } from 'vitest';
 import {
   Box3,
   Group,
+  Line3,
   Matrix4,
   Mesh,
   SkinnedMesh,
@@ -18,6 +21,7 @@ import {
 import type { FrontierContext } from '../src/frontier/types';
 import { introHeading, seizure } from '../src/frontier/world/seizure';
 import * as faces from '../src/frontier/world/faces';
+import { slipGrip } from '../src/frontier/flow/guardPledge';
 import { kitchenShot } from '../src/frontier/flow/harbor';
 
 function street(player?: Group) {
@@ -47,7 +51,7 @@ function street(player?: Group) {
   function arm(name: string) {
     return scene.getObjectByName(name + 'Forearm') as Mesh;
   }
-  return { draw, arm, target: target.position, scene };
+  return { draw, arm, target: target.position, scene, introduction: cast.introduction };
 }
 const palm = (arm: Mesh) => arm.localToWorld(new Vector3(0, -0.32, 0.084));
 
@@ -309,7 +313,7 @@ test('Veyra and Marcus track the officer through the street before the arrest', 
   expect(introHeading(45)).toBeCloseTo(1.57);
 });
 
-test('Veyra keeps her free hand low and the skinned palm in contact during the clasp', async () => {
+async function kitchenRider() {
   // Use the shipped skeleton and vertex weights without decoding textures in Node.
   const buffer = readFileSync('public/ride/veyra.glb');
   const length = buffer.readUInt32LE(12);
@@ -325,8 +329,190 @@ test('Veyra keeps her free hand low and the skinned palm in contact during the c
   root.position.set(-256.3, 0, 2.05);
   root.rotation.y = 1.57;
   const pose = await rider(root).finally(() => loader.mockRestore());
-  const { draw, arm } = street(root);
   const mesh = root.getObjectByName('char1') as SkinnedMesh;
+  return { root, mesh, pose, ...street(root) };
+}
+
+test('Veyra takes the guard’s wax or cord and releases without changing her walk pose', async () => {
+  const { root, mesh, pose } = await kitchenRider();
+  // Recorded intake approach, with the slip unfolded, drawn toward records and returned.
+  root.position.set(-191.654, 0, -147.559);
+  root.rotation.y = 2.287;
+  pose(
+    1 / 60,
+    0,
+    0,
+    0,
+    1,
+    0,
+    2,
+    transfer(0),
+    1,
+    'cut',
+    0,
+    loadout(),
+    0,
+    0,
+    0,
+    false,
+    0,
+    undefined,
+    0,
+    false,
+    false,
+  );
+  const grip = slipGrip(mesh)!;
+  const hand = mesh.skeleton.getBoneByName('RightHand')!;
+  const palm = () => hand.localToWorld(new Vector3(0, 8, 0));
+  const idle = palm();
+  const point = (x: number, y: number, z: number) => new Vector3(x, y, z).add(root.position);
+  const top = point(0.572, 1.281, 0.374);
+  for (const [wax, knot] of [
+    [point(0.59, 0.932, 0.429), top],
+    [point(0.28, 1.023, 0.41), point(0.574, 1.307, 0.362)],
+  ]) {
+    grip.pull(wax, knot, 1);
+    expect(palm().distanceTo(wax)).toBeLessThan(0.005);
+  }
+  const cord = new Line3(point(0.799, 0.94, 0.41), top);
+  grip.pull(cord.start, cord.end, 1);
+  expect(palm().distanceTo(cord.closestPointToPoint(palm(), true, new Vector3()))).toBeLessThan(
+    0.005,
+  );
+  expect(palm().distanceTo(cord.start)).toBeGreaterThan(0.05);
+  grip.restore();
+  expect(palm().distanceTo(idle)).toBeLessThan(1e-6);
+  grip.pull(point(3, 1, 0), point(3, 1.3, 0), 1);
+  expect(palm().distanceTo(idle)).toBeLessThan(1e-6);
+});
+
+test('the clerk and Veyra share the case handle through the take stroke and claim', async () => {
+  const { root, mesh, pose } = await kitchenRider();
+  const scene = new Scene();
+  scene.add(root);
+  const s = newPayroll('trade', 4, undefined, false, 'guard');
+  startBooking(s, 0);
+  const { intakeDesk } = payrollYard(s);
+  const position = root.position.set(intakeDesk.x + 0.24, 0, intakeDesk.z + 1.45);
+  const ctx = {
+    scene,
+    time: 1,
+    commander: { position, heading: 0, mounted: false },
+    terrain: { heightAt: () => 0 },
+  } as unknown as FrontierContext;
+  const draw = payrollScene(ctx);
+  const hand = mesh.skeleton.getBoneByName('RightHand')!;
+  for (let i = 0; i < 55; i++) {
+    ctx.time += 1 / 60;
+    if (i === 1) draw.hands.stroke = { work: 'take', lot: -1, amount: 1 };
+    if (i === 26) {
+      draw.hands.stroke = undefined;
+      s.caseOwner = 'player';
+    }
+    draw(s, 1 / 60);
+    root.rotation.y = 0;
+    pose(
+      1 / 60,
+      0,
+      0,
+      0,
+      1,
+      0,
+      ctx.time,
+      transfer(0),
+      1,
+      'cut',
+      0,
+      loadout(),
+      0,
+      0,
+      0,
+      false,
+      0,
+      ctx.handling?.action,
+      ctx.time - (ctx.handling?.start ?? 0),
+      false,
+      false,
+    );
+    draw.syncPurse();
+    if (i < 20) continue;
+    const box = scene.getObjectByName(i < 26 ? 'SignedOrders' : 'RecoveredCase')!;
+    const palm = box.worldToLocal(hand.localToWorld(new Vector3(0, 8, 0)));
+    expect(Math.hypot(palm.x, palm.y)).toBeLessThan(0.005);
+    expect(Math.abs(palm.z)).toBeLessThan(0.09);
+    if (i < 26) {
+      const clerk = scene.getObjectByName('ClerkCaseArm')!;
+      const other = box.worldToLocal(clerk.localToWorld(new Vector3(0, -0.319, 0.084)));
+      expect(other.length()).toBeLessThan(0.005);
+      expect(other.distanceTo(palm)).toBeGreaterThan(0.05);
+    }
+  }
+});
+
+test('Veyra reaches the loaf in frame and lets go when the gesture reverses', async () => {
+  const { root, mesh, pose, introduction, draw, scene } = await kitchenRider();
+  const loaf = scene.getObjectByName('HelenaWarmLoaf') as Mesh;
+  const hand = mesh.skeleton.getBoneByName('RightHand')!;
+  const right = mesh.skeleton.bones.indexOf(hand);
+  const { skinIndex, skinWeight } = mesh.geometry.attributes;
+  const ray = new Raycaster();
+  const point = new Vector3(),
+    center = new Vector3();
+  for (const progress of [0, 0.5, 1, 0]) {
+    const t = 6.18 + progress * 0.72;
+    root.rotation.y = introHeading(t);
+    pose(
+      1 / 20,
+      0,
+      0,
+      0,
+      1,
+      0,
+      t,
+      transfer(0),
+      1,
+      'cut',
+      0,
+      loadout(),
+      0,
+      0,
+      0,
+      false,
+      0,
+      'deliver',
+      (t - 3) * 0.175,
+      false,
+      false,
+    );
+    introduction.loaf = progress;
+    draw(t);
+    root.updateMatrixWorld(true);
+    loaf.getWorldPosition(center);
+    for (const aspect of [16 / 9, 1, 9 / 16, 0.46]) {
+      const camera = new PerspectiveCamera(49, aspect);
+      kitchenShot(camera, t, 0);
+      camera.updateMatrixWorld();
+      for (const obj of [loaf, hand, mesh.skeleton.getBoneByName('Head')!]) {
+        const p = obj.getWorldPosition(point).project(camera);
+        expect(Math.abs(p.x)).toBeLessThan(0.95);
+        expect(Math.abs(p.y)).toBeLessThan(0.48);
+      }
+    }
+    let gap = Infinity;
+    for (let i = 0; i < skinIndex.count; i++) {
+      if (skinIndex.getX(i) !== right || skinWeight.getX(i) <= 0.6) continue;
+      mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld);
+      ray.ray.origin.copy(point);
+      ray.ray.direction.subVectors(center, point).normalize();
+      gap = Math.min(gap, ray.intersectObject(loaf, false)[0]?.distance ?? Infinity);
+    }
+    if (progress === 1) expect(gap).toBeLessThan(0.01);
+    if (progress === 0) expect(gap).toBeGreaterThan(0.1);
+  }
+});
+
+test('Veyra keeps her free hand low and the skinned palm in contact during the clasp', async () => {
+  const { root, mesh, pose, draw, arm } = await kitchenRider();
   const wrist = mesh.skeleton.getBoneByName('LeftHand')!;
   const right = mesh.skeleton.bones.findIndex((b) => b.name === 'RightHand');
   const { skinIndex, skinWeight } = mesh.geometry.attributes;

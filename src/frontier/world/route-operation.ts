@@ -1,3 +1,4 @@
+import {splitCart} from './split-cart';
 import {
   DoubleSide,
   Group,
@@ -10,7 +11,7 @@ import {
 import {
   armyBuyer,
   driverPost,
-  eastBend,
+  eastBend, watchLine,
   saleDuration,
   transferSeconds,
   millPost,
@@ -123,11 +124,13 @@ function roadInspection(
     'escort',
     portraitCopies(ctx.scene)('guard'),
   );
+  const drawSplit=splitCart(ctx,stage,pack,mill);
   mill.root.name = 'MillGuard';
   mill.hand.name = 'MillGuardRight';
   mill.otherHand.name = 'MillGuardLeft';
   stage.add(mill.root);
   let gripTime = 0;
+  let warningArm = 0;
   const rear = new Vector3();
   const axle = new Vector3();
   const driverSeat = new Vector3();
@@ -151,8 +154,8 @@ function roadInspection(
     if (guard) {
       if (reset) mill.resetStride();
       const vec = mill.root.position;
-      const delta = guard.x - vec.x;
-      const moving = !reset && Math.abs(delta) > 1e-5;
+      const delta = guard.x - vec.x,deltaZ=guard.z-vec.z;
+      const moving = !reset && Math.hypot(delta,deltaZ) > 1e-5;
       vec.set(guard.x, ctx.terrain.heightAt(guard.x, guard.z), guard.z);
       // Keep the retreating guard facing the threat as he steps away from the wheel.
       const warning =
@@ -167,7 +170,7 @@ function roadInspection(
           ? -Math.PI / 2 +
             1.36 * smoothstep(inspection === 'returned' ? transferSeconds - age : age, 0.29, 0.7)
           : moving && guard.action !== 'yield'
-            ? (Math.sign(delta) * Math.PI) / 2
+            ? Math.atan2(delta,deltaZ)
             : guard.action === 'close'
               ? -Math.PI / 2
               : Math.atan2(cargo.x - guard.x, cargo.z - guard.z);
@@ -176,7 +179,9 @@ function roadInspection(
         ? facing
         : mill.root.rotation.y +
           Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 14));
-      mill.pose(t + 0.4, moving, guard.action === 'close' ? 1.7 : 1.3 * recoil, 1.64 * recoil);
+      const raised = guard.action === 'close' ? 1.7 : 1.3 * recoil;
+      warningArm = reset ? raised : MathUtils.damp(warningArm, raised, 11, dt);
+      mill.pose(t + 0.4, moving, warningArm, 1.64 * recoil);
       mill.watch(
         rider ? rider.x : cargo.x,
         rider ? rider.z : cargo.z,
@@ -242,7 +247,7 @@ function roadInspection(
     ctx.terrain.solids?.civilians.push(root.position);
 
     // The case hangs over the right wheel, below the lashing and above the rim.
-    if (!cart) return;
+    if (!cart) return drawSplit(s.split,t,dt);
     // This is the same officer waiting behind the warehouse cart. He pushes
     // from the rear and walks round the wheel to collect the loose case.
     const c =
@@ -333,6 +338,7 @@ function roadInspection(
       reach.setFromUnitVectors(palm, target.normalize());
       arm.quaternion.slerp(reach, grip);
     }
+    drawSplit(s.split,t,dt);
   };
 }
 
@@ -499,6 +505,7 @@ export function routeOperationWorld(ctx: FrontierContext) {
     stage.add(root, flag);
 
     const takeCart = id === 'watch' ? watchDetail(ctx, person) : undefined;
+    if (id === 'merchant') person.hand.name = 'MillHoistSignal';
     // Fit the idle stance to the mill or fork grade.
     person.pose(0, false);
     const stance = ['LeftBoot', 'RightBoot'].map((name) => {
@@ -511,6 +518,7 @@ export function routeOperationWorld(ctx: FrontierContext) {
     const paper = new Carving();
     paper.block(0xf6dfaa, 0, 0, 0, 0.255, 0.036, 0.36);
     paper.block(colors[id], 0, 0, 0.021, 0.06, 0.041, 0.336);
+    if (id === 'merchant') paper.beam(0xb31719, [0, -0.026, 0.08], [0, 0.026, 0.08], 0.127);
     paper.beam(brass, [0, -0.037, 0.08], [0, 0.037, 0.08], 0.096);
     const pass = paper.mesh();
     pass.name = id + 'Pass';
@@ -519,6 +527,7 @@ export function routeOperationWorld(ctx: FrontierContext) {
     let lift = 0;
     let sawCart = Infinity;
     let accepted = Infinity;
+    let crate: Object3D | undefined;
 
     return (
       s: RouteOperation | undefined,
@@ -541,7 +550,22 @@ export function routeOperationWorld(ctx: FrontierContext) {
       flag.rotation.x = -0.055 + 0.055 * Math.sin(t * 2.2 + z);
       const p = ctx.commander.position;
       const collecting = id === 'army' && !!s?.sale && !awarded;
-      const approach = (collecting ? s.inspector : s?.cargo) ?? p;
+      // The right hand directs the real lift and reverses with the hoist.
+      // Keep the stamped pass in the other hand until custody actually changes.
+      const ferry = id === 'merchant' ? s?.ferry : undefined;
+      if (ferry !== undefined) crate ??= ctx.scene.getObjectByName('WeaponsCrate');
+      const approach =
+        (ferry !== undefined ? crate?.position : undefined) ??
+        (collecting ? s.inspector : s?.cargo) ??
+        p;
+      const guide =
+        ferry === undefined
+          ? 0
+          : MathUtils.smoothstep(ferry, 0, 0.21) - MathUtils.smoothstep(ferry, 1.44, 1.8);
+      const high =
+        ferry === undefined
+          ? 0
+          : MathUtils.smoothstep(ferry, 0.21, 0.53) - MathUtils.smoothstep(ferry, 1.03, 1.44);
       const distance = Math.hypot(approach.x - u, approach.z - v);
       if (id === 'army')
         root.rotation.y =
@@ -579,25 +603,29 @@ export function routeOperationWorld(ctx: FrontierContext) {
       const refuse = unfed
         ? MathUtils.smoothstep(arrival, 0.12, 0.53) * (1 - MathUtils.smoothstep(distance, 6, 10))
         : 0;
-      if (id !== 'army')
-        root.rotation.y = reset
-          ? facing + side * 0.72
-          : MathUtils.damp(root.rotation.y, facing + side * (0.72 + 1.55 * refuse), 7, dt);
+      if (id !== 'army') {
+        let yaw = facing + side * (0.72 + 1.55 * refuse);
+        if (guide) {
+          const turn = Math.atan2(approach.x - u, approach.z - v) - yaw;
+          yaw += guide * Math.atan2(Math.sin(turn), Math.cos(turn));
+        }
+        root.rotation.y = reset ? yaw : MathUtils.damp(root.rotation.y, yaw, 7, dt);
+      }
       person.pose(
         t + side + z,
         false,
         side > 0 ? lift : 0,
-        side < 0 ? lift : takeCart ? 0.2 : 1.2 * refuse,
+        side < 0 ? lift : takeCart ? 0.2 : 1.2 * refuse + 1.14 * guide + 0.9 * high,
       );
       takeCart?.(undefined, t, 0, 0);
       for (const { hip, height } of stance) hip.position.y = height;
-      const look = MathUtils.smoothstep(arrival, 0, 0.17);
-      const up = MathUtils.smoothstep(arrival, delay, delay + 0.47);
+      const look = Math.max(guide, MathUtils.smoothstep(arrival, 0, 0.17));
+      const up = MathUtils.smoothstep(arrival, delay, delay + 0.47) * (1 - guide);
       person.watch(
         MathUtils.lerp(approach.x, p.x, up),
         MathUtils.lerp(approach.z, p.z, up),
         look * (1 - refuse) * (1 - MathUtils.smoothstep(Math.hypot(p.x - u, p.z - v), 7, 13)),
-        MathUtils.lerp(0.18, ctx.commander.mounted ? -0.18 : 0, up),
+        MathUtils.lerp(0.18 - 0.62 * high, ctx.commander.mounted ? -0.18 : 0, up),
       );
       terrain.solids?.civilians.push(root.position);
     };
@@ -618,9 +646,14 @@ export function routeOperationWorld(ctx: FrontierContext) {
   const fixtures = posts.mesh();
   const patrol = new Group();
   stage.add(patrol);
+  const sentry = actor(colors.watch, 0xc88a65, true, false, 'escort', portrait('guard'));
+  sentry.root.name = 'GrainPostWatch';
+  patrol.add(sentry.root);
+  sentry.root.position.set(watchLine.x, terrain.heightAt(watchLine.x, watchLine.z), watchLine.z);
   const inspect = roadInspection(ctx, patrol, armyInspector(portrait('jailer')), buyer);
   fixtures.castShadow = fixtures.receiveShadow = true;
   stage.add(fixtures);
+  let signalArm = 0;
   let previous: RouteOperation | undefined;
   let elapsed = 0;
   return (s: RouteOperation | undefined, dt: number, cart?: Object3D, preview = false) => {
@@ -635,6 +668,19 @@ export function routeOperationWorld(ctx: FrontierContext) {
     if (!stage.visible) return;
     elapsed += dt;
     for (const draw of receivers) draw(s, elapsed, dt, reset, cart);
+    sentry.root.visible = s?.grainCrew === 'watch';
+    if (s && sentry.root.visible) {
+      const dx = s.inspector.x-watchLine.x, dz = s.inspector.z-watchLine.z;
+      const halt = MathUtils.smoothstep(3-Math.hypot(dx,dz),0,1.9);
+      const facing = Math.atan2(dx, dz);
+      const turn = facing - sentry.root.rotation.y;
+      sentry.root.rotation.y = reset ? facing : sentry.root.rotation.y +
+        Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 9));
+      const wave = s.drawing ? 0.8 + 0.28 * Math.sin(elapsed * 6) : 0;
+      const raised = halt * 1.8 + wave * (1 - halt);
+      signalArm = reset ? raised : MathUtils.damp(signalArm, raised, 9, dt);
+      sentry.pose(elapsed, false, signalArm, halt * 1.3);
+    }
     if (s) inspect(s, elapsed, dt, reset, cart);
   };
 }

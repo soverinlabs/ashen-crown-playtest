@@ -1,27 +1,36 @@
+import { flourDelivery } from './flourDelivery';
+import { guardPledge } from './guardPledge';
+import { streetDirector, prisonView } from './director';
+import { streetGrip } from './streetGrip';
 import { streetPreview } from './journal';
 import { streetKey } from './streetKey';
 import { contestedTurn } from './kitchenTurn';
 import { canRedirect, crossingSeconds, marcusReply, returnSeconds } from '../../sim/ardea';
+import { bookingTicks } from '../../sim/payroll';
 import { serviceNumber } from '../../sim/ardea-evidence';
 import {
   canReadKitchenCopy,
   copyCue,
   handclasp,
   harborEnd,
+  steadyLoaf,
+  streetStart,
+  type IntroSnapshot,
   kitchenCopy,
   readKitchenCopy,
 } from './kitchenCopy';
-import { convoy, pursuitAction, leverBend } from '../../sim/convoy';
+import { convoy, grainRun, grainMove, leftLever, pursuitAction, leverBend } from '../../sim/convoy';
 import { arrestShot, harborFlight, kitchenShot, storyTime } from './harbor';
 import { Group, Vector3, MathUtils } from 'three/webgpu';
 import type { FrontierContext } from '../types';
 import { payWagon, streetLedger, streetPayroll } from '../world/payroll';
-import { escortAt, escortCorner } from '../../sim/street-turn';
+import { escortAt, escortCorner, streetDeparture } from '../../sim/street-turn';
 import { newPayroll, type OpeningEntry } from '../../sim/payroll';
 import {
   cartWage,
   saveKitchen,
   prisonBend,
+  intakeApproach,
   streetCues,
   warehouseChoices,
   warehousePlans,
@@ -40,15 +49,16 @@ import './lastday.css';
 
 // Times follow the physical beats in seizure.draw. Leave the bell and arrest room to play.
 const exchange: [number, number, string, string][] = [
-  [3.3, 6.9, 'Helena · Your mother', 'The army’s taken our flour. They’re coming for Marcus.'],
-  [7, 10.5, 'Veyra', 'Those guards haven’t been paid in weeks.'],
-  [10.7, 14.9, 'Marcus · Your oldest friend', 'See that cart? The army’s holding their pay right here.'],
-  [16.7, 19.8, 'Helena', 'The king’s dead. They’re lowering his flag.'],
-  [20.2, 22.33, 'Marcus', 'Enemy ships in the harbor! Who let them in?'],
-  [23.5, 26.8, 'Officer', 'Clear the road for General Valerius!'],
-  [27, 30.2, 'Helena', 'They’re clearing our street. We need to get out!'],
-  [30.5, 33.7, 'Officer', 'Mark this kitchen. Shut the gate.'],
-  [34, 37.4, 'Marcus', 'Take your hand off that door. They live here.'],
+  [3.1, 6.35, 'Helena · Your mother', 'Veyra, back from the docks already? Steady this for me.'],
+  [6.5, 10.25, 'Veyra · Dockworker', 'They’ve stopped the unloading, Mum. Look at the flag.'],
+  [10.5, 12.08, 'Marcus · Your oldest friend in the Watch', 'Veyra. Here, before they see.'],
+  [12.1, 15.48, 'Marcus', 'I took the pay key. Valerius has our wages.'],
+  [15.55, 19.9, 'Marcus', 'The king died last night. Valerius wants Captain Lucan to hand him the port.'],
+  [20, 22.95, 'Helena', 'Warships. If Lucan gives up Vera, they’ll sail straight in.'],
+  [23.5, 26.8, 'Officer', 'Count the dockhands onto the wagon. One at a time!'],
+  [27, 30.2, 'Helena', 'That last sack is tomorrow’s bread.'],
+  [30.5, 33.7, 'Officer', 'Seize the flour. Post the order on this door.'],
+  [34, 37.4, 'Marcus', 'Let him go. I’m Watch. You’ll have to take me first.'],
   [37.7, 40.3, 'Officer', 'Chain him to the cart.'],
   [41.4, 44.6, 'Marcus', 'Veyra! Stay with your mum!'],
 ];
@@ -99,6 +109,9 @@ export function lastDay(
   const day = () => sim.year.household!.day!;
   const project = (p: { x: number; z: number }, h = 2) =>
     new Vector3(p.x, ctx.terrain.heightAt(p.x, p.z) + h, p.z).project(camera);
+  const viewIntake = prisonView(field, camera);
+  const director = streetDirector(field.parentElement!.querySelector<HTMLElement>('.fr-cinema')!, camera);
+  const showGrip = streetGrip(field.parentElement!.querySelector<HTMLElement>('.fr-cinema')!, turn, project);
   function labelMarcus() {
     const v = scene.marcusHead.project(camera);
     alternative.hidden = Math.abs(v.x) > 0.88 || Math.abs(v.y) > 0.88 || Math.abs(v.z) > 1;
@@ -113,6 +126,21 @@ export function lastDay(
     checkpoint();
     return true;
   };
+  const intakeLead = () => day().leadSource === 'guard' || (day().leadSource === 'marcus' &&
+    !!day().street && !day().street!.free && day().unlockedAt === undefined && convoy(day(), sim.year.tick).parked);
+  const pledge = guardPledge(ctx, field, scene, (result, p) => {
+    if (!streetLive() || distance(p) > 2.35) return;
+    const pos = ctx.commander.position;
+    turnTo(Math.atan2(p.x - pos.x, p.z - pos.z));
+    if (result === 'learn') {
+      const state = convoy(day(), sim.year.tick);
+      if (!state.parked || state.age < 12) return;
+      if (day().stage === 'choice' && p === scene.keyGuard.position && focus === 'follow' &&
+        distance(scene.prisoner) <= 2.35) commit('day-follow');
+      if (convoy(day(), sim.year.tick).canAsk)
+        commit('day-learn', () => { ctx.handling = { action: 'greet', start: ctx.time }; });
+    } else if (day().stage === 'lead' && intakeLead()) intercept(result);
+  }, () => !!day().street && convoy(day(), sim.year.tick).intakeTicks * 60 >= bookingTicks);
   const rescue = streetKey(ctx, scene, player, commit);
   let handoff: { from: Vector3; aim: Vector3; fov: number; start: number } | undefined;
   const reply = document.createElement('div');
@@ -159,17 +187,24 @@ export function lastDay(
   });
   const caption = document.createElement('div');
   caption.className = 'ard-caption';
+  const loaf = steadyLoaf();
   const clasp = handclasp();
-  const greeting = document.createElement('button');
-  greeting.type = 'button';
-  greeting.className = 'ard-clasp-mark';
-  greeting.innerHTML = 'Hold <kbd>E</kbd> or click to take Marcus’s hand';
   const copy = kitchenCopy(() => readKitchenCopy(sim));
+  const actions = { loaf, clasp, copy };
+  type Contact = keyof typeof actions;
   const mark = document.createElement('button');
   mark.type = 'button';
   mark.className = 'ard-copy-mark';
-  const readMark = '<span>Hold <kbd>E</kbd> or click to read the notice</span>';
-  mark.innerHTML = readMark;
+  mark.setAttribute('aria-keyshortcuts', 'E');
+  const hintGrip = document.createElement('span');
+  mark.append(hintGrip);
+  const skip = document.createElement('button');
+  skip.type = 'button';
+  skip.className = 'ard-skip-view ard-skip-intro';
+  skip.textContent = 'Skip introduction';
+  const decline = document.createElement('button');
+  decline.type = 'button';
+  decline.className = 'ard-skip-view ard-decline';
   const paper = document.createElement('div');
   paper.className = 'ard-kitchen-copy';
   paper.setAttribute('role', 'status');
@@ -179,118 +214,163 @@ export function lastDay(
       <em>The ink has been scraped away.</em>
       Look for ${serviceNumber} in the clerk’s case.
     </div>`;
-  greeting.hidden = mark.hidden = paper.hidden = true;
-  field.parentElement!.querySelector('.fr-cinema')!.append(caption, greeting, mark, paper);
-  const door = ctx.scene.getObjectByName('HelenaKitchen')
-    ? { x: -256.54, z: 6.067 }
-    : { x: -257.2, z: 5.48 };
+  mark.hidden = paper.hidden = skip.hidden = decline.hidden = true;
+  field.parentElement!.querySelector('.fr-cinema')!.append(caption, mark, paper, skip, decline);
+  const hand = new Vector3();
+  let active: Contact | undefined;
+  let idle = 0;
+  let skipped = false;
+  let writeIntro = false;
   let inputs: AbortController | undefined;
-  let passedMarcus = false;
-  let greetingAge = 0;
-  let focusMark = false;
-  function startPull(button: HTMLButtonElement, action: ReturnType<typeof handclasp>) {
+  let drag: { id: number; y: number } | undefined;
+
+  function release() {
+    if (active) actions[active].release();
+    drag = undefined;
+  }
+  function closeContact() {
+    release();
+    inputs?.abort();
+    active = undefined;
+    mark.hidden = decline.hidden = true;
+    writeIntro = true;
+  }
+  skip.onclick = () => {
+    skipped = true;
+    closeContact();
+  };
+  decline.onclick = () => {
+    if (!active) return;
+    actions[active].settle(false);
+    closeContact();
+  };
+  function offerIntro(kind: Contact) {
+    active = kind;
+    idle = 0;
+    writeIntro = true;
+    const action = actions[kind];
+    mark.dataset.contact = kind;
+    mark.hidden = decline.hidden = false;
+    mark.disabled = false;
+    const instruction = kind === 'loaf' ? 'Draw the loaf down to steady it'
+      : kind === 'clasp' ? 'Draw Marcus’s hand down to yours'
+      : 'Pull down the loose corner';
+    hintGrip.textContent = instruction + ' · or hold E';
+    mark.setAttribute('aria-label', instruction);
+    decline.textContent = kind === 'loaf' ? 'Leave it with Mum' : kind === 'clasp' ? 'Pass by' : 'Leave unread';
     inputs = new AbortController();
     const { signal } = inputs;
-    button.hidden = false;
-    if (button === greeting) button.focus({ preventScroll: true });
-    else focusMark = true;
-    button.onclick = () => action.click();
-    button.onkeydown = (e) => {
-      if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
-    };
-    window.addEventListener(
-      'keydown',
-      (e) => {
-        if (e.code !== 'KeyE' || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
-        if (document.querySelector('dialog[open]')) return;
-        e.preventDefault();
-        action.hold(true);
-      },
-      { signal },
-    );
-    window.addEventListener(
-      'keyup',
-      (e) => {
-        if (e.code === 'KeyE') action.hold(false);
-      },
-      { signal },
-    );
-    window.addEventListener('blur', action.release, { signal });
-    document.addEventListener('visibilitychange', action.release, { signal });
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || document.querySelector('dialog[open]')) return;
+      if (e.code === 'Escape') return decline.click();
+      if (mark.disabled || !(e.code === 'KeyE' || (e.target === mark && ['Space', 'Enter'].includes(e.code)))) return;
+      e.preventDefault();
+      action.hold(true);
+    }, { signal });
+    window.addEventListener('keyup', (e) => {
+      if (['KeyE', 'Enter', 'Space'].includes(e.code)) action.hold(false);
+    }, { signal });
+    window.addEventListener('blur', release, { signal });
+    document.addEventListener('visibilitychange', release, { signal });
   }
+  mark.onpointerdown = (e) => {
+    if (!active || !e.isPrimary || e.button !== 0) return;
+    e.preventDefault();
+    mark.setPointerCapture(e.pointerId);
+    drag = { id: e.pointerId, y: e.clientY };
+    actions[active].pull(0);
+  };
+  const dragDistance = () => Math.max(36, Math.min(92, innerHeight * 0.11));
+  mark.onpointermove = (e) => {
+    if (!active || !drag || drag.id !== e.pointerId) return;
+    actions[active].pull((e.clientY - drag.y) / dragDistance());
+  };
+  mark.onpointerup = (e) => {
+    if (!active || !drag || drag.id !== e.pointerId) return;
+    // Preserve a complete swipe even when both endpoints arrive in one frame.
+    if (!mark.disabled && e.clientY - drag.y >= dragDistance()) {
+      actions[active].pull(1);
+      drag = undefined;
+    } else release();
+  };
+  mark.onpointercancel = mark.onlostpointercapture = (e) => {
+    if (e.pointerId === drag?.id) release();
+  };
+
   function advanceIntro(seconds: number, dt: number) {
     if (turn.live || turn.returning) return seconds;
-    if (day().turn?.aid) {
-      passedMarcus = true;
-      seconds = Math.max(seconds, copyCue);
-    }
-    if (clasp.waiting && !passedMarcus && !document.querySelector('dialog[open]')) {
-      greetingAge += dt;
-      if ((greetingAge >= 3 && !clasp.progress) || walkStart !== undefined) {
-        clasp.release();
-        inputs?.abort();
-        greeting.hidden = true;
-        passedMarcus = true;
-      }
-    }
-    const action = clasp.taken || passedMarcus ? copy : clasp;
-    const button = action === clasp ? greeting : mark;
-    if (action.waiting && document.querySelector('dialog[open]')) {
-      action.release();
+    if (day().turn) return Math.max(seconds, streetStart) + dt;
+    if (skipped) return streetStart;
+    if (document.querySelector('dialog[open]')) {
+      release();
       return seconds;
     }
-    if (copy.waiting) {
+    const kind = loaf.result === null ? 'loaf' : clasp.result === null ? 'clasp' : 'copy';
+    const action = actions[kind];
+    if (kind === 'copy' && active) {
       const p = ctx.commander.position;
-      const readable = canReadKitchenCopy(door.x - p.x, door.z - p.z);
-      if (!readable) copy.release();
-      if (mark.disabled === readable) {
-        mark.disabled = !readable;
-        mark.innerHTML = readable
-          ? readMark
-          : '<span>WASD · Return to the red cross on the kitchen door</span>';
-      }
+      const door = scene.introContact('copy', hand);
+      mark.disabled = !canReadKitchenCopy(door.x - p.x, door.z - p.z);
+      if (mark.disabled) release();
     }
     const next = action.advance(seconds, dt);
-    if (action.waiting && button.hidden && !(action === clasp && walkStart !== undefined))
-      startPull(button, action);
-    if (clasp.waiting) greeting.style.setProperty('--grip', clasp.progress * 100 + '%');
-    if (action.taken && !button.hidden) {
-      inputs?.abort();
-      button.hidden = true;
-      if (action === copy) {
-        paper.classList.add('ard-read');
-      }
+    if (action.waiting && !active) offerIntro(kind);
+    if (active) {
+      idle = action.engaged || action.progress ? 0 : idle + dt;
+      if (action.taken) closeContact();
+      else if (idle >= 5.5 || walkStart !== undefined) decline.click();
     }
+    if (copy.result === false) return streetStart;
     return next;
+  }
+  function snapshot(seconds: number) {
+    if (turn.live) return turn.snapshot();
+    if (day().turn || seconds >= streetStart) return;
+    return { intro: active ? actions[active].cue : seconds, loaf: loaf.result, clasp: clasp.result, copy: copy.result };
+  }
+  function resumeIntro(data: IntroSnapshot | ReturnType<typeof turn.snapshot>) {
+    if (!data || typeof data !== 'object') return 0;
+    if (!('intro' in data)) {
+      if (!turn.resume(data)) return 0;
+      director.resume(turn.encounter);
+      return streetStart;
+    }
+    if (!Number.isFinite(data.intro) || data.intro < 0 || data.intro > streetStart) return 0;
+    for (const key of ['loaf', 'clasp', 'copy'] as const) {
+      const value = data[key];
+      if (value !== null && (typeof value !== 'boolean' || data.intro < actions[key].cue)) return 0;
+      if (value === null && data.intro > actions[key].cue) return 0;
+    }
+    if (data.copy && day().evidence?.sources.kitchen !== serviceNumber) return 0;
+    for (const key of ['loaf', 'clasp', 'copy'] as const) {
+      const value = data[key];
+      if (value !== null) actions[key].settle(value);
+    }
+    previousTime = storyTime(data.intro);
+    return data.intro;
   }
   function showCopy(time: number) {
     const age = time - copyCue;
-    if (age < 0 || (age >= 4.15 && paper.hidden)) return;
-    paper.hidden = !copy.progress || age >= 4.15;
-    if (!copy.waiting && paper.hidden) return;
-    const v = project(door, 1.26);
+    paper.hidden = !copy.progress || age >= 4.15 || skip.hidden;
+    if (!active && paper.hidden) return;
+    const v = scene.introContact(active ?? 'copy', hand).project(camera);
     const x = (1 + v.x) * 50;
     const y = (1 - v.y) * 50;
-    mark.style.setProperty('--offset', 50 - x + 'vw');
     mark.style.left = x + '%';
     mark.style.top = y + '%';
-    if (focusMark) {
-      focusMark = false;
-      mark.focus({ preventScroll: true });
-    }
+    mark.style.setProperty('--offset', MathUtils.clamp(x, 26, 74) - x + 'vw');
+    mark.style.setProperty('--grip', (active ? actions[active].progress : 0) * 100 + '%');
+    if (paper.hidden) return;
+    paper.classList.toggle('ard-read', copy.taken);
     const p = MathUtils.smoothstep(copy.progress, 0, 1);
-    // Keep the rotated paper inside the frame even on a small landscape phone.
-    // The posted warning is on the right next to Helena. Keep her face and
-    // the arrest in view while the player handles the paper.
-    const left =
-      camera.aspect < 1 ? 50 : Math.min(50, Math.max(13, (175 / window.innerWidth) * 100));
-    paper.style.left = MathUtils.lerp(x, left, p) + '%';
-    paper.style.top = MathUtils.lerp(y, camera.aspect < 1 ? 24 : 26, p) + '%';
+    paper.style.left = MathUtils.lerp(x, 50, p) + '%';
+    paper.style.top = MathUtils.lerp(y, 53, p) + '%';
     paper.style.transform = `translate(-50%, -50%) rotate(${16 * p - 19}deg) scale(${0.08 + 0.92 * p})`;
     paper.style.opacity = String((1 - MathUtils.smoothstep(age, 3.65, 4.15)) * Math.min(1, 3 * p));
   }
   const escortArrival = 23;
   let previousTime = 0;
+  let pendingDeparture: ReturnType<typeof streetDeparture>;
   let walkStart: number | undefined;
   let stepView: { from: Vector3; facing: typeof camera.quaternion } | undefined;
   function cinema(
@@ -299,9 +379,14 @@ export function lastDay(
     audio: Pick<ReturnType<typeof import('./sound').sound>, 'claim' | 'street'>,
   ) {
     const street = turn.live ? turn.encounter : undefined;
+    const duty = street?.duty;
+    const working = duty && duty.stage !== 'done';
     if (street && turn.live) {
       // Continue resumes the physical attempt, including any stock already lost.
-      const point = street.phase + ':' + street.custody;
+      const crossing = street.follow === 'wheel' && street.phase === 'follow'
+        ? [street.witness, street.lead.z < 0, street.rail].join(':')
+        : '';
+      const point = [street.phase, street.custody, crossing, duty?.stage, duty?.shared, duty?.released].join(':');
       if (streetCheckpoint !== point) {
         streetCheckpoint = point;
         checkpoint();
@@ -316,11 +401,17 @@ export function lastDay(
       walkStart = ctx.time;
       checkpoint();
     }
-    const t = day().turn?.aid ? 45 : Math.min(45, storyTime(time));
+    if (writeIntro && !turn.live) {
+      writeIntro = false;
+      checkpoint();
+    }
+    const t = day().turn?.aid ? 45 : Math.min(45, storyTime(day().turn ? time : Math.min(time, copyCue)));
+    scene.introduction.loaf = loaf.progress;
+    scene.introduction.passedHand = clasp.result === false;
     const walkable = t >= escortArrival || walkStart !== undefined;
-    if (t >= escortArrival) turn.restore();
+    if (!turn.live && t >= escortArrival) turn.restore();
     else if (walkable) turn.contactsAtTurn();
-    scene.draw(t, walkable, turn.live ? turn.aid : undefined, turn.body, street, turn.guard);
+    scene.draw(t, walkable, turn.live ? turn.aid : undefined, turn.body, street, turn.guard, director.costAge);
     const at = day().decoyAt;
     if (at !== undefined && previousTime < at + 0.001 && t >= at + 0.001) audio.street('whistle');
     if (t < 45) {
@@ -333,30 +424,26 @@ export function lastDay(
     previousTime = t;
     const line = turn.live || day().turn?.aid ? undefined : exchange.find(([start, end]) => t >= start && t < end);
     actFaces(ctx.scene, t, line);
-    if (turn.live) wages.visible = true;
+    if (turn.live) streetCrew.visible = wages.visible = !working;
     if (turn.live || day().turn) stageWages(t);
     if (walkable && wages.visible) ctx.terrain.solids?.wagon(wages.position, contacts, false);
     const label =
-      turn.live || turn.returning
-        ? street?.phase === 'done' ? turn.label() + ' · End of street preview' : turn.label()
-        : time < harborEnd
-          ? 'Ardea · The harbor'
+      duty && street?.phase !== 'done' ? '' : turn.live || turn.returning
+        ? turn.label()
+        : time < 8
+          ? 'Vera · Port of Ardea'
           : (line?.[3] ?? '');
     caption.classList.toggle('ard-lift', turn.live);
     if ((caption.firstChild?.nodeValue ?? '') !== label) {
       caption.textContent = label;
-      if (streetPreview && street?.phase === 'done') {
-        const back = document.createElement('a');
-        back.className = 'fr-mode-link';
-        back.href = location.pathname;
-        back.textContent = 'Back to campaign';
-        caption.append(back);
-      }
-      if (line) caption.dataset.speaker = line[2];
+      if (time < 8) caption.dataset.speaker = 'Veyra · Dockworker';
+      else if (line) caption.dataset.speaker = line[2];
       else delete caption.dataset.speaker;
     }
     if (turn.live) {
-      const speech = !street || street.age > 3.5 ? ''
+      const speech = street?.follow === 'push' && turn.aid.helper && street.phase === 'follow' && turn.cart.speed < 0.15
+        ? (street.custody === 'aboard' ? 'Porter' : 'Marcus') + ' · I’ve got this side. Push again!'
+        : working || !street || street.age > 3.5 ? ''
         : street.phase === 'lift' ? 'Mum · Help Marcus get our flour through!'
         : street.phase === 'contest' ? street.age < 1.45
           ? 'Officer · Watch! Seize the flour.'
@@ -368,6 +455,7 @@ export function lastDay(
         : '';
       if (caption.dataset.speaker !== speech) caption.dataset.speaker = speech;
     }
+    skip.hidden = time >= streetStart || !!day().turn;
     if (time < harborEnd) return harbor(time);
     ctx.mode = 'cinematic';
     camera.fov = 49 - 4 * copy.progress * (1 - MathUtils.smoothstep(time - copyCue, 0, 0.8));
@@ -379,7 +467,16 @@ export function lastDay(
       camera.position.set(x + slide, yard + d * pitch, z - d);
       camera.lookAt(x, yard + height, z);
     }
-    if (street) {
+    if (street && working) {
+      // Keep the counter, cart handles and both ends of the load in view.
+      const span = Math.max(4.5, 8 / camera.aspect);
+      const focus = MathUtils.smoothstep(street.player.z, 1.85, 3.23);
+      const x = MathUtils.lerp(-256.65, (street.player.x + street.worker.x) / 2, focus);
+      const z = MathUtils.lerp(0.12, 2.85, focus);
+      const d = MathUtils.lerp(Math.max(6.1, 10.9 / camera.aspect), span, focus);
+      camera.position.set(x + d * 0.65, yard + d * (1.48 - 0.6 * focus), z - d);
+      camera.lookAt(x, yard + 0.9, z);
+    } else if (street) {
       // Look across the arrest instead of lining up the two soldiers behind Veyra.
       const span = Math.max(6.1, 10.9 / camera.aspect);
       // Track the escort, then the player closing the gap. Keep the road axis
@@ -428,12 +525,25 @@ export function lastDay(
       const walking = walkStart === undefined ? 0 : ctx.time - walkStart;
       arrestShot(camera, t, yard, ctx.commander.position, walking, scene.marcusPosition);
     }
-    if (!street && t >= 20 && t < 23 && walkStart === undefined) harborFlight(camera, time);
+    if (!street && (time < 8 || (t >= 20 && t < 23)) && walkStart === undefined) harborFlight(camera, time);
+    // Hiding the grip releases pointer capture. Preserve the choice made on that frame.
+    pendingDeparture ??= street && streetDeparture(street, turn.cart);
+    const departure = pendingDeparture;
+    director.frame(street, !!departure, ctx.time, yard, scene.marcusPosition);
+    caption.hidden = director.blocking;
     camera.updateMatrixWorld();
+    showGrip(!!street && !departure && !director.blocking);
     showCopy(time);
-    if (t < 45 || (day().turn?.aid && time < 55)) return;
+    if (director.blocking) return;
+    if (!departure && (t < 45 || (day().turn?.aid && time < 55))) return;
     if (!day().arrestSeen)
-      commit('day-street', () => {
+      commit(departure ?? 'day-street', () => {
+        if (departure) {
+          pendingDeparture = undefined;
+          turn.finish();
+          // Even zero cart speed takes control away from the walking controller.
+          ctx.handling = undefined;
+        }
         const from = camera.position.clone();
         const aim = camera
           .getWorldDirection(new Vector3())
@@ -480,20 +590,64 @@ export function lastDay(
     placeCrew(ctx.time);
   }
   const contacts = Array.from({ length: 8 }, () => new Vector3());
-  const street = { payroll, follow: scene.prisoner, deal: officer, home: cartHandle };
-  const opportunities = Object.keys(street) as (keyof typeof street)[];
+  const mother = { x: -258.15, z: 3.3 };
+  const street = { payroll, follow: scene.prisoner, deal: officer, home: cartHandle, flour: mother };
+  const choices = Object.keys(street) as (keyof typeof street)[];
+  function available(key: keyof typeof street) {
+    const result = day().street;
+    return key === 'flour' ? result?.flour
+      : !result?.free || (key !== 'follow' && key !== 'payroll');
+  }
   let focus: keyof typeof street = 'follow';
+  const canDeliver = () => streetLive() && day().stage === 'choice' && focus === 'flour' &&
+    !!day().street?.flour && !ctx.commander.mounted && distance(mother) <= 2.35;
+  const flour = flourDelivery(ctx, scene, field, canDeliver, () => canDeliver() &&
+    commit('day-flour', () => {
+      const {x,z} = ctx.commander.position;
+      turnTo(Math.atan2(mother.x - x, mother.z - z));
+      ctx.handling = { action: 'workshop', start: ctx.time };
+    }));
+  let openedStreet = false;
   // The pay wagon starts in reach. Keep the arrest in focus until the player acts.
   let inspecting = true;
+  let lastX: number | undefined, lastZ: number | undefined;
   function lookAround() {
-    focus = opportunities[(opportunities.indexOf(focus) + 1) % opportunities.length];
+    const options = choices.filter(available);
+    focus = options[(options.indexOf(focus) + 1) % options.length];
     inspecting = true;
   }
   function objective() {
     const { stage } = day();
-    const { canHear, canAsk, blocked, canBlock, stopped, parked } = convoy(day(), sim.year.tick);
+    const { canHear, canAsk, blocked, canBlock, stopped, parked, intakeTicks } = convoy(day(), sim.year.tick);
+    const booked = !!day().street && intakeTicks * 60 >= bookingTicks;
     if (stage === 'choice' && day().arrestSeen) {
+      const result = day().street;
+      if (result && !openedStreet) {
+        openedStreet = true;
+        if (result.flour) focus = 'flour';
+        else if (result.free) focus = 'home';
+      }
+      if (focus === 'flour')
+        return [mother, result?.free ? 'Marcus is free · Flour saved' : 'Marcus detained · Flour saved',
+          'Offer the flour to keep the kitchen. The last load will be gone.',
+          'Trade flour for the kitchen', 'day-flour'] as const;
       const [title, detail, verb] = streetCues[focus];
+      if (focus === 'follow' && result && day().trailedAt !== undefined && !parked)
+        return [scene.prisoner, 'Marcus saw you at the rail',
+          'The guard knows your side. Reach the other wheel to hear Marcus.',
+          'Take up the pursuit', 'pursue'] as const;
+      if (focus === 'follow' && result && !result.free) {
+        const path = intakeApproach(ctx.commander.position);
+        if (path && (parked || scene.prisoner.x > ctx.commander.position.x + 3 ||
+            (ctx.commander.position.z < -3 && distance(scene.prisoner) > 4))) {
+          return [path.point, 'Follow Marcus', path.cue, '', ''] as const;
+        }
+        if (parked && ctx.commander.position.x > -229.15)
+          return [scene.prisoner, 'Riverside prison · Intake',
+            booked ? 'The gate closed. Ask the escort for the prison list.'
+              : 'The clerk is searching the queue. Reach the escort before Marcus goes inside.',
+            'Check on Marcus', 'follow'] as const;
+      }
       if (focus === 'follow' && distance(scene.prisoner) > 2.35) {
         const bend = prisonBend(ctx.commander.position);
         if (bend)
@@ -505,7 +659,7 @@ export function lastDay(
             '',
           ] as const;
       }
-      return [street[focus], title, detail, verb, focus] as const;
+      return [street[focus], result?.free ? 'Marcus is free · ' + title : title, detail, verb, focus] as const;
     }
     if (
       blocked &&
@@ -588,19 +742,22 @@ export function lastDay(
         return [
           officer,
           'Keep our home',
-          'Return and ' + saveKitchen + '. Marcus stays in custody.',
+          'Return and ' + saveKitchen + (day().street?.free ? '. Marcus is free.' : '. Marcus stays in custody.'),
           'Discuss the price',
           'day-pay',
         ] as const;
       case 'follow': {
         if (parked) {
-          const outside = ctx.commander.position.x < -230;
+          const outside = !day().street && ctx.commander.position.x < -230;
+          const path = day().street && !outside && intakeApproach(ctx.commander.position);
+          if (path) return [path.point, 'Follow Marcus', path.cue, '', ''] as const;
           return [
             outside ? post : scene.keyGuard.position,
-            'Riverside prison · Intake',
+            outside ? 'Ask at the checkpoint' : 'Riverside prison · Intake',
             outside
               ? 'They’ve stopped Marcus at intake. Ask the guard at the barrier about his transfer.'
-              : 'Marcus is still chained to the cart. Speak to the guard beside him.',
+              : booked ? 'Marcus is in holding. Ask for his transfer record.'
+                : 'Marcus is still chained to the cart. Speak to the guard beside him.',
             'Ask about Marcus',
             'day-learn',
           ] as const;
@@ -692,11 +849,14 @@ export function lastDay(
     const task = objective();
     if (!task || lifting) return;
     const [p, , , , action] = task;
-    if (!action || distance(p) > 2.35) return;
+    if (!action || (action !== 'pursue' && distance(p) > 2.35)) return;
     if (action === 'key' || action === 'lock') return rescue.take(action === 'lock');
+    if (action === 'day-flour') return;
     if (action === 'payroll') return intercept();
-    if (action === 'follow') {
-      commit('day-follow', () => face(1.61));
+    if (action === 'follow' || action === 'pursue') {
+      const atIntake = day().street && convoy(day(), sim.year.tick).parked;
+      const { x, z } = ctx.commander.position;
+      commit('day-follow', () => face(atIntake ? Math.atan2(p.x - x, p.z - z) : 1.61));
       return;
     }
     if (
@@ -712,13 +872,7 @@ export function lastDay(
       return;
     }
     if (action === 'day-grip') return wagon.take();
-    if (action === 'day-learn' && convoy(day(), sim.year.tick).parked) {
-      face(Math.atan2(p.x - ctx.commander.position.x, p.z - ctx.commander.position.z));
-      commit(action, () => {
-        ctx.handling = { action: 'greet', start: ctx.time };
-      });
-      return;
-    }
+    if (action === 'day-learn' && convoy(day(), sim.year.tick).parked) return;
     if (action === 'deal' || action === 'day-accept' || action === 'day-learn' || action === 'day-pay') {
       const { x, z } = ctx.commander.position;
       face(Math.atan2(p.x - x, p.z - z));
@@ -744,7 +898,6 @@ export function lastDay(
       }, true);
     }
   }
-  const mother = { x: -258.15, z: 3.3 };
   const alley = { x: -264.98, z: 6.5 };
   const familyStop = () => (day().stage === 'safe' ? alley : family);
   function faceRecipient(feed: boolean) {
@@ -787,7 +940,7 @@ export function lastDay(
       d.rationsAt !== undefined ||
       d.toldHelenaAt !== undefined ||
       d.listedAt !== undefined ||
-      d.releasedAt !== undefined ||
+      (d.releasedAt !== undefined && !d.street?.free) ||
       d.familyAt !== undefined
     )
       return;
@@ -806,11 +959,12 @@ export function lastDay(
     return d.stage === 'safe' && d.arrestSeen && !d.grainOrder && scene.paymentComplete;
   }
   function grainOrder(code: string) {
+    const {x,z}=ctx.commander.position;
     if (code !== 'KeyR' && code !== 'KeyT') return false;
     if (
       streetLive() &&
       distance(lever) <= 2.35 &&
-      commit(code === 'KeyR' ? 'day-grain-watch' : 'day-grain-mill')
+      commit(`day-grain-${code === 'KeyR' ? 'watch' : 'mill'}:${Math.round(x*100)}:${Math.round(z*100)}`)
     ) {
       const p = ctx.commander.position;
       turnTo(Math.atan2(lever.x - p.x, lever.z - p.z));
@@ -826,8 +980,66 @@ export function lastDay(
   ) {
     const d = day();
     const crossing = route === 'passage';
+    const run = route === 'safe' ? grainRun(d, sim.year.tick) : undefined;
+    if (run && run.phase !== 'lost' && run.phase !== 'recovered' && !(run.phase === 'protected' && run.age >= 10)) {
+      const { x, z } = ctx.commander.position;
+      const cx = Math.round(x * 100), cz = Math.round(z * 100);
+      if (visible && streetLive() && grainMove(d, sim.year.tick, cx / 100, cz / 100))
+        commit(`day-grain-at:${cx}:${cz}`);
+      const covering = run.phase === 'cover';
+      const mill = d.grainOrder === 'mill';
+      const around = mill && covering && x < -229.6;
+      const goal = around ? {x: -230, z: 3.65} : covering ? run.cover : run.landing;
+      const dist = distance(goal);
+      const bearing = Math.atan2(goal.x-x,goal.z-z) - Math.PI/2 + yaw;
+      const arrow = ['↑','↖','←','↙','↓','↘','→','↗'][Math.round(bearing * 4/Math.PI + 8) % 8];
+      const protectedLoad = run.phase === 'protected';
+      activeStep = undefined;
+      target = ctx.toSim(goal);
+      card.hidden = !visible;
+      alternative.hidden = true;
+      field.classList.toggle('ard-active', visible);
+      reply.textContent = '';
+      const v = project(goal, 1.65);
+      pointer.hidden = !visible || protectedLoad || Math.abs(v.x) > .94 || Math.abs(v.y) > .91 || Math.abs(v.z)>1;
+      pointer.style.left = (1+v.x)*50+'%';
+      pointer.style.top = (1-v.y)*50+'%';
+      const recall = covering && run.age < 5 && distance(lever) <= 2.35;
+      const holding = covering && dist <= 1.12 && leftLever(d, cx / 100, cz / 100);
+      const title = protectedLoad
+        ? mill ? 'The mill gets the grain' : 'The Watch gets the grain'
+        : covering ? 'Protect the porter' : 'Recover half the grain';
+      const instruction = protectedLoad
+        ? mill
+          ? 'Take the weapons cart to the mill. A full load earns 8 gold and a ferry for the families.'
+          : 'Take the weapons cart down the army road. The Watch will help you stop the inspector.'
+        : around
+          ? 'Go around the end of the red rail. Get between the guard and the porter.'
+          : holding
+            ? 'Stay here to block the guard while the porter lifts the sack.'
+            : covering
+              ? 'Stand at the gold marker to stop the guard from taking the sack.'
+              : 'The guard seized the sack. Meet the porter at the marker to save one family crossing.';
+      // Moving a few centimetres changes the distance, not the instruction or button.
+      const html = '<strong>' + title + '</strong>' + instruction +
+        (protectedLoad ? '' : '<b data-bearing></b>') +
+        (recall ? '<button class="ard-look" type="button" data-recall><kbd>R</kbd> ' +
+          (d.grainFee ? 'Recall the driver without a refund' : 'Recall the driver to change the order') +
+          '</button>' : '');
+      if (last !== html) {
+        card.innerHTML = last = html;
+        const button = card.querySelector<HTMLButtonElement>('[data-recall]');
+        if (button) button.onclick = () => offer('KeyR');
+      }
+      const bearingLine = card.querySelector<HTMLElement>('[data-bearing]');
+      if (bearingLine) {
+        const label = holding ? 'Hold your position' : arrow + ' · ' + dist.toFixed(1) + ' m';
+        if (bearingLine.textContent !== label) bearingLine.textContent = label;
+      }
+      return;
+    }
     if (route === 'safe' && grainControl()) {
-      const impounded = convoy(d, sim.year.tick).impounded;
+      const impounded = !d.grainFee && convoy(d, sim.year.tick).impounded;
       const dist = distance(lever);
       target = ctx.toSim(lever);
       activeStep = undefined;
@@ -847,23 +1059,23 @@ export function lastDay(
       ];
       const watch =
         impounded && sim.year.realms.player.gold < 2
-          ? 'The guard wants 2 gold. You can still send the grain back.'
-          : '<b><button type="button" class="ard-look" data-grain="KeyR"><kbd>R</kbd> Supply Watch · ' +
+          ? 'You need 2 gold to supply the Watch. You can still return the grain to the mill.'
+          : '<b><button type="button" class="ard-look" data-grain="KeyR"><kbd>R</kbd> Supply the Watch · ' +
             (impounded ? '2 gold' : 'permit') +
-            '</button></b>Clear the army road. Deliver a full load with proof to keep guards at port.';
+            '</button></b>The Watch can stop the inspector. Bring proof and a full load to keep guards at the port.';
       const html =
         '<strong>' +
-        (impounded ? 'The guard seized Livia’s grain' : 'Get Livia’s grain past the guard') +
+        (impounded ? 'Who gets Livia’s grain?' : 'Get Livia’s grain past the guard') +
         '</strong>' +
         (dist > 2.35
-          ? 'Reach the gate lever. Supply the Watch or trade with the mill.<b>' +
+          ? 'Reach the gate lever to choose who gets the grain. Protect the porter once he sets out.<b>' +
             arrow +
             ' · ' +
             Math.round(dist) +
             ' m</b>'
           : watch +
             '<b><button type="button" class="ard-look" data-grain="KeyT"><kbd>T</kbd> Return grain to the mill</button></b>' +
-            'Evade inspection. Deliver arms to the mill for 8 gold and a family ferry.');
+            'Protect the ammunition on the mill road. A full delivery earns 8 gold and a ferry for the families.');
       if (last !== html) {
         card.innerHTML = last = html;
         for (const button of card.querySelectorAll<HTMLButtonElement>('[data-grain]')) {
@@ -880,7 +1092,7 @@ export function lastDay(
       ? through && (d.wagonBrake === 'jam' ? scene.armyBlocked : scene.armyThrough)
       : route === 'safe'
         ? d.arrestSeen
-          ? !!d.grainOrder && sim.year.tick - d.grainReleasedAt! >= 6
+          ? !!run
           : scene.paymentComplete
         : age >= 3 && (d.unlockedAt !== undefined || convoy(d, sim.year.tick).parked);
     activeStep = target = undefined;
@@ -891,7 +1103,7 @@ export function lastDay(
       reply.textContent = '';
       if (!visible || !streetLive()) return;
       if (route === 'safe' && d.grainOrder) {
-        intercept(d.grainOrder);
+        intercept(run?.phase === 'protected' ? d.grainOrder : run?.phase === 'recovered' ? 'recovered' : 'impounded');
         return;
       }
       if (crossing && d.wagonBrake) {
@@ -900,6 +1112,17 @@ export function lastDay(
       }
       if (route === 'lead' && d.unlockedAt !== undefined) {
         intercept(d.coveredAt !== undefined ? 'expose' : 'records');
+        return;
+      }
+      if (route === 'lead' && intakeLead()) {
+        const point = !d.street && ctx.commander.position.x < -230 ? post : scene.keyGuard.position;
+        if (distance(point) <= 2.35) pledge.show(point, true);
+        else {
+          pledge.hide();
+          card.hidden = false;
+          card.textContent = 'Return to the intake guard to finish the transfer.';
+          last = '';
+        }
         return;
       }
       showChoices(route);
@@ -942,7 +1165,9 @@ export function lastDay(
               d.leadSource === 'marcus' ? 'Marcus' : 'Guard',
               d.leadSource === 'marcus'
                 ? 'The guard at the warehouse saw them put our names on those crates!'
-                : 'Hide the shipment. Two gold and I let Marcus go.',
+                : d.street && convoy(d, sim.year.tick).intakeTicks * 60 >= bookingTicks
+                  ? 'The inner gate’s shut. The clerk has his key and the list.'
+                  : 'Bring me the seal and two gold before they lock him in.',
             ]
           : route === 'safe'
             ? [
@@ -957,7 +1182,8 @@ export function lastDay(
                     ? 'Take the weapons to the mill for a ferry and 8 gold.'
                     : 'The gate guard is about to seize Livia’s grain. Get to the lever.',
                 'Helena',
-                'They’re shipping Marcus out with the weapons. Get to the warehouse!',
+                d.street?.free ? 'Marcus got away. The weapons are still at the warehouse!'
+                  : 'We kept the kitchen, but we’re out of flour. Get to the gate lever!',
               ]
             : [
                 through ? 'Mum is through' : 'Wagon parked',
@@ -969,7 +1195,8 @@ export function lastDay(
                     ? 'Watch Mum pass. The army will try to follow.'
                     : 'Watch the guard lift the bar for Mum. The army goes next.',
                 'Helena',
-                'I saw the list! They’re shipping Marcus out with the warehouse weapons.',
+                d.street?.free ? 'Marcus got away. Keep the army off our road.'
+                  : 'I saw the list! They’re shipping Marcus out with the warehouse weapons.',
               ];
     if (visible && (!crossing || through)) {
       if (speaker === 'Marcus') labelMarcus();
@@ -1293,7 +1520,7 @@ export function lastDay(
       return step(
         safe ? alley : family,
         'The family can eat',
-        'Marcus is still in custody. Bring the guard 4 food to free him.',
+        d.street?.free ? 'Marcus got out, too.' : 'Marcus is still in custody. Bring the guard 4 food to free him.',
       );
     if (food < 4 && (familyFed || d.releasedAt !== undefined)) {
       fruit ??= (ctx.shops ?? []).flatMap((shop) => {
@@ -1359,6 +1586,10 @@ export function lastDay(
       return true;
     }
     const step = warehouseRoute();
+    if (step && step !== 'lever' && step.route === 'safe' && day().grainOrder && code === 'KeyR' && !card.hidden && streetLive() && distance(lever) <= 2.35) {
+      commit('day-grain-recall');
+      return true;
+    }
     if (step && step !== 'lever' && grainControl() && !card.hidden) return grainOrder(code);
     if (step && step !== 'lever') return code === 'KeyR' || code === 'KeyT';
     // Receipts share this card, but never accept input for the next task.
@@ -1453,6 +1684,8 @@ export function lastDay(
     return true;
   }
   function update(visible: boolean, yaw: number) {
+    if (!visible || !streetLive() || plans.isOpen()) pledge.hide();
+    if (!visible || plans.isOpen() || !canDeliver()) flour.hide();
     if (plans.isOpen()) return plans.update();
     if (handoff) {
       const u = MathUtils.smoothstep(ctx.time - handoff.start, 0, 0.85);
@@ -1471,7 +1704,10 @@ export function lastDay(
     }
     wagon.update(visible);
     turn.restore();
-    scene.draw(45, true, undefined, turn.body);
+    scene.draw(45, true, undefined, turn.body, undefined, turn.guard);
+    const result = day().street;
+    viewIntake(visible && !!result && !result.free && !ctx.commander.mounted &&
+      (day().stage === 'follow' || (day().stage === 'choice' && focus === 'follow')), ctx.time, ctx.commander.position);
     rescue.update(visible && streetLive());
     if (!deskPlaced && day().evidence?.sources.kitchen) {
       streetLedger(ctx, scene.group, day().evidence);
@@ -1481,12 +1717,24 @@ export function lastDay(
     if (wages.visible) {
       if (day().turn) stageWages();
       ctx.terrain.solids?.wagon(wages.position, contacts, ctx.commander.mounted);
-      // Keep an inspected target until reached. Otherwise favor close interactions.
-      if (!inspecting && distance(street[focus]) > 2.35)
-        for (const key of opportunities)
-          if (distance(street[key]) <= 2.35 && distance(street[key]) < distance(street[focus]))
-            focus = key;
+      // Walking into reach can reveal a different job. Looking around never commits it.
+      const { x, z } = ctx.commander.position;
+      const moved = lastX !== undefined && (lastX !== x || lastZ !== z);
+      lastX = x;
+      lastZ = z;
       if (distance(street[focus]) <= 2.35) inspecting = false;
+      else if (day().street ? moved && !lifting
+        : !inspecting && !(focus === 'follow' && day().trailedAt !== undefined)) {
+        let closest = 2.35;
+        for (const key of choices) {
+          if (key === focus || !available(key)) continue;
+          const range = distance(street[key]);
+          if (range <= closest) {
+            focus = key;
+            closest = range;
+          }
+        }
+      }
     }
     actFaces(ctx.scene, 45 + sim.year.tick + sim.alpha);
     // A sighting on the approach and one at the barrier establish a continuous trail.
@@ -1515,7 +1763,11 @@ export function lastDay(
     }
     const { resolved, stage, began, shipment, paidAt } = day();
     const step = warehouseRoute();
-    if (step && step !== 'lever') return afterStreet(step.route, step.age, visible, yaw);
+    if (step && step !== 'lever') {
+      if (visible && streetLive() && step.route === 'lead' && intakeLead() &&
+          distance(scene.keyGuard.position) <= 2.35) pledge.frame();
+      return afterStreet(step.route, step.age, visible, yaw);
+    }
     if (visible && stage === 'safe' && afterPayment()) return;
     if (distance(mother) > 3) kitchenHidden = false;
     if (distance(workers) > 4) supperHidden = false;
@@ -1687,6 +1939,21 @@ export function lastDay(
       'ard-lift',
       !card.hidden && stage === 'home' && !ctx.commander.mounted && distance(cartHandle) <= 2.35,
     );
+    if (!card.hidden && task?.[4] === 'day-flour' && canDeliver()) {
+      card.hidden = true;
+      pledge.hide();
+      flour.show();
+      return;
+    }
+    flour.hide();
+    const guardInReach = task?.[4] === 'follow' && day().street && distance(scene.keyGuard.position) <= 2.35;
+    if (!card.hidden && task && (task[4] === 'day-learn' || guardInReach) && convoy(day(), sim.year.tick).parked &&
+      distance(task[0]) <= 2.35 && streetLive()) {
+      card.hidden = true;
+      pledge.show(guardInReach ? scene.keyGuard.position : task[0], false);
+      return;
+    }
+    pledge.hide();
     if (card.hidden) return;
     let html = '';
     if (task) {
@@ -1697,7 +1964,7 @@ export function lastDay(
           stage === 'home' ||
           task[4] === 'key' ||
           task[4] === 'lock' ||
-          (stage === 'choice' && focus === 'home')) &&
+          (stage === 'choice' && (focus === 'home' || focus === 'flour'))) &&
         ctx.commander.mounted &&
         dist <= 2.35;
       const pos = ctx.commander.position;
@@ -1749,13 +2016,13 @@ export function lastDay(
                       : '<kbd>R</kbd> Keep holding · Taking grip'
                     : next && !action && dist <= 2.35
                       ? ''
-                      : action && dist <= 2.35
+                      : action && (dist <= 2.35 || task[4] === 'pursue')
                         ? stage === 'choice' || task[4] === 'key' || task[4] === 'lock'
                           ? '<button type="button" class="ard-act"><kbd>R</kbd> ' +
                             action +
                             '</button>'
                           : '<kbd>R</kbd> ' + action
-                        : (transit ? 'Esc to hide　' : 'Arrows to move　') +
+                        : (transit ? 'Esc to hide　' : day().street ? 'WASD or arrows　' : 'Arrows to move　') +
                           arrow +
                           ' ' +
                           (dist < 1 ? dist.toFixed(1) : Math.round(dist)) +
@@ -1820,8 +2087,13 @@ export function lastDay(
   }
   return {
     turn,
+    director,
+    snapshot,
+    resumeIntro,
+    get loafAccepted() { return !!loaf.progress; },
+    get greetingAccepted() { return !!clasp.progress; },
     walkAtArrest() {
-      if (turn.live && turn.encounter) return false;
+      if (turn.encounter || (!day().turn && !turn.live)) return false;
       if (previousTime < escortArrival && !turn.leaveHandles()) return false;
       if (previousTime < escortArrival)
         stepView ??= { from: camera.position.clone(), facing: camera.quaternion.clone() };
@@ -1837,11 +2109,12 @@ export function lastDay(
       scene.retire(savedElapsed, trade);
       turn.retain();
     },
+    prisoner: scene.prisoner,
     streetElapsed: scene.streetElapsed,
     crossing(dt: number, crew?: Parameters<typeof scene.crossing>[1]) {
       turn.restore();
       if (scene.retained)
-        scene.crossing(document.hidden || document.querySelector('dialog[open]') ? 0 : dt, crew);
+        scene.crossing(document.hidden || document.querySelector('dialog[open]') ? 0 : dt, crew, turn.body, turn.guard);
     },
     prepare() {
       const { group } = scene;
@@ -1862,8 +2135,13 @@ export function lastDay(
       };
     },
     act,
+    restorePledge: pledge.restore,
     update,
     offer,
+    canOrderGrain(code: string) {
+      return (code === 'KeyR'||code === 'KeyT') && !card.hidden && warehouseRoute() && warehouseRoute() !== 'lever' &&
+        grainControl() && streetLive() && distance(lever) <= 2.35;
+    },
     target: () => target,
     recall() {
       deferred = undefined;

@@ -1169,6 +1169,33 @@ export async function mount(ctx: FrontierContext) {
         recoverPosition(terrain.island, pos, terrain.heightAt);
         recoverPosition(terrain.island, horse.position, terrain.heightAt);
       }
+      mounted = data.mounted === true || (travelTest && data.loanMounted === true);
+      // Old saves can be inside the new intake, outside the island lot registry.
+      const door = ctx.scene.getObjectByName('PrisonIntake')?.position;
+      if (door) {
+        const clearIntake = (p: Vector3, radius: number) => {
+          const cx = door.x + 1.5;
+          const dx = Math.abs(p.x - cx), dz = Math.abs(p.z - door.z);
+          if (Math.max(dx, dz) > 1.69 + radius) return;
+          if (Math.max(dx, dz) > 1.5 && grid.free(p.x, p.z, radius, 0)) return;
+          // Leave the camera room to see a rider facing away from the eaves.
+          const gap = 3.15 + radius;
+          const exits = [
+            [cx + gap, door.z], [cx - gap, door.z],
+            [cx, door.z + gap], [cx, door.z - gap],
+          ];
+          const distance = ([x, z]: number[]) => Math.hypot(p.x - x, p.z - z);
+          for (const [x, z] of exits.sort((a, b) => distance(a) - distance(b))) {
+            if (!grid.free(x, z, radius, 0) || ground(x, z) < water(x, z)) continue;
+            if (!mounted && p === horse.position && Math.hypot(pos.x - x, pos.z - z) < 1.1) continue;
+            p.set(x, ground(x, z), z);
+            return true;
+          }
+        };
+        const moved = clearIntake(pos, mounted ? 0.65 : 0.32);
+        if (mounted && moved) horse.position.copy(pos);
+        else clearIntake(horse.position, 0.65);
+      }
       // Restoring a ride can also restart the robbery mid-stride.
       gait.phase = 0;
       speed = alt = vertical = 0;
@@ -1177,7 +1204,6 @@ export async function mount(ctx: FrontierContext) {
       route.length = 0;
       ctx.commander.heading = travelAngle = facing = data.facing;
       horseHeading = data.horseHeading;
-      mounted = data.mounted === true || (travelTest && data.loanMounted === true);
       hasHorse = mounted || data.hasHorse !== false || (travelTest && !ctx.sim.year.household?.day);
       ctx.commander.mounted = mounted;
       seat = ctx.commander.saddleRise = Number(mounted);

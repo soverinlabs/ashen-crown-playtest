@@ -549,3 +549,181 @@ test.each(['records', 'trade'] as const)(
     );
   },
 );
+
+test('a departing escort cannot be rewound by delaying pursuit or loading the street', () => {
+  const { act, skip, reload, day, road } = street();
+  const leave = 'day-depart-aboard:lost:0:0:0:210';
+  expect(act(leave)).toBeNull();
+  expect(day().evidence).toBeUndefined();
+  expect(road().prisonX).toBeCloseTo(-249.9);
+  skip(18);
+  reload();
+  expect(act(leave)).toBeTruthy();
+  expect(act('day-flour')).toBeTruthy();
+  expect(act('day-follow')).toBeNull();
+  // At the former roadside stop the escort is still approaching the bend.
+  expect(road().parked).toBe(false);
+  const before = road().prisonX;
+  skip(9);
+  reload();
+  expect(road().prisonX).toBeGreaterThan(before);
+  expect(road().parked).toBe(false);
+  skip(94);
+  reload();
+  expect(road().precinct).toMatchObject({ x: -190, z: -149 });
+  expect(road().parked).toBe(true);
+  expect(act('day-trail')).toBeTruthy();
+  expect(act('day-learn')).toBeNull();
+  reload();
+  expect(day().leadSource).toBe('guard');
+});
+
+test('escape and kitchen stock survive Continue without a second rescue or payment', () => {
+  const { act, reload, day, player } = street();
+  const gold = player().gold;
+  expect(act('day-depart-escaped:flour:253:0:0:0')).toBeTruthy();
+  expect(act('day-depart-escaped:flour:110:70:32:0')).toBeNull();
+  reload();
+  expect(act('day-follow')).toBeTruthy();
+  expect(act('day-flour')).toBeNull();
+  expect(act('day-flour')).toBeTruthy();
+  expect(day().street?.flour).toBe(false);
+  expect(day().releasedAt).toBeDefined();
+  expect(day().stage).toBe('safe');
+  expect(player().gold).toBe(gold);
+  reload();
+  expect(act('day-grain-watch')).toBeNull();
+});
+
+test('contact carries forward the witnessed side without releasing Marcus', () => {
+  const { act, skip, reload, day, road } = street();
+  expect(act('day-depart-rail-left:flour:0:0:0:207')).toBeTruthy();
+  expect(act('day-depart-rail-left:lost:0:0:0:207')).toBeNull();
+  expect(act('day-follow')).toBeNull();
+  skip(12);
+  reload();
+  expect(day().releasedAt).toBeUndefined();
+  expect(road().canHear).toBe(true);
+  expect(act('day-hear-left')).toBeTruthy();
+  expect(act('day-hear-right')).toBeNull();
+  expect(day().leadSource).toBe('marcus');
+});
+
+test.each(['watch', 'mill', 'barricade', 'escort'] as const)(
+  'an escape before the wagon carries into %s without granting a warehouse witness',
+  entry => {
+    const run = newPayroll(entry, 4, undefined, false, undefined, undefined, true);
+    expect(run.freed).toBe(true);
+    expect(run.crewWait).toBeUndefined();
+    expect(run.crewTicks).toBeUndefined();
+    expect(run.evidence).toBeUndefined();
+  },
+);
+
+test('withdrawal keeps custody and spends the cart wage once, even across Continue', () => {
+  const { act, skip, reload, day, road, player } = street();
+  const gold = player().gold;
+  expect(act('day-depart-aboard:lost:0:0:0:18')).toBeNull();
+  expect(act('day-flour')).toBeTruthy();
+  expect(act('day-lift')).toBeTruthy();
+  skip(18);
+  reload();
+  // At the former roadside stop the escort is still approaching the bend.
+  expect(road().parked).toBe(false);
+  const before = road().prisonX;
+  skip(10);
+  reload();
+  expect(road().prisonX).toBeGreaterThan(before);
+  expect(road().parked).toBe(false);
+  skip(94);
+  reload();
+  expect(road().precinct).toMatchObject({ x: -190, z: -149 });
+  expect(road().parked).toBe(true);
+  expect(player().gold).toBe(gold);
+  expect(act('day-home')).toBeNull();
+  expect(act('day-lift')).toBeNull();
+  reload();
+  expect(player().gold).toBe(gold + 8);
+  expect(act('day-lift')).toBeTruthy();
+  expect(act('day-pay')).toBeNull();
+  reload();
+  expect(act('day-pay')).toBeTruthy();
+  expect(player().gold).toBe(gold - 2);
+  expect(day().street).toMatchObject({ free: false, flour: false });
+  expect(day().stage).toBe('safe');
+  expect(act('day-grain-mill')).toBeNull();
+  reload();
+  expect(day().grainOrder).toBe('mill');
+});
+
+test('turn the driver back without double charging or earning two favors', () => {
+  const { act, skip, day, reload, player } = street();
+  for (const action of ['day-copy', 'day-street', 'day-home', 'day-lift', 'day-pay'] as const)
+    expect(act(action)).toBeNull();
+  skip(12);
+  for (const order of ['watch','mill'] as const) {
+    expect(act(`day-grain-${order}`)).toBeNull();
+    expect(player().gold).toBe(0);
+    skip(1);
+    expect(act('day-grain-recall')).toBeNull();
+  }
+  expect(act('day-grain-watch')).toBeNull();
+  skip(5);
+  expect(act('day-grain-recall')).toBeTruthy();
+  expect(act('day-grain-at:-22630:46')).toBeTruthy();
+  expect(act('day-grain-at:-23086:100')).toBeNull();
+  reload();
+  expect(day().grainSaved).toBe('protected');
+  skip(6);
+  expect(act('day-grain-at:-23340:271')).toBeTruthy();
+});
+
+test.each([10, 22])('unloading recovery at tick %i preserves custody and the late deadline', (age) => {
+  const { act, skip, day, reload, player } = street();
+  for (const action of ['day-copy', 'day-street', 'day-home', 'day-lift', 'day-pay','day-grain-mill'] as const)
+    expect(act(action)).toBeNull();
+  skip(7);
+  expect(act('day-grain-at:-22630:46')).toBeTruthy();
+  expect(act('day-grain-at:-22574:-466')).toBeTruthy();
+  skip(age-7);
+  reload();
+  expect(act('day-grain-at:-23340:271')).toBeTruthy();
+  expect(!act('day-grain-at:-22574:-466')).toBe(age === 10);
+  expect(act('day-grain-at:-22574:-466')).toBeTruthy();
+  reload();
+  expect(day().grainSaved).toBe(age === 10 ? 'recovered' : undefined);
+  expect(day().arrestSeen).toBe(true);
+  expect(player().gold).toBe(2);
+});
+
+test.each([[-23221,170,10],[-23086,100,5]])('idling at %i,%i cannot claim a sack after Continue', (x,z,age)=>{
+  const {act,skip,day,reload}=street();
+  for(const action of ['day-copy','day-street','day-home','day-lift','day-pay'] as const)
+    expect(act(action)).toBeNull();
+  expect(act(`day-grain-watch:${x}:${z}`)).toBeNull();
+  skip(age);
+  reload();
+  expect(act(`day-grain-at:${x}:${z}`)).toBeTruthy();
+  expect(day().grainSaved).toBeUndefined();
+  expect(act(age===5?'day-grain-at:-23166:100':'day-grain-at:-23340:271')).toBeNull();
+});
+
+test('reading the family copy survives the street turn exactly once', () => {
+  const { act, reload, day } = street();
+  expect(act('day-copy')).toBeNull();
+  const copy = day().evidence?.sources.kitchen;
+  expect(copy).toBeDefined();
+  expect(act('day-depart-aboard:lost:0:0:0:18')).toBeNull();
+  reload();
+  expect(day().evidence?.sources.kitchen).toBe(copy);
+  expect(act('day-copy')).toBeTruthy();
+});
+
+test('walking past the posted order does not grant the service number', () => {
+  const { act, reload, day } = street();
+  expect(act('day-street')).toBeTruthy();
+  expect(act('day-turn-0:0:0')).toBeNull();
+  expect(act('day-street')).toBeNull();
+  reload();
+  expect(day().evidence).toBeUndefined();
+});

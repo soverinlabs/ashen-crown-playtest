@@ -191,7 +191,7 @@ export function harborCommand(ctx: FrontierContext, panel: HTMLElement, replay: 
     }
     goal.textContent = done ? state.personal : text;
     const entry = source.route.entry;
-    const home = entry === 'watch' || entry === 'mill';
+    const home = entry === 'watch' || entry === 'mill' || entry === 'impounded' || entry === 'recovered';
     const crossing = entry === 'escort' || entry === 'barricade';
     const origin = home
       ? 'Mum kept the kitchen.'

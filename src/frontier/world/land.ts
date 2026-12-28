@@ -17,6 +17,7 @@ import {
   TextureLoader,
 } from 'three/webgpu';
 import {
+  bumpMap,
   color,
   float,
   mix,
@@ -31,6 +32,7 @@ import {
   cameraPosition,
 } from 'three/tsl';
 import { span, keeps, woods, SEASON } from '../../sim/year';
+import { districtX, districtZ } from '../../sim/intake-road';
 import { landings, moorings } from './ferries';
 import { bands } from './bands';
 import { landRules } from '../../sim/land';
@@ -278,7 +280,7 @@ function map(ctx: FrontierContext) {
     const index = (Math.floor(1024 + north * 2.5) * 2048 + Math.floor(1024 + east * 2.5)) * 4;
     return onlyRoad ? pixels[index] : Math.max(pixels[index], pixels[index + 1], pixels[index + 3]);
   };
-  const litter = (east: number, north: number, radius: number) => {
+  const litter = (east: number, north: number, radius: number, strength = 1) => {
     const centerX = Math.round(1024 + east * 2.5);
     const centerZ = Math.round(1024 + north * 2.5);
     const extent = Math.ceil(radius * 2.5);
@@ -287,7 +289,7 @@ function map(ctx: FrontierContext) {
         const weight = 1 - (row * row + col * col) / (extent * extent);
         if (weight <= 0 || centerX + col < 0 || centerX + col >= 2048) continue;
         const index = ((centerZ + row) * 2048 + centerX + col) * 4 + 2;
-        pixels[index] = Math.min(255, pixels[index] + weight * weight * 169);
+        pixels[index] = Math.min(255, pixels[index] + weight * weight * 169 * strength);
       }
     }
   };
@@ -295,6 +297,20 @@ function map(ctx: FrontierContext) {
   // Soil lives in blue. Leave the lane and field channels untouched so
   // this foot traffic cannot reseed trees or change mounted access.
   if (ctx.sim.year.household) {
+    // The intake road and service court use raised stone strips. Stain the
+    // shoulders underneath them so grass cannot end in a straight green seam.
+    for (const u of [-214, -202.5]) {
+      for (const side of [-1, 1]) {
+        for (let v = -16; v < (u === -214 ? 133 : 0); v += 1.2) {
+          const x = districtX + u + side * (2.3 + noise(u, v * 0.39) * 0.58);
+          litter(x, districtZ + v, 0.92 + noise(v * 0.23, x) * 1.44, 0.35);
+        }
+      }
+    }
+    for (let u = -235; u <= -197; u += 1.1) {
+      litter(districtX + u, districtZ - 2.65, 1 + noise(u, 7) * 1.68, 0.35);
+      litter(districtX + u, districtZ + 2.65, 0.72 + noise(u, 16) * 1.34, 0.35);
+    }
     for (const [x, z, radius] of [
       [-253.1, 6.5, 1.2],
       [-253.3, 7.3, 1.2],
@@ -494,7 +510,8 @@ export function landscape(
   if (!ctx.terrain.island) ranges(ctx);
   const point = positionWorld.xz;
   const height = positionWorld.y;
-  const overhead = smoothstep(59, 256, cameraPosition.y);
+  // A camera two metres above a mountain is still a street camera.
+  const overhead = smoothstep(59, 256, cameraPosition.y.sub(height.max(0)));
   const fine = smoothstep(29, 112, positionWorld.distance(cameraPosition)).oneMinus();
   const broad = paint.sample(point.mul(0.0047));
   const brush = paint.sample(point.mul(vec2(0.027, 0.044)));
@@ -724,7 +741,28 @@ export function landscape(
   const cliff = smoothstep(0.08, 0.43, normalWorld.y.oneMinus().add(brush.r.mul(0.16))).max(
     smoothstep(26, 90, height),
   );
-  const outcrop = mix(color(0x323a40), color(0x889197), broad.g.mul(0.66).add(grain.mul(0.36)));
+  // Broken beds follow elevation, not screen space. Interrupt long courses
+  // with broad folds so adjacent faces share strata without zebra stripes.
+  const bedding = height
+    .mul(0.34)
+    .add(
+      point.x.mul(0.056),
+      point.y.mul(0.022),
+      broad.r.mul(3.8),
+      brush.r.mul(0.64),
+      grain.mul(0.19),
+    )
+    .fract();
+  const joint = smoothstep(0.035, 0.29, bedding).mul(smoothstep(0.79, 1, bedding).oneMinus());
+  const fault = smoothstep(0.24, 0.72, brush.g.add(dust.r.mul(0.33)));
+  const strata = mix(
+    color(0x36383e),
+    color(0x968b7b),
+    broad.g.mul(0.66).add(grain.mul(0.36), brush.r.mul(0.2)),
+  );
+  const outcrop = strata.mul(
+    mix(vec3(1), vec3(joint.mul(0.42).add(0.76)), fault.mul(overhead.oneMinus())),
+  );
   const stone = mix(
     mix(street, outcrop, cliff.max(smoothstep(0.18, 1.6, height).oneMinus())),
     paving,
@@ -859,7 +897,19 @@ export function landscape(
       broad.g.mul(0.55).add(brush.r.mul(0.38), grain.mul(0.24), ripple),
     ).mul(dust.g.mul(0.35).add(0.86));
     const peat = mix(color(0x494333), color(0x748444), brush.r.mul(0.72).add(grain.mul(0.4)));
-    const regional = mix(mix(pasture, peat, marsh), dune, dry);
+    const wetGround = smoothstep(
+      0.31,
+      0.59,
+      brush.r.mul(0.47).add(broad.g.mul(0.44), grain.mul(0.12)),
+    ).mul(smoothstep(1, 6, height).oneMinus());
+    const seep = mix(peat, color(0x334847), wetGround.mul(0.68));
+    const leeward = smoothstep(
+      0.44,
+      0.75,
+      broad.r.mul(0.54).add(brush.r.mul(0.29), swath.g.mul(0.23)),
+    );
+    const drifts = mix(dune, dune.mul(color(0xd7b799)), leeward.mul(0.71));
+    const regional = mix(mix(pasture, seep, marsh), drifts, dry);
     const wash = height.add(grain.mul(0.24), broad.r.mul(0.13));
     // A damp tide line and scattered shingle follow the actual shoreline.
     const strand = mix(color(0x745339), shingle, tuft.mul(0.65));
@@ -887,20 +937,28 @@ export function landscape(
       localStone,
       paved.mul(shoulder.mul(-0.27).add(0.99)),
     );
-    const field = mix(mix(sand, outcrop, rock), lane, pathMask).mul(
+    const exposedRidge = smoothstep(152, 215, height).mul(
+      smoothstep(0.032, 0.21, normalWorld.y.oneMinus().add(grain.mul(0.13))),
+    );
+    const field = mix(mix(sand, outcrop, rock.max(exposedRidge)), lane, pathMask).mul(
       flecks.mul(shoulder, rock.oneMinus(), smoothstep(0.4, 1.6, height)).add(1),
     );
     const white = smoothstep(216, 288, height.add(broad.r.mul(38), winter.mul(288))).mul(
       smoothstep(0.49, 0.9, normalWorld.y),
+      exposedRidge.mul(fault, joint.mul(-0.59).add(0.97)).oneMinus(),
       pathMask.mul(-0.63).add(1),
     );
     land.colorNode = mix(
       land.colorNode,
-      mix(field, color(0xd4dbde), white).mul(
-        light,
-        grain.mul(0.63).add(0.97),
-        rain.mul(-0.57).add(1),
-      ),
+      mix(
+        field,
+        mix(
+          color(0x9cabbc),
+          color(0xe3e3df),
+          brush.r.mul(0.34).add(broad.g.mul(0.65), grain.mul(0.18)),
+        ),
+        white,
+      ).mul(light, grain.mul(0.63).add(0.97), rain.mul(-0.57).add(1)),
       outside,
     );
     stream(ctx, land);
@@ -911,28 +969,37 @@ export function landscape(
     const river = smoothstep(30, 48, point.x.abs())
       .oneMinus()
       .mul(smoothstep(45, 76, point.y.add(70).abs()).oneMinus());
-    const town = smoothstep(54, 70, plaza.x.sub(13).abs().max(plaza.y.sub(18).abs())).oneMinus();
-    const local = town
-      .max(river)
-      .mul(
-        smoothstep(60, 144, positionWorld.distance(cameraPosition)).oneMinus(),
-        overhead.oneMinus(),
-        snow.oneMinus(),
-        smoothstep(-0.18, 0.34, height),
-      );
+    // Use the same metre scale on streamed cells and the central mesh.
+    // Keep the finish on the soil, out of snow, submerged beds and roads.
+    const local = smoothstep(41, 132, positionWorld.distance(cameraPosition))
+      .oneMinus()
+      .mul(overhead.oneMinus(), snow.oneMinus(), smoothstep(-0.18, 0.34, height));
     const uv = point.add(brush.rg.mul(0.71)).div(11);
-    const sod = texture(turf, uv).rgb;
+    const turfMap = texture(turf, uv);
+    const sod = turfMap.rgb;
+    const groundCover = ctx.terrain.island
+      ? smoothstep(1.56, 3.9, attribute<'float'>('laneDistance', 'float').add(grain))
+      : float(1);
+    const exposed = groundCover.mul(market.oneMinus());
+    if (ctx.quality === 'high') {
+      land.normalNode = bumpMap(turfMap, local.mul(exposed, 0.76));
+    }
     const chip = texture(turf, vec2(point.y, point.x.negate()).div(3.75)).g;
     const grit = sod.g.mul(3.6).add(chip.mul(1.62)).clamp(0.25, 1.86);
     const dampBank = smoothstep(0.1, 2.65, height.add(grain.mul(1.6)))
       .oneMinus()
       .mul(river);
     const verge = smoothstep(0.2, 0.67, mask.r.add(grain.mul(0.38))).oneMinus();
-    const moss = verge.mul(smoothstep(0.4, 0.68, broad.g.add(grain.mul(0.42), sod.g.mul(0.43))));
-    const mottled = mix(vec3(grit), sod.mul(vec3(4.4, 5.2, 4.8)).add(0.11), moss.mul(0.65));
-    const finish = mix(vec3(1), mottled, local.mul(market.oneMinus(), 0.91)).mul(
-      vec3(1).sub(vec3(0.64, 0.53, 0.43).mul(dampBank, local)),
+    const moss = verge.mul(
+      exposed,
+      smoothstep(0.4, 0.68, broad.g.add(grain.mul(0.42), sod.g.mul(0.43))),
     );
+    const mottled = mix(vec3(grit), sod.mul(vec3(4.4, 5.2, 4.8)).add(0.11), moss.mul(0.65));
+    const finish = mix(
+      vec3(1),
+      mottled,
+      local.mul(market.oneMinus(), exposed.mul(0.55).add(0.28)),
+    ).mul(vec3(1).sub(vec3(0.64, 0.53, 0.43).mul(dampBank, local)));
     land.colorNode = land.colorNode.mul(finish);
   }
   const valley = new Mesh(geometry, land);
@@ -1255,9 +1322,14 @@ export function landscape(
   );
   if (ctx.terrain.island) {
     const sea = new MeshBasicNodeMaterial();
-    const wave = paint.sample(point.mul(vec2(0.053, 0.16)).add(clock.mul(0.024)));
-    const swell = paint.sample(point.mul(0.014).sub(clock.mul(0.008)));
-    const foam = smoothstep(0.72, 0.94, wave.g.mul(0.7).add(swell.r.mul(0.38), grain.mul(0.22)));
+    // Bend the wave trains with the long swell. Open water has occasional
+    // whitecaps, while foam around moored boats stays tied to their hulls.
+    const current = paint.sample(point.mul(vec2(0.0013, 0.0021)).add(clock.mul(0.001)));
+    const swell = paint.sample(point.mul(0.014).add(current.rg.mul(0.66)).sub(clock.mul(0.008)));
+    const wave = paint.sample(
+      point.mul(vec2(0.053, 0.16)).add(swell.rg.mul(0.19), clock.mul(0.024)),
+    );
+    const foam = smoothstep(0.81, 0.98, wave.g.mul(0.7).add(swell.r.mul(0.38), grain.mul(0.22)));
     // Evaluate hull footprints in dock space so all four rotations meet the water.
     let hull: Node<'float'> = float(100);
     let dock: Node<'float'> = hull;
@@ -1282,10 +1354,14 @@ export function landscape(
       smoothstep(0.3, 0.83, wave.r.add(grain.mul(0.73))),
     );
     const shade = smoothstep(0.7, 3.7, hull).min(smoothstep(-0.28, 0.93, dock));
-    const waterTint = mix(color(0x183d4b), color(0x417779), swell.g).mul(shade.mul(0.58).add(0.42));
-    // Blend out offshore. Use the existing wave field for a broken sky reflection and sun path.
-    const berth = landings[1];
-    const harborLight = smoothstep(65, 120, point.distance(vec2(berth.x, berth.z))).oneMinus();
+    const waterTint = mix(
+      color(0x183d4b),
+      color(0x417779),
+      swell.g.mul(0.48).add(current.r.mul(0.52)),
+    ).mul(shade.mul(0.58).add(0.42));
+    // Every crossing sees the same sky. Fade high frequency slopes with
+    // view distance instead of cutting off the reflection at a berth.
+    const nearWater = smoothstep(26, 138, cameraPosition.distance(positionWorld)).oneMinus();
     const ripples = point
       .mul(vec2(0.19, 0.63))
       .add(wave.rg.mul(0.13), vec2(clock.mul(0.067), clock.mul(-0.17)));
@@ -1294,14 +1370,21 @@ export function landscape(
       peak.sub(paint.sample(ripples.add(vec2(0.034, 0))).r),
       peak.sub(paint.sample(ripples.add(vec2(0, 0.034))).r),
     );
-    const angle = view.y.abs().add(tilt.dot(view.xz).mul(0.48)).clamp().oneMinus().pow(4);
+    const angle = view.y
+      .abs()
+      .add(tilt.dot(view.xz).mul(0.48, nearWater))
+      .clamp()
+      .oneMinus()
+      .pow(4);
     const sky = mix(vec3(0.24, 0.42, 0.54), vec3(0.91, 0.76, 0.53), sparkle);
-    const glint = smoothstep(0.08, 0.21, tilt.y.abs()).mul(sparkle, 1.36);
+    const glint = smoothstep(0.08, 0.21, tilt.y.abs()).mul(sparkle, nearWater, 1.36);
     const reflectedSea = mix(waterTint, sky, angle.mul(0.73).add(0.07)).add(glint);
-    const seaColor = mix(waterTint, reflectedSea, harborLight.mul(shade));
-    sea.colorNode = mix(seaColor, color(0xa2c4b8), foam.mul(shade).max(froth)).mul(
-      nightfall.mul(-0.69).add(1),
-    );
+    const seaColor = mix(waterTint, reflectedSea, shade.mul(overhead.mul(-0.65).add(1)));
+    sea.colorNode = mix(
+      seaColor,
+      color(0xa2c4b8),
+      foam.mul(shade, nearWater.mul(0.57).add(0.13)).max(froth),
+    ).mul(nightfall.mul(-0.69).add(1));
     // The two water shaders must never compete for depth during the river flyover.
     for (const sign of [-1, 1]) {
       const coast = new Mesh(new PlaneGeometry(11250 - 88.5, 14000).rotateX(-Math.PI / 2), sea);

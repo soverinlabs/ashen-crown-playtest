@@ -1,3 +1,4 @@
+import { district } from './intake-road';
 import { prisonGate, yardCrew } from './convoy';
 import { escortAt, escortWalk, lanes } from './street-turn';
 import {
@@ -14,11 +15,17 @@ export type Point = { x: number; z: number };
 type Favor = 'tomas' | 'prison' | 'wagon';
 type Job = 'purse' | 'case' | 'cover' | 'return';
 export type OpeningEntry =
-  'expose' | 'records' | 'trade' | 'barricade' | 'escort' | 'watch' | 'mill';
+  'expose' | 'records' | 'trade' | 'barricade' | 'escort' | 'watch' | 'mill' | 'impounded' | 'recovered';
 export type Payroll = {
   evidence?: FamilyEvidence;
   entry?: OpeningEntry;
   guardTrade?: boolean;
+  booking?: {
+    ticks: number;
+    postTicks: number;
+    guard: Point;
+    payKey: 'marcus' | 'clerk';
+  };
   reachTicks?: number;
   reachFrom?: Point;
   contested?: boolean;
@@ -124,7 +131,7 @@ const prisonSpeed = 0.45;
 export const intakeRail = { x: prisonGate.x, z: prisonGate.z + 0.59 };
 export const intakeDesk = { x: intakeRail.x - 0.24, z: intakeRail.z - 0.52 };
 export function intakeCase(s: Payroll) {
-  return s.prison.x >= prisonGate.x ? intakeRail : intake;
+  return s.booking ? riversideYard.intakeRail : s.prison.x >= prisonGate.x ? intakeRail : intake;
 }
 export const westCrossing = { x: -238, z: -1.9 };
 const safeHouse = { x: -252, z: -1.9 };
@@ -133,6 +140,7 @@ export const shipmentFork = { x: -187, z: -9 };
 export function forkLead(s: Payroll, p: Point) {
   return (
     s.informed &&
+    !s.booking &&
     !s.forkClaim &&
     !s.driving &&
     s.load === 'sealed' &&
@@ -151,6 +159,65 @@ export const yardLots = [warehouseLoad, { x: -226.9, z: 14.86 }, { x: -224.1, z:
 export const witnessPost = { x: warehouseLoad.x + 2.35, z: warehouseLoad.z + 5.55 };
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 
+// Keep object identity stable for the duration of a pointer stroke.
+const marketYard = {
+  intakeRail, intakeDesk, warehouseGate, yardTurn, warehouseApproach, warehouseLoad,
+  yardLots, roadTurn,
+};
+const moved = (p: Point) => district(p.x, p.z);
+const districtLots = yardLots.map(moved);
+const riversideYard = {
+  intakeRail: moved(intakeRail),
+  intakeDesk: moved(intakeDesk),
+  warehouseGate: moved(warehouseGate),
+  yardTurn: moved(yardTurn),
+  warehouseApproach: moved(warehouseApproach),
+  warehouseLoad: districtLots[0],
+  yardLots: districtLots,
+  roadTurn: moved(roadTurn),
+};
+export function payrollYard(s: Payroll) {
+  return s.booking ? riversideYard : marketYard;
+}
+
+// Three workers precede Marcus. Each passes the desk for a search, an inventory
+// and a transfer to the inner guard. The same clock runs before and after the pledge.
+const searchTicks = 25 * 60;
+export const bookingTicks = 4 * searchTicks;
+export const marchTicks = 8 * 60;
+export function arrivalsLeft(s: Payroll) {
+  return s.booking ? Math.max(0, 3 - Math.floor(s.booking.ticks / searchTicks)) : 0;
+}
+export function bookingPhase(s: Payroll) {
+  if (!s.booking) return;
+  if (s.freed) return 'released';
+  if (s.booking.ticks >= bookingTicks) return 'secured';
+  if (s.guardTrade && s.load === 'passage') return 'claim';
+  return 'waiting';
+}
+function secureMarcus(s: Payroll) {
+  // The hook key at the grain barrier opens the chain. The hidden pay key
+  // remains with Marcus until the clerk searches him.
+  s.booking!.payKey = 'clerk';
+  s.message = 'The inner gate closed. Marcus is in holding. The clerk logged his pay key.' +
+    (s.guardTrade && s.load === 'passage' ? ' Keep your gold. The load can still go to the mill.' : '');
+}
+export function startBooking(s: Payroll, secondsAtGate: number) {
+  if (!Number.isFinite(secondsAtGate) || s.booking || s.freed || (s.entry !== 'trade' && s.entry !== 'records')) return;
+  if (s.entry === 'trade') s.guardTrade = true;
+  const elapsed = Math.floor(Math.max(0, secondsAtGate) * 60);
+  s.booking = {
+    ticks: Math.min(bookingTicks, elapsed),
+    postTicks: Math.min(marchTicks, Math.max(0, elapsed - bookingTicks)),
+    guard: district(-215.15, -12),
+    payKey: 'marcus',
+  };
+  if (bookingPhase(s) === 'secured') secureMarcus(s);
+  else if (s.guardTrade)
+    s.message = 'The escort has the chain key. Bring the seal and 2 gold before they search Marcus.';
+  s.goal = payrollObjective(s)[0];
+}
+
 // A mark taken from the load identifies the shipment only with the manifest.
 // Reading Tomas's copy counts while he still has it.
 function hasManifest(s: Payroll) {
@@ -163,7 +230,7 @@ function hasManifest(s: Payroll) {
 
 export function payrollOutcome(s: Payroll): 'verified' | 'passage' | 'intercept' | undefined {
   if (s.forkClaim) return 'intercept';
-  if (s.load === 'passage') return 'passage';
+  if (s.load === 'passage' && bookingPhase(s) !== 'claim') return 'passage';
   if (s.load === 'evidence' && hasManifest(s)) return 'verified';
 }
 
@@ -176,11 +243,13 @@ export function caseWitness(s: Payroll) {
 
 // Use the nearest part of the route, so players can enter from the back,
 // turn around or ride past a post without having to hit hidden checkpoints.
-export function offCenterAtGate(p: Point) {
+export function offCenterAtGate(p: Point, warehouseGate = marketYard.warehouseGate) {
   const dx = Math.abs(p.x - warehouseGate.x);
   return Math.abs(p.z - warehouseGate.z) < 1.3 && dx > 1.55 && dx < 3.3;
 }
 export const yardArea = { x: -227, z: 16.5, width: 16, depth: 7 };
+export function payrollArea(s: Payroll) { return s.booking ? riversideArea : yardArea; }
+const riversideArea = { ...yardArea, ...moved(yardArea) };
 // Enter through the street mouth before aiming for a caller behind the warehouses.
 // The local obstacle solver still steers around people at each bend.
 const hitchExit = { x: -246.2, z: 1.45 };
@@ -204,6 +273,7 @@ export function yardRecall(mare: Point, caller: Point): Point | undefined {
   if (caller.z > 14 && mare.z < yardTurn.z - 1.6) return yardTurn;
 }
 export function searchingYard(s: Payroll, p: Point) {
+  const yardArea = payrollArea(s);
   return (
     s.informed &&
     !(s.guardTrade && needsList(s)) &&
@@ -215,20 +285,21 @@ export function searchingYard(s: Payroll, p: Point) {
 }
 
 export function warehouseTarget(s: Payroll, p: Point): Point | undefined {
+  const { warehouseGate, yardTurn, roadTurn, warehouseApproach } = payrollYard(s);
   if (!s.informed || s.load === 'passage') return;
-  if (offCenterAtGate(p)) return warehouseGate;
+  if (offCenterAtGate(p, warehouseGate)) return warehouseGate;
   if (searchingYard(s, p)) return;
   const offLane = Math.abs(p.x - yardTurn.x) > 1.1;
   if (s.load === 'evidence' || needsList(s)) {
     if (hasManifest(s)) return;
-    if (p.z > 13 && offLane) return yardTurn;
+    if (p.z > roadTurn.z + 13 && offLane) return yardTurn;
     if (p.z > warehouseGate.z + 1) return warehouseGate;
-    if (p.z > 1.4) return roadTurn;
+    if (p.z > roadTurn.z + 1.4) return roadTurn;
     return s.caseOwner === 'tomas' ? s.tomas : s.caseOwner === 'intake' ? intakeCase(s) : s.clerk;
   }
   const last = s.load === 'sealed' && !s.identified ? yardTurn : warehouseApproach;
-  if (p.z >= 14.6 && p.x < -224) return last;
-  if (p.z < 3 && offLane) return roadTurn;
+  if (p.z >= roadTurn.z + 14.6 && p.x < roadTurn.x - 2.9) return last;
+  if (p.z < roadTurn.z + 3 && offLane) return roadTurn;
   if (p.z < warehouseGate.z - 1) return warehouseGate;
   if (p.z < yardTurn.z - 0.6) return yardTurn;
   return last;
@@ -293,11 +364,13 @@ const leads = {
   trade: 'The guard wants a sealed shipment for Marcus’s release.',
   barricade: 'Your neighbors will help at South Hollow. Find the weapons first.',
   escort: 'Deliver weapons to the army and its clerk will let the families through.',
-  watch: 'The Watch will take even sealed weapons at the fork.',
-  mill: 'Bring weapons to the mill for 8 gold and a free ferry.',
+  watch: 'The Watch received your grain. They can stop the inspector on the army road.',
+  impounded: 'The patrol has the grain. Find proof or sell the weapons without help.',
+  recovered: 'Keep the bell quiet. Half the grain buys one crossing at South Hollow.',
+  mill: 'The mill received your grain. Bring the full weapons load for 8 gold and a free ferry.',
 };
 const listGoal = 'Collect the prison list at army intake.';
-const warehouseGoal = 'Prisoners are listed as cargo. Take the striped gate to the warehouse yard.';
+const warehouseGoal = 'Follow the prison cart through the striped gate to the warehouse.';
 export function newPayroll(
   entry?: OpeningEntry,
   gold = 4,
@@ -308,7 +381,7 @@ export function newPayroll(
   escaped = false,
   escapeAge = Infinity,
 ): Payroll {
-  const rescued = escaped && (entry === 'expose' || entry === 'records');
+  const rescued = escaped && !!entry && entry !== 'trade';
   const departing = fromStreet && !entry;
   const state: Payroll = {
     ...(evidence && { evidence: structuredClone(evidence) }),
@@ -369,7 +442,7 @@ export function newPayroll(
     if (block.pay) state.trappedPay = true;
     if (block.prison) state.trappedPrison = true;
   }
-  if (rescued)
+  if (rescued && (entry === 'expose' || entry === 'records'))
     state.message =
       entry === 'expose'
         ? 'Marcus reached his witness. Find the marked load in the yard.'
@@ -610,6 +683,17 @@ function choices(s: Payroll, p: Point): Choice[] {
     if (!offers.some((a) => a.key === key)) offers.push({ key, label, target, accept, hold });
   }
   const near = (q: Point) => distance(p, q) <= 2.5;
+  const { warehouseGate, warehouseLoad, yardLots, roadTurn } = payrollYard(s);
+  if (s.booking && bookingPhase(s) === 'claim') {
+    if (distance(p, s.booking.guard) <= 1.55 && s.gold >= 2)
+      add('KeyE', 'Hand the claim and 2 gold to the escort', s.booking.guard, () => {
+        s.gold -= 2;
+        s.intakeGold += 2;
+        s.freed = s.completed = true;
+        s.message = 'The escort takes 2 gold and unlocks the chain. Marcus leaves with the pay key.';
+      });
+    return offers;
+  }
   const open = !s.delivered && !s.impounded;
   const atGate = s.prison.x >= prisonGate.x;
   if (s.driving) {
@@ -651,7 +735,7 @@ function choices(s: Payroll, p: Point): Choice[] {
     const searching = searchingYard(s, p);
     if (searching) {
       const index = yardLots.findIndex(
-        (lot) => p.z >= 14.6 && Math.abs(p.x - lot.x) < 1.4 && near(lot),
+        (lot) => p.z >= roadTurn.z + 14.6 && Math.abs(p.x - lot.x) < 1.4 && near(lot),
       );
       if (index < 0) return offers;
       const lot = yardLots[index];
@@ -686,7 +770,7 @@ function choices(s: Payroll, p: Point): Choice[] {
       }
       if (index !== 0) return offers;
     }
-    if (s.informed && p.z >= 14.6 && near(warehouseLoad) && !(s.guardTrade && needsList(s))) {
+    if (s.informed && p.z >= roadTurn.z + 14.6 && near(warehouseLoad) && !(s.guardTrade && needsList(s))) {
       if (s.load === 'sealed') {
         add(
           'KeyE',
@@ -696,7 +780,9 @@ function choices(s: Payroll, p: Point): Choice[] {
             s.identified = true;
             s.inspectedLots = (s.inspectedLots ?? 0) | 1;
             s.load = 'open';
-            s.message = s.guardTrade
+            s.message = s.guardTrade && bookingPhase(s) === 'secured'
+              ? 'Too late for a release. Match the list to prove the shipment.'
+              : s.guardTrade
               ? 'The guard wants 2 gold and a sealed crate. You can still take proof instead.'
               : s.entry === 'trade'
                 ? 'A broken seal costs Marcus his release. Reseal it or take proof.'
@@ -732,7 +818,10 @@ function choices(s: Payroll, p: Point): Choice[] {
           },
         );
         if (s.guardTrade && s.gold < 2) return offers;
-        const seal = s.guardTrade
+        if (s.guardTrade && bookingPhase(s) === 'secured') return offers;
+        const seal = s.booking && s.guardTrade
+          ? 'Reseal for a release claim · 2 gold at the escort'
+          : s.guardTrade
           ? 'Reseal · pay 2 gold to free Marcus'
           : s.entry === 'trade'
             ? 'Reseal crate · free Marcus'
@@ -741,6 +830,10 @@ function choices(s: Payroll, p: Point): Choice[] {
               : 'Reseal crate · safe passage for Marcus';
         add('KeyQ', seal, warehouseLoad, () => {
           s.load = 'passage';
+          if (s.booking && s.guardTrade) {
+            s.message = 'Take the sealed claim to the escort before the inner gate closes. Pay 2 gold there.';
+            return;
+          }
           if (s.guardTrade) {
             s.gold -= 2;
             s.intakeGold += 2;
@@ -766,11 +859,13 @@ function choices(s: Payroll, p: Point): Choice[] {
           s.caseOwner = 'player';
           s.message = 'The witness is waiting at the crate.';
         });
-      if (needsList(s) && distance(p, intakeDesk) <= caseReach)
+      if (needsList(s) && distance(p, intakeCase(s)) <= caseReach)
         add('KeyE', 'Take the prison list from the clerk', intakeCase(s), () => {
           s.caseOwner = 'player';
-          s.message = s.guardTrade
-            ? 'Find the weapons crate. Reseal it for 2 gold or take proof instead.'
+          s.message = s.guardTrade && bookingPhase(s) === 'secured'
+            ? 'Marcus is in holding. Find the weapons crate for proof.'
+            : s.guardTrade
+            ? 'Find the weapons crate. Seal a claim or take proof instead.'
             : 'Marcus is listed as cargo. Match the number on the weapons crate.';
         });
       // Taking a cargo list is not consent to investigate the crossed-out number.
@@ -990,7 +1085,7 @@ export function payrollActions(s: Payroll, p: Point): Offer[] {
     if (key === 'KeyG' && target !== serviceSlip)
       offer.detail =
         'Give up the exemption and telling Marcus. Deliver to the mill or army and protect her courier.';
-    if (target === warehouseLoad && key === 'KeyE' && s.load === 'open') {
+    if (target === payrollYard(s).warehouseLoad && key === 'KeyE' && s.load === 'open') {
       const witness = caseWitness(s);
       if (witness)
         offer.detail = `${witness} can sign a gate pass if you arm the Watch. Marcus ${!s.freed ? 'stays in custody' : s.entry ? 'is free' : 'must hide'}.`;
@@ -1068,6 +1163,11 @@ function advance(s: Payroll, p: Point) {
       delete s.crewStopped;
       s.crewTicks++;
     }
+  }
+  if (s.booking && !s.freed) {
+    if (s.booking.ticks === bookingTicks) {
+      if (s.booking.postTicks < marchTicks) s.booking.postTicks++;
+    } else if (++s.booking.ticks === bookingTicks) secureMarcus(s);
   }
   if (s.entry) return;
   const reaching = s.reachTicks !== undefined;
@@ -1404,6 +1504,19 @@ export function payrollObjective(
   ordersOpen = false,
   travel: 'mounted' | 'foot' | 'hitch' = 'mounted',
 ): [string, string?, Point?] {
+  const { warehouseGate, warehouseLoad, roadTurn } = payrollYard(s);
+  if (s.booking && bookingPhase(s) === 'claim') {
+    const guard = s.booking.guard;
+    if (p && p.z > roadTurn.z + 13 && Math.abs(p.x - warehouseGate.x) > 1.1)
+      return ['Return through the freight lane with the seal.', 'Yard turn', payrollYard(s).yardTurn];
+    if (p && p.z > warehouseGate.z + 1)
+      return ['Take the sealed claim back to intake.', 'Striped gate', warehouseGate];
+    if (p && p.z > roadTurn.z + 1.4)
+      return ['Turn east outside the freight gate.', 'Street turn', roadTurn];
+    if (p && p.x < guard.x - 1.5 && p.z > roadTurn.z - 3)
+      return ['Hurry back to the escort at the wagon.', 'Intake gate', district(-214, 0)];
+    return ['Hand the sealed claim and 2 gold to the escort.', 'Escort', guard];
+  }
   const result = payrollOutcome(s);
   if (s.entry && result) return [s.message];
   if (result === 'passage') return ['Marcus has safe passage. The crew keeps the docket.'];
@@ -1469,7 +1582,14 @@ export function payrollObjective(
   )
     return ['Ride to Tomas and untie him.', 'Tomas', s.tomas];
   if (s.informed) {
-    if (p && forkLead(s, p) && p.x > -216)
+    // The prison exit overlaps the approach to Sabina. Keep the list in
+    // view until the player actually leaves the precinct for the east fork.
+    if (p && needsList(s) && p.x >= roadTurn.x + 4.1 && p.x < roadTurn.x + 12.1 && p.z < roadTurn.z - 2) {
+      return p.z < roadTurn.z - 6.5
+        ? ['Leave through the gate behind the wagon. The clerk has the list.', 'Yard gate', { x: roadTurn.x + 7.1, z: roadTurn.z - 5 }]
+        : ['Turn west on the market road. Find the clerk beside the striped gate.', 'Market road', { x: roadTurn.x + 6.1, z: roadTurn.z }];
+    }
+    if (p && forkLead(s, p) && p.x > -216 && (!needsList(s) || p.x >= -209))
       return [
         distance(p, shipmentFork) <= 2.5
           ? 'Guard the cart for passage or ride west to investigate.'
@@ -1481,7 +1601,7 @@ export function payrollObjective(
       return ['Bring the porter to cover a broken seal or leave her free to sign a gate pass.'];
     if (s.crewStopped && !s.identified && s.load === 'sealed')
       return ['Step aside so Marcus and the porter can pass.'];
-    if (p && offCenterAtGate(p))
+    if (p && offCenterAtGate(p, warehouseGate))
       return ['Back up and line up between the striped posts.', 'Striped gate', warehouseGate];
     if (p && searchingYard(s, p))
       return [
@@ -1498,7 +1618,8 @@ export function payrollObjective(
           : 'Army steel confirmed. Open the crate for the shipping number.',
       ];
     if (needsList(s))
-      return [s.guardTrade ? 'Take the prison list at intake. Keep 2 gold for Marcus.' : listGoal];
+      return [s.guardTrade && bookingPhase(s) !== 'secured'
+        ? 'Take the prison list at intake. Keep 2 gold for Marcus.' : listGoal];
     if (s.crewTicks !== undefined && s.crewTicks < 900 && !s.identified && s.load === 'sealed')
       return ['Follow Marcus and the porter into the yard.', 'Striped gate', warehouseGate];
     if (canReadCase(s)) {
@@ -1516,6 +1637,10 @@ export function payrollObjective(
           : 'Intercept the clerk to match the docket to his case.',
       ];
     }
+    if (bookingPhase(s) === 'secured' && s.load === 'open' && s.guardTrade)
+      return ['Marcus is in holding. Preserve the proof for the Watch.'];
+    if (s.booking && s.guardTrade && s.load === 'open' && s.gold >= 2)
+      return ['Reseal for a claim or keep the proof. Pay 2 gold only at the wagon.'];
     if (s.guardTrade && s.load === 'open')
       return [
         s.gold >= 2
@@ -1529,6 +1654,10 @@ export function payrollObjective(
           : 'Take proof or seal the shipment for the mill.',
       ];
     if (s.load === 'open') return ['Read the shipping number or secure passage for Marcus.'];
+    if ((s.guardTrade || s.entry === 'records') && s.caseOwner === 'player')
+      return [p && p.z < roadTurn.z + 3
+        ? 'Take the list through the striped gate across the road.'
+        : 'Follow the lane into the freight yard. Look for crossed blades.'];
     return [warehouseGoal];
   }
   if (s.freed)

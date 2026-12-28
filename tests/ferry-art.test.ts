@@ -10,6 +10,7 @@ it('keeps a single static batch and two moving parts per ferry at every landing'
   const frames: (() => void)[] = [];
   const ctx = {
     scene,
+    quality: 'high',
     sim: { year: { seats: [{ id: 'glasscourt', x: 5, z: 0 }] } },
     toWorld: ({ x, z }: { x: number; z: number }) => ({ x: x * 5, z: z * 5 }),
     terrain: {
@@ -36,6 +37,22 @@ it('keeps a single static batch and two moving parts per ferry at every landing'
     if (node instanceof Mesh) meshes.push(node);
   });
   expect(meshes.length).toBe(1 + 2 * frames.length);
+  const deck = meshes.find((m) => m.geometry.hasAttribute('dockBoard'))!.geometry;
+  const grain = deck.getAttribute('dockBoard'),
+    vertices = deck.getAttribute('position');
+  for (const { x, z, yaw } of landings) {
+    const c = Math.cos(yaw),
+      s = Math.sin(yaw);
+    let ends = 0;
+    for (let i = 0; i < vertices.count; i++) {
+      const dx = vertices.getX(i) - x,
+        dz = vertices.getZ(i) - z;
+      if (grain.getZ(i) !== 1 || Math.hypot(dx, dz) > 17) continue;
+      expect(grain.getX(i)).toBeCloseTo(dx * c - dz * s, 3);
+      if (dx * s + dz * c > 11 && Math.abs(vertices.getY(i) - 0.504) < 0.0001) ends++;
+    }
+    expect(ends).toBeGreaterThan(80);
+  }
   const hulls = meshes.filter((m) => m.children.length);
   expect(hulls).toHaveLength(moorings.flat().length + 1);
   const pilot = hulls.at(-1)!;

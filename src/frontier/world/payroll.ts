@@ -1,3 +1,5 @@
+import type { FreightStroke, FreightWork } from '../flow/payrollContact';
+import {porters} from './split-cart';
 import { prisonCage, prisonerChain } from './prisonCage';
 import {
   Bone,
@@ -14,9 +16,10 @@ import {
 } from 'three/webgpu';
 import { positionGeometry } from 'three/tsl';
 import {
+  payrollYard,
+  bookingPhase,
   canReadCase,
   intakeCase,
-  intakeDesk,
   intakeRail,
   jailerPost,
   jailerTurn,
@@ -32,15 +35,16 @@ import {
   type Point,
 } from '../../sim/payroll';
 import type { RouteOperation } from '../../sim/route-operation';
+import { handcart } from '../../sim/split-shipment';
 import type { Solid } from '../ride/solids';
 import type { FrontierContext } from '../types';
-import { part, purseTake } from '../ride/actor';
+import { caseGrip, part, purseTake } from '../ride/actor';
 import { brass, edge, iron, steel, type Sculpt } from '../army/sculpt';
 import { actFaces, streetFaces } from './faces';
 import { wagon, shaftGrip } from './handcart';
 import { Carving } from './paint';
 import { reachGrip } from './reach-grip';
-import { actor, streetCustody, wagonGrip } from './seizure';
+import { actor, pace, streetCustody, wagonGrip } from './seizure';
 import { yardCrew } from '../../sim/convoy';
 import { acknowledgeCover, loaderPost } from './marketSignals';
 import { familyLedger } from './helena';
@@ -367,7 +371,7 @@ function freightStamp(paint: Carving, lot: number) {
 
 // The awnings obscure the cases from the saddle. Each handler lays out the
 // same sorting mat in front of their lot, including both ordinary shipments.
-function sortingMats(ctx: FrontierContext, stage: Group) {
+function sortingMats(ctx: FrontierContext, stage: Group, yardLots: Point[]) {
   for (const [i, { x, z }] of yardLots.entries()) {
     const mat = new Carving();
     mat.block(0x503d2c, 0, 0.12, -0.012, 0.78, 1.02, 0.016);
@@ -405,9 +409,16 @@ function stampLot(box: Object3D, lid: Object3D, lot: number) {
   top.rotation.x = -east;
   top.position.set(0, 0.047, 0.325);
   lid.add(top);
+  if (lot) {
+    // An opened decoy can still be checked from the aisle.
+    const inside = top.clone();
+    inside.position.y = -0.05;
+    inside.rotation.x = east;
+    lid.add(inside);
+  }
 }
 
-function staffLot(ctx: FrontierContext, stage: Group, i: number, lid: Object3D, handle: Object3D) {
+function staffLot(ctx: FrontierContext, stage: Group, i: number, lid: Object3D, handle: Object3D, yardLots: Point[]) {
   const { x, z } = yardLots[i];
   const post = loaderPost(yardLots[i]);
   const faces = streetFaces(ctx.scene);
@@ -420,12 +431,16 @@ function staffLot(ctx: FrontierContext, stage: Group, i: number, lid: Object3D, 
     'parent',
     portrait?.clone(),
   );
+  if(!i)porters.set(ctx,person);
   person.root.name = i ? 'YardLoader' : 'WarehousePorter';
   person.hand.name = i ? 'LoaderForearm' : 'PorterForearm';
-  if (!i) person.otherHand.name = 'PorterPaperArm';
+  person.otherHand.name = i ? 'LoaderClothArm' : 'PorterPaperArm';
   person.root.rotation.y = east;
   stage.add(person.root);
   const grasp = reachGrip(person.hand);
+  const wipe = reachGrip(person.otherHand);
+  const chest = person.otherHand.parent!.parent!;
+
   let age = 1.37 * i,
     retreat = 0,
     reach = 0,
@@ -437,6 +452,7 @@ function staffLot(ctx: FrontierContext, stage: Group, i: number, lid: Object3D, 
     waiting: boolean,
     progress: number,
     loaded = false,
+    lean = 0,
   ) {
     age += dt;
     // Plant the loader's hand before moving the hinge. Keep the grip all the
@@ -450,6 +466,14 @@ function staffLot(ctx: FrontierContext, stage: Group, i: number, lid: Object3D, 
     const footZ = post.z - sidestep * 0.62;
     person.root.position.set(post.x, ctx.terrain.heightAt(post.x, footZ), footZ);
     person.pose(age, retreat > 0 && retreat < 1, 0, grip * (0.58 + lift * 0.64) * (1 - sidestep));
+    if (lean) {
+      // Pivot the shoulders together around the belt before solving either
+      // arm. The feet stay planted and the lid hand keeps its own contact.
+      const pitch = chest.rotation.x;
+      chest.rotation.x += lean;
+      chest.position.z -= 0.71 * (Math.sin(pitch + lean) - Math.sin(pitch));
+      chest.position.y += 0.71 * (Math.cos(pitch) - Math.cos(pitch + lean));
+    }
     if (waiting) {
       // Only answer a quiet check after the player reads this particular lot.
       response = (s.inspectedLots ?? 0) & (1 << i) ? Math.min(1, response + dt / 0.72) : 0;
@@ -460,10 +484,11 @@ function staffLot(ctx: FrontierContext, stage: Group, i: number, lid: Object3D, 
       person.watch(x, z, 0.84);
       grasp(handle, grip * (1 - MathUtils.smoothstep(retreat, 0, 0.31)));
     }
+    if (lean) person.watch(x, z, Math.min(1, lean * 4), 0.46 - lean);
     ctx.terrain.solids?.civilians.push(person.root.position);
     return lift;
   }
-  return { person, move };
+  return { person, move, wipe };
 }
 
 // Keep the lid hand separate. Seat the fingers on the face of the docket,
@@ -543,8 +568,31 @@ function presentDocket(arm: Mesh, corner: Object3D) {
   };
 }
 
-function weaponsCrate(ctx: FrontierContext, stage: Group) {
-  sortingMats(ctx, stage);
+function weaponsCrate(ctx: FrontierContext, stage: Group, hands: { stroke?: FreightStroke }, yardLots: Point[]) {
+  const warehouseLoad = yardLots[0];
+  const lids: Object3D[] = [];
+  const rag = new Carving();
+  rag.block(0xad8353, 0, 0, 0, 0.12, 0.022, 0.46);
+  for (const edge of [-0.17, 0.17]) rag.block(0x5b3430, 0, 0.013, edge, 0.12, 0.006, 0.025);
+  // Linen lashed around a wood-backed pad. The trailing grip lets the
+  // loader clear the entire mark, including its far edge, from the short end.
+  rag.block(0x78441f, 0, 0.028, 0, 0.094, 0.034, 0.38);
+  rag.beam(0x985832, [0, 0.03, 0], [-0.59, 0.287, 0], 0.05);
+  rag.beam(hide, [-0.48, 0.24, 0], [-0.59, 0.287, 0], 0.066);
+  const cloth = rag.mesh();
+  cloth.name = 'StampCloth';
+  const stem = new Group();
+  stem.name = 'ClothGrip';
+  stem.position.set(-0.54, 0.265, 0);
+  cloth.add(stem);
+  const palm = new Vector3(), offset = new Vector3();
+  const workers: ReturnType<typeof staffLot>[] = [];
+  let wiping = -1, contact = 0, sweep = 0;
+  function wipeLean(lot: number) {
+    return wiping === lot ? contact * (0.16 + 0.52 * sweep) : 0;
+  }
+  cloth.visible = false;
+  sortingMats(ctx, stage, yardLots);
   const { x, z } = warehouseLoad;
   const load = new Group();
   load.name = 'WeaponsCrate';
@@ -600,7 +648,8 @@ function weaponsCrate(ctx: FrontierContext, stage: Group) {
     0.515,
   );
   handle.name = 'CrateHandle';
-  const porter = staffLot(ctx, stage, 0, lid, handle);
+  const porter = staffLot(ctx, stage, 0, lid, handle, yardLots);
+  workers.push(porter);
   for (const mesh of [frame, lid]) {
     mesh.castShadow = mesh.receiveShadow = true;
     load.add(mesh);
@@ -635,6 +684,7 @@ function weaponsCrate(ctx: FrontierContext, stage: Group) {
     box.name = 'WarehouseLot';
     box.position.set(x, ctx.terrain.heightAt(x, z), z);
     const cover = lid.clone();
+    lids[i + 1] = cover;
     cover.name = 'WarehouseLid';
     const grip = cover.getObjectByName('CrateHandle')!;
     grip.name = 'WarehouseHandle';
@@ -659,12 +709,15 @@ function weaponsCrate(ctx: FrontierContext, stage: Group) {
     });
     goods.name = i ? 'BrassSpools' : 'CanvasRolls';
     stage.add(box);
-    const loader = staffLot(ctx, stage, i + 1, cover, grip);
+    const loader = staffLot(ctx, stage, i + 1, cover, grip, yardLots);
+    workers.push(loader);
     let progress = 0;
     return (s: Payroll, hero: Point, dt: number, reset: boolean) => {
       const open = !!((s.brokenLots ?? 0) & (1 << (i + 1)));
-      progress = !open ? 0 : reset ? 1 : Math.min(1, progress + dt / 0.38);
-      goods.visible = loader.move(s, hero, dt, !open, progress) > 0;
+      const stroke = hands.stroke;
+      const target = open ? 1 : stroke?.work === 'lift' && stroke.lot === i + 1 ? stroke.amount * 0.65 : 0;
+      progress = reset ? Number(open) : progress + MathUtils.clamp(target - progress, -dt / 0.38, dt / 0.38);
+      goods.visible = loader.move(s, hero, dt, !open && progress < 0.01, progress, false, wipeLean(i + 1)) > 0;
       if (s.coverLot === i + 1 && s.coverTicks !== undefined && s.coverTicks < 90)
         acknowledgeCover(
           loader.person,
@@ -674,6 +727,7 @@ function weaponsCrate(ctx: FrontierContext, stage: Group) {
       seal.visible = !goods.visible;
     };
   });
+  lids[0] = lid;
   stampLot(load, lid, 0);
   const ribbon = part(lid, (b) => {
     b.rod(teal, [0, 0.042, 0.42], [0, 0.075, 0.42], 0.247, 0.23, 16);
@@ -695,12 +749,53 @@ function weaponsCrate(ctx: FrontierContext, stage: Group) {
   const pinch = presentDocket(porter.person.otherHand, corner);
   part(docket, (b) => b.rod(red, [0.07, -0.132, 0.012], [0.07, -0.132, 0.022], 0.067, 0.06, 14));
   load.add(docket);
-  movingLoad(load);
   const stowed = 0.93;
   let progress = 0,
     taken = 0;
-  return (s: Payroll, dt: number, loaded: boolean, hero: Point, reset: boolean) => {
+  // A ruled intake sheet, with the same wax mark as the shipping docket.
+  const page = new Carving();
+  page.block(0xf6dfae, 0, 0, 0, 0.36, 0.49, 0.018);
+  page.block(red, -0.075, 0, 0.013, 0.008, 0.43, 0.005);
+  for (let i = 0; i < 6; i++) {
+    const y = 0.18 - i * 0.042;
+    page.block(hide, -0.117, y, 0.012, 0.044, 0.013, 0.008);
+    page.block(hide, 0.05, y, 0.012, 0.185 - 0.014 * (i % 3), 0.012, 0.008);
+  }
+  const manifest = page.mesh();
+  part(manifest, (b) => b.rod(red, [-0.006, -0.132, 0.012], [-0.006, -0.132, 0.022], 0.067, 0.06, 14));
+  manifest.name = 'PrisonList';
+  manifest.rotation.x = -east;
+  manifest.position.set(0.3, 0.779, 0.01);
+  manifest.visible = false;
+  load.add(manifest);
+  movingLoad(load);
+  // Project the moving material itself. No screen-space proxy determines ownership.
+  function anchor(work: FreightWork, lot: number, start: Vector3, end: Vector3) {
+    const lid = lids[lot];
+    if (work === 'match') {
+      docket.getWorldPosition(start);
+      manifest.getWorldPosition(end);
+    } else if (work === 'read') {
+      const depth = lid.rotation.x < -1.5 ? -0.064 : 0.064;
+      if (hands.stroke?.work === 'read' && cloth.visible && cloth.parent === lid) cloth.getWorldPosition(start);
+      else lid.localToWorld(start.set(-0.24, depth, 0.34));
+      lid.localToWorld(end.set(0.24, depth, 0.34));
+    } else {
+      lid.localToWorld(start.set(0.41, 0.08, 0.76));
+      lid.parent!.localToWorld(work === 'seal' ? end.set(0.41, 0.92, 0.35) : end.set(0.41, 1.59, -0.54));
+    }
+  }
+  let compare = 0;
+  function draw(s: Payroll, dt: number, loaded: boolean, hero: Point, reset: boolean) {
     const state = s.load;
+    const stroke = hands.stroke;
+    const reading = stroke?.work === 'read';
+    if (reset || (stroke && (!reading || wiping !== stroke.lot))) contact = sweep = 0;
+    if (reading) wiping = stroke.lot;
+    contact = MathUtils.clamp(contact + dt / (reading ? 0.15 : -0.24), 0, 1);
+    sweep = MathUtils.damp(sweep, reading ? stroke.amount : 0, 22, dt);
+    compare = reset ? 0 : MathUtils.damp(compare, stroke?.work === 'match' ? stroke.amount : 0, 18, dt);
+    if (compare < 0.001) compare = 0;
     for (const move of loaders) move(s, hero, dt, reset);
     // Once hoisted, the cart carries the chest and its collision footprint.
     if (!chest && ctx.terrain.solids) {
@@ -712,23 +807,49 @@ function weaponsCrate(ctx: FrontierContext, stage: Group) {
     }
     if (chest) chest.active = !loaded;
     const open = !loaded && (state === 'open' || state === 'evidence');
-    if (reset || state === 'sealed') progress = open ? 1 : 0;
-    else progress = MathUtils.clamp(progress + (open ? dt : -dt) / 0.38, 0, 1);
-    const lift = porter.move(s, hero, dt, state === 'sealed', progress, loaded);
-    wax.visible = state === 'sealed' || (open && lift === 0);
+    const target = stroke?.lot === 0 && stroke.work === 'lift' ? stroke.amount * 0.84
+      : stroke?.work === 'seal' ? 1 - stroke.amount * 0.58 : Number(open);
+    if (reset) progress = Number(open);
+    else progress += MathUtils.clamp(target - progress, -dt / 0.38, dt / 0.38);
+    const lift = porter.move(
+      s, hero, dt, state === 'sealed' && !progress, progress, loaded, wipeLean(0) + 0.61 * compare,
+    );
+    cloth.visible = contact > 0;
+    if (cloth.visible) {
+      const surface = lids[wiping];
+      const worker = workers[wiping];
+      if (cloth.parent !== surface) surface.add(cloth);
+      const inside = surface.rotation.x < -1.5;
+      const plant = MathUtils.smoothstep(contact, 0, 1);
+      cloth.rotation.set(inside ? Math.PI : 0, 0, (inside ? -0.48 : 1.16) * (1 - plant));
+      cloth.position.set(-0.24 + sweep * 0.48, inside ? -0.064 : 0.064, 0.34);
+      worker.wipe(stem, plant);
+      // The pad travels in his hand as he reaches in and takes it away.
+      surface.worldToLocal(worker.person.otherHand.localToWorld(palm.set(0, -0.319, 0.084)));
+      cloth.position.copy(palm).sub(offset.copy(stem.position).applyQuaternion(cloth.quaternion));
+    }
+    wax.visible = (state === 'sealed' || open) && lift === 0;
     ribbon.visible = state === 'passage' && progress < 0.1;
     // Veyra has seen the number. The porter returns the original to the box,
     // where it stays through reloading, resealing and the hoist.
     taken = state !== 'evidence' ? 0 : reset || loaded ? stowed : Math.min(stowed, taken + dt);
     docket.visible = lift > 0;
     // The next hoist is legal once the porter has put the original back.
-    const motion = state === 'evidence' ? taken / stowed : progress;
+    // A tentative reseal must leave the open-crate grip live until release.
+    const motion = state === 'evidence' ? taken / stowed : state === 'open' && stroke?.work === 'seal' ? 1 : progress;
     const show =
       MathUtils.smoothstep(taken, 0, 0.34) * (1 - MathUtils.smoothstep(taken, 0.59, stowed));
     // Lift clear of the front rail before rolling the rigid sheet upright.
     const rise = 0.559 * show + 0.35 * show * (1 - show);
     docket.position.set(-0.46 - 0.15 * show, 0.779 + rise, 0.06 + 0.52 * show);
     docket.rotation.set(-east + 1.04 * show, 0.93 * show, 0);
+    manifest.visible = (s.guardTrade || s.entry === 'records') &&
+      state === 'open' && s.caseOwner === 'player' && lift > 0.72;
+    if (compare) {
+      docket.position.x += compare * 0.39;
+      docket.position.y += compare * 0.026;
+      docket.position.z -= compare * 0.05;
+    }
     if (!docket.visible || taken === stowed) {
       pinch(0, reset ? undefined : dt);
       return motion;
@@ -736,7 +857,8 @@ function weaponsCrate(ctx: FrontierContext, stage: Group) {
     porter.person.watch(hero.x, hero.z, show, ctx.commander.mounted ? -0.43 : -0.06);
     pinch(MathUtils.smoothstep(progress, 0.49, 1), undefined, show);
     return motion;
-  };
+  }
+  return Object.assign(draw, { anchor });
 }
 
 const convoys = new WeakMap<FrontierContext, ReturnType<typeof buildConvoy>>();
@@ -829,7 +951,30 @@ function buildConvoy(ctx: FrontierContext) {
   pageEdge.position.set(0.003, -0.234, 0.164);
   register.add(pageEdge);
   stage.add(pay.body, prison.body, orders, recovered);
-  const crate = weaponsCrate(ctx, site);
+  const hands: { stroke?: FreightStroke } = {};
+  const freight = new Group();
+  site.add(freight);
+  let crate = weaponsCrate(ctx, freight, hands, yardLots);
+  let lots = yardLots;
+  const claim = new Carving();
+  claim.block(0xf4ddaa, 0, 0, 0, 0.26, 0.018, 0.175);
+  claim.block(red, 0.065, 0.013, 0, 0.044, 0.01, 0.044);
+  const slip = claim.mesh();
+  slip.visible = false;
+  site.add(slip);
+  const fromGrip = new Vector3(), toGrip = new Vector3();
+  function anchor(work: FreightWork, lot: number, start: Vector3, end: Vector3) {
+    if (work === 'present') {
+      if (hand) hand.getWorldPosition(start);
+      else start.copy(commander.position).y += 1;
+      guard.person.otherHand.localToWorld(end.set(0, -0.25, 0.04));
+      return;
+    }
+    if (work !== 'take') return crate.anchor(work, lot, start, end);
+    orders.localToWorld(start.set(0, -0.21, 0));
+    end.copy(commander.position);
+    end.y += commander.mounted ? 1.65 : 0.92;
+  }
   const lead = leadRope(stage);
   const holdWagon = wagonGrip();
   const contacts = () => Array.from({ length: 8 }, () => new Vector3());
@@ -1143,11 +1288,11 @@ function buildConvoy(ctx: FrontierContext) {
     if (!recovered.visible) return;
     if (caseHand) caseHand.localToWorld(casePalm.set(0, 8, 0));
     else casePalm.copy(grip);
-    if (sourceHand && caseAge <= 0.24) sourceHand.localToWorld(caseStart.set(0, -0.319, 0.084));
+    if (sourceHand && !directClaim && caseAge <= 0.24) sourceHand.localToWorld(caseStart.set(0, -0.319, 0.084));
     const cast = MathUtils.smoothstep(caseAge, 0.03, 0.24);
     const pull = MathUtils.smoothstep(caseAge, 0.24, 0.6);
-    recovered.position.lerpVectors(caseStart, casePalm, pull);
-    if (cast > 0 && pull < 1) {
+    recovered.position.lerpVectors(caseStart, casePalm, directClaim ? 1 : pull);
+    if (!directClaim && cast > 0 && pull < 1) {
       target.lerpVectors(casePalm, recovered.position, cast);
       stretch(caseLine, casePalm, target);
     }
@@ -1155,6 +1300,7 @@ function buildConvoy(ctx: FrontierContext) {
     const yaw = (commander.heading ?? 0) - startYaw;
     recovered.rotation.y = startYaw + Math.atan2(Math.sin(yaw), Math.cos(yaw)) * pull;
     recovered.rotation.x = 0.26 * Math.sin(Math.PI * pull);
+    if (directClaim) recovered.translateZ(0.06 * (1 - pull));
   }
   let previousOwner: Payroll['caseOwner'] | undefined,
     onRail = false,
@@ -1251,17 +1397,24 @@ function buildConvoy(ctx: FrontierContext) {
       orders.rotation.y = startYaw + Math.atan2(Math.sin(yaw), Math.cos(yaw)) * pass;
     }
   }
-  function contactFor(faction: 'Watch' | 'Army' | 'Merchant') {
+  function contactFor(faction: 'Watch' | 'Army' | 'Merchant', mill = false) {
     const merchant = faction === 'Merchant';
     const person = merchant
-      ? actor(0x127768, 0xb47451, false, false, 'parent', faces?.grainDriver?.clone())
+      ? actor(
+          mill ? 0xb98037 : 0x127768,
+          0xb47451,
+          false,
+          false,
+          'parent',
+          faces?.grainDriver?.clone(),
+        )
       : faction === 'Army'
         ? actor(0x972918, 0xb47451, true, false, 'captain', faces?.collector?.clone())
         : actor(blue, 0xb47451, true, false, 'escort', faces?.guard?.clone());
     if (faction === 'Watch') watchShield(person.otherHand);
     person.patrol();
     if (merchant) person.otherHand.name = 'MerchantStopArm';
-    part(
+    const dispatch = part(
       person.hand,
       (b) => {
         b.rod(0xffedc8, [-0.24, 0, 0], [0.24, 0, 0], 0.054, 0.054, 16);
@@ -1269,12 +1422,32 @@ function buildConvoy(ctx: FrontierContext) {
           b.rod(red, [x - 0.024, 0, 0], [x + 0.024, 0, 0], 0.058);
           b.rod(brass, [x, 0, 0.045], [x, 0, 0.07], 0.029);
         }
+        if (merchant) {
+          // A folded ribbon and wax stamp leave the opposite binding free to grip.
+          b.rod(red, [0.13, 0, 0.05], [0.17, 0, 0.19], 0.026, 0.021, 6);
+          b.rod(red, [0.17, -0.023, 0.19], [0.17, 0.023, 0.19], 0.053, 0.053, 12);
+          b.rod(brass, [0.17, -0.025, 0.19], [0.17, 0.025, 0.19], 0.028);
+        }
       },
       0,
       merchant ? -0.319 : -0.625,
       0.084,
-    ).name = 'WarehouseDispatch';
-    return resident(faction + 'WarehouseContact', person);
+    );
+    dispatch.name = 'WarehouseDispatch';
+    const contact = resident(faction + 'WarehouseContact', person);
+    if (!merchant) return { ...contact, checkSeal: undefined };
+    const binding = new Group();
+    binding.position.x = -0.13;
+    dispatch.add(binding);
+    const steady = reachGrip(person.otherHand);
+    function checkSeal(weight: number) {
+      // Draw the roll across the chest before the free hand meets the binding.
+      person.hand.parent!.rotation.y -= 0.34 * weight;
+      person.hand.rotation.x -= 0.62 * weight;
+      steady(binding, weight);
+      openElbow(person.otherHand, -0.86 * weight);
+    }
+    return { ...contact, checkSeal };
   }
   const contactsByFaction = new Map<string, ReturnType<typeof contactFor>>();
   // Warm the Watch shield and dispatch shadows under the loading screen.
@@ -1283,7 +1456,9 @@ function buildConvoy(ctx: FrontierContext) {
   fittings.push(() => watch.person.root.removeFromParent());
   let contact: ReturnType<typeof contactFor> | undefined;
   let crew: typeof contact;
-  let passageAge = 0;
+  let passageAge = 0,
+    checking = 0,
+    release = 0;
 
   function inView(u: number, v: number) {
     target.set(u, terrain.heightAt(u, v) + 1, v).project(ctx.camera);
@@ -1395,35 +1570,49 @@ function buildConvoy(ctx: FrontierContext) {
     const unlock = beat(0.08, 0.39) - beat(0.62, 0.95);
     const drop = beat(0.58, 0.89);
     const clear = beat(0.66, 1.4);
-    const leave = beat(0.89, 3.1);
     const street = streetCustody.get(ctx);
+    // Stage the wrist, key and footsteps in the wagon's frame. At Riverside
+    // Marcus must pass both guards and walk back out through the gate.
+    const angle = street ? street.cart.rotation.y - east : 0;
+    const sin = Math.sin(angle), cos = Math.cos(angle);
+    const intake = street && street.cart.position.z < -4;
+    const along = intake ? 5 * pace(releaseAge, 1.38, 4.4) : 2.35 * beat(0.89, 3.1);
+    const side = intake ? 0.48 * beat(0.89, 1.65) : (street ? 1.35 : 0.58) * beat(0.89, 1.93);
+    const wave = intake
+      ? beat(4.4, 4.82) - beat(5.05, 5.4)
+      : beat(2.65, 3.18) - beat(3.42, 3.96);
     const x = street?.captive.position.x ?? warehouseLoad.x - 0.58;
     const z = street?.captive.position.z ?? warehouseLoad.z + 3.55;
     const post = street?.guard.position;
     const captive = marcus.person.root.position;
     const turn = beat(0, 0.34);
     const facing = street?.captive.rotation.y ?? -east;
+    const toGuard = MathUtils.lerp(facing, angle - east, turn);
     marcus.place(
-      mount.set(x - 2.35 * leave, 0, z + (street ? 1.35 : 0.58) * beat(0.89, 1.93)),
-      MathUtils.lerp(facing, -east, turn) + 0.45 * beat(0.69, 1.13),
+      mount.set(x - along * cos + side * sin, 0, z + along * sin + side * cos),
+      toGuard + 0.45 * beat(0.69, 1.13) - (intake ? 0.99 * beat(4.29, 4.95) : 0),
       dt,
       0,
-      1.67 * (beat(2.65, 3.18) - beat(3.42, 3.96)),
+      1.67 * wave,
       releaseAge < 1.1,
     );
     if (street && releaseAge < 0.66) {
-      marcus.person.root.rotation.y = MathUtils.lerp(facing, -east, turn);
+      marcus.person.root.rotation.y = toGuard;
       captive.y = MathUtils.lerp(street.captive.position.y, captive.y, turn);
     }
     shoulders.rotation.set(0, 0, 0);
     shoulders.position.x = 0;
+    // Step around the wheel from the western handoff post to the chain.
+    const arc = intake ? Math.sin(unlock * Math.PI) : 0;
     guard.place(
       mount.set(
-        MathUtils.lerp(post?.x ?? x - 1.13, x - 0.87, unlock) - 0.19 * clear,
+        MathUtils.lerp(post?.x ?? x - 1.13, x - 0.87 * cos - 0.095 * sin, unlock) - 0.27 * arc -
+          (0.19 * cos + 0.6 * sin) * clear,
         0,
-        MathUtils.lerp(post?.z ?? z - 0.095, z - 0.095, unlock) - 0.6 * clear,
+        MathUtils.lerp(post?.z ?? z - 0.095, z + 0.87 * sin - 0.095 * cos, unlock) + 0.14 * arc +
+          (0.19 * sin - 0.6 * cos) * clear,
       ),
-      (street?.guard.rotation.y ?? east) - 1.75 * beat(1.38, 2.46),
+      (intake ? MathUtils.lerp(east, Math.PI, unlock) : street?.guard.rotation.y ?? east) - 1.75 * beat(1.38, 2.46),
       dt,
       0.23 + 1.43 * unlock,
       0.92 - 0.71 * drop,
@@ -1450,8 +1639,73 @@ function buildConvoy(ctx: FrontierContext) {
   }
   let checkAge = 0,
     signal = 0;
+  // The ride update sets the visible body's yaw afresh each frame. Turn
+  // only that body, leaving travel, horse and follow camera on their heading.
+  let body: Object3D | undefined, attention = 0, facing = 0;
+  function watchWork(dt: number) {
+    const stroke = hands.stroke;
+    if (reset) attention = 0;
+    if (!stroke && !attention) return;
+    if (!body && hand) {
+      let joint = hand;
+      while (joint.parent && joint.parent !== ctx.scene) joint = joint.parent;
+      if (joint.parent === ctx.scene && joint !== hand) body = joint;
+    }
+    if (!body) return;
+    attention = MathUtils.clamp(attention + dt / (stroke ? 0.32 : -0.42), 0, 1);
+    if (stroke) {
+      const focus = stroke.work === 'take' ? orders.position : stroke.work === 'present' ? guard.person.root.position : lots[stroke.lot];
+      facing = Math.atan2(focus.x - commander.position.x, focus.z - commander.position.z);
+    }
+  }
+  // Pose the arm during the stroke, while the clerk still has the handle.
+  // Apply the body turn before the ride solves the elbow in local space.
+  let directClaim = false;
+  const exchangeGrip = new Vector3();
+  const offeredAt = new Vector3();
+  const exchangeTurn = { x: 0, z: 0, yaw: 0 };
+  function workTurn(heading: number) {
+    const yaw = facing - heading;
+    const limit = commander.mounted ? 0.52 : Math.PI;
+    return MathUtils.clamp(Math.atan2(Math.sin(yaw), Math.cos(yaw)), -limit, limit)
+      * MathUtils.smoothstep(attention, 0, 1);
+  }
+  function reachAcross() {
+    const stroke = hands.stroke;
+    const taking = stroke?.work === 'take';
+    const paying = stroke?.work === 'present' && slip.visible;
+    if (ctx.handling && ctx.handling.cartOffset !== exchangeTurn) return;
+    exchangeTurn.yaw = workTurn(commander.heading);
+    if (!attention || (!taking && !paying && stroke)) {
+      if (ctx.handling?.receiver === exchangeGrip) ctx.handling = undefined;
+      return;
+    }
+    if (!ctx.handling && (taking || paying)) {
+      ctx.handling = { action: 'purse-right', start: ctx.time, receiver: exchangeGrip, cartOffset: exchangeTurn };
+    }
+    if (ctx.handling?.receiver !== exchangeGrip) return;
+    if (taking) orders.localToWorld(exchangeGrip.set(0, 0, -0.06));
+    if (paying) exchangeGrip.copy(toGrip);
+    ctx.handling.start = ctx.time - 0.25 * attention;
+  }
   // Read the live grip again after the horse and arms have advanced for this frame.
   function syncPurse(afterRide = true) {
+    if (afterRide && attention && body) {
+      if (ctx.handling?.cartOffset === exchangeTurn) body.rotation.y = commander.heading + exchangeTurn.yaw;
+      else body.rotation.y += workTurn(body.rotation.y);
+    }
+    if (afterRide && hand && ctx.handling?.cartOffset === exchangeTurn) {
+      if (ctx.handling.receiver === exchangeGrip && !slip.visible) {
+        caseGrip.get(hand)?.(exchangeGrip, MathUtils.smoothstep(attention, 0, 0.95));
+      } else if (directClaim && ctx.handling.receiver === caseStart) {
+        caseGrip.get(hand)?.(caseStart, 1 - MathUtils.smoothstep(caseAge, 0.28, 0.6));
+      }
+    }
+    if (afterRide && slip.visible && hand) {
+      hand.localToWorld(fromGrip.set(0, 8, 0));
+      const give = hands.stroke?.work === 'present' ? hands.stroke.amount : 0;
+      slip.position.lerpVectors(fromGrip, toGrip, MathUtils.smoothstep(give, 0.7, 1));
+    }
     ledger.sync();
     if (afterRide && recovered.visible) syncCase();
     lace.visible = overRim.visible = snare.visible = false;
@@ -1526,7 +1780,7 @@ function buildConvoy(ctx: FrontierContext) {
     if (playerTaking && age < purseTake.receive) return 'taking';
     if (paid && payAge < 0.44) return 'paying';
   }
-  let vouchTime = 0;
+  let vouchTime = 0, offered = 0;
   const draw = (
     s: Payroll,
     dt: number,
@@ -1535,6 +1789,7 @@ function buildConvoy(ctx: FrontierContext) {
     atHollow = false,
     atBarrier = false,
     ordersRaised = false,
+    split?: RouteOperation['split'],
   ) => {
     // Once the brothers leave for the Hollow, retire their street bodies and collisions together.
     marcus.person.root.visible = !atHollow;
@@ -1546,7 +1801,7 @@ function buildConvoy(ctx: FrontierContext) {
       run = s;
       paid = s.watchGold > 0 && !s.delivered;
       payAge = 1;
-      checkAge = signal = 0;
+      checkAge = signal = checking = release = 0;
       passageAge = s.load === 'evidence' || s.load === 'passage' ? 4 : 0;
       crew?.person.root.removeFromParent();
       crew = undefined;
@@ -1560,8 +1815,10 @@ function buildConvoy(ctx: FrontierContext) {
             : s.entry === 'trade' || s.entry === 'mill'
               ? 'Merchant'
               : 'Watch';
-        contact = contactsByFaction.get(faction) ?? contactFor(faction);
-        contactsByFaction.set(faction, contact);
+        // Keep the mill dispatcher distinct from the teal loaders, including after a replay.
+        const key = s.entry === 'mill' ? 'Mill' : faction;
+        contact = contactsByFaction.get(key) ?? contactFor(faction, s.entry === 'mill');
+        contactsByFaction.set(key, contact);
         site.add(contact.person.root);
       } else if (!stage.parent) site.add(stage);
       // Return the same actors and chain to the wagon on a payroll replay.
@@ -1574,11 +1831,13 @@ function buildConvoy(ctx: FrontierContext) {
       records.add(clerk.person.root, orders, recovered, caseLine);
       recovered.visible = caseLine.visible = false;
       caseHand = undefined;
+      slip.visible = false;
       previousOwner = undefined;
       previousPurses = undefined;
       oldTaken = playerTaking = winding = onRail = false;
       age = 1;
       caseAge = Infinity;
+      directClaim = false;
       handover = 0;
       read = s.readCase;
       readAge = Infinity;
@@ -1593,7 +1852,7 @@ function buildConvoy(ctx: FrontierContext) {
       standAside = reaching = 0;
       // A restored lock must agree with the saved wrist, including a partly turned key.
       // Trade saves record a completed handoff, without a payroll lock timer.
-      releaseAge = s.entry === 'trade' && s.freed ? 4 : releaseTime(s);
+      releaseAge = s.entry === 'trade' && s.freed ? 6 : releaseTime(s);
       commandArm = halt = brace = arrival = 0;
       challengeAge = reactionAge = block = escortRecoil = 0;
     }
@@ -1609,8 +1868,15 @@ function buildConvoy(ctx: FrontierContext) {
       leftHand = rig?.getBoneByName('LeftHand');
     }
     if (ctx.handling?.action.startsWith('purse-') && reset) ctx.handling = undefined;
+    watchWork(dt);
     if (hand) hand.getWorldPosition(grip);
     else grip.copy(hero).add(target.set(0, commander.mounted ? 1.87 : 1, 0.24));
+    const { warehouseLoad, intakeDesk, yardLots: nextLots } = payrollYard(s);
+    if (lots !== nextLots) {
+      freight.clear();
+      lots = nextLots;
+      crate = weaponsCrate(ctx, freight, hands, lots);
+    }
     const crateMotion = crate(s, dt, loaded, hero, reset);
     const carries = s.caseOwner === 'tomas';
     const rack = intakeCase(s);
@@ -1625,7 +1891,14 @@ function buildConvoy(ctx: FrontierContext) {
           : previousOwner === 'tomas'
             ? tomas.person.hand
             : clerk.person.hand;
-        const left = leftOfRider(caseStart);
+        const reached = ctx.handling?.receiver === exchangeGrip;
+        directClaim = reached;
+        if (reached) {
+          caseStart.copy(exchangeGrip);
+          caseAge = 0.24 * attention;
+          ctx.handling = { action: 'purse-right', start: ctx.time - caseAge, receiver: caseStart, cartOffset: exchangeTurn };
+        }
+        const left = !reached && leftOfRider(caseStart);
         caseHand = left ? (leftHand ?? hand) : hand;
         if (!ctx.handling?.action.startsWith('purse-'))
           ctx.handling = {
@@ -1650,47 +1923,106 @@ function buildConvoy(ctx: FrontierContext) {
         warehouseLoad.z + (trade ? 4.77 : 3.95) - step * 0.56,
       );
       const greeting = Math.max(0, 1 - MathUtils.smoothstep(point.distanceToSquared(hero), 10, 50));
+      // Follow only the cart in the yard. A recall removes the order instantly,
+      // so ease the arms back down without waiting for a new transfer clock.
+      const cart = split && split.distance < 8 ? handcart(split) : undefined;
+      const check =
+        split?.phase === 'loading'
+          ? MathUtils.smoothstep(split.lift, 0, 0.4) - MathUtils.smoothstep(split.lift, 1.12, 1.57)
+          : 0;
+      checking = reset ? check : MathUtils.damp(checking, check, 26, dt);
+      const send =
+        cart && split && (split.phase === 'loading' || split.phase === 'moving')
+          ? MathUtils.smoothstep(split.lift, 1.33, 2) *
+            (1 - MathUtils.smoothstep(split.distance, 0.9, 4))
+          : 0;
+      release = reset ? send : MathUtils.damp(release, send, 15, dt);
+      if (reset && split) signal = 0.45;
       signal = MathUtils.damp(
         signal,
         s.load === 'sealed'
           ? 0.85 * greeting
           : s.load === 'passage'
-            ? 1.85
+            ? s.entry === 'mill' && loaded
+              ? 0.45
+              : 1.85
             : s.load === 'open'
               ? 1.29
               : 0.48,
         8,
         dt,
       );
+      // The dispatcher stays at her post. Lead the departing cart with the
+      // empty arm, then turn back to the load instead of tracking a distant rider.
+      const onDuty = s.entry === 'mill' && loaded && s.load === 'passage';
+      const focus = onDuty || s.load === 'open' ? warehouseLoad : hero;
+      const facing = toward(point, focus);
       contact.place(
         point,
-        toward(point, s.load === 'open' ? warehouseLoad : hero),
+        cart ? MathUtils.lerp(facing, cart.yaw, release) : facing,
         dt,
-        0.56,
-        signal,
+        0.56 + 1.07 * release,
+        MathUtils.lerp(signal, 1.06, checking) + 1.58 * release,
         true,
+        s.entry === 'mill' ? 3.6 : Infinity,
       );
-      if (dt > 0 || reset) contact.person.watch(hero.x, hero.z, 0.78);
-      if (trade) tradeCustody(s.freed, dt);
+      if (dt > 0 || reset) {
+        if (checking > 0.001) contact.checkSeal?.(checking);
+        if (release > 0.001) {
+          const arm = contact.person.otherHand;
+          // Open the elbow and lean from the waist without moving the civilian collider.
+          arm.rotation.x += 0.35 * release;
+          const torso = arm.parent!.parent!;
+          torso.rotation.x -= 0.16 * release;
+          torso.position.z += 0.71 * 0.16 * release;
+        }
+        const look = cart ?? (onDuty ? warehouseLoad : hero);
+        contact.person.watch(look.x, look.z, 0.78, 0.48 * checking + 0.16 * release);
+        if (onDuty && !cart && greeting) contact.person.watch(hero.x, hero.z, 0.85 * greeting);
+      }
+      if (trade) {
+        tradeCustody(s.freed, dt);
+        if (bookingPhase(s) === 'secured') {
+          marcus.person.root.visible = false;
+          tether.visible = false;
+        }
+        slip.visible = bookingPhase(s) === 'claim' && !!s.booking &&
+          Math.hypot(hero.x - s.booking.guard.x, hero.z - s.booking.guard.z) < 3;
+        if (slip.visible) {
+          const extension = hands.stroke?.work === 'present' ? hands.stroke.amount : 0;
+          guard.person.otherHand.rotation.x -= 0.65 * extension;
+          anchor('present', -1, fromGrip, toGrip);
+          slip.position.lerpVectors(fromGrip, toGrip, extension);
+          slip.rotation.set(0.4, facing, -0.16);
+        }
+      }
       if (orders.parent !== site) return crateMotion;
       // The witness can skip intake. Once the seal breaks, the clerk keeps the case.
       const handing =
         canReadCase(s) ||
         needsList(s) ||
         (s.entry !== 'expose' && s.load === 'evidence' && s.caseOwner === 'intake');
+      offered = reset ? 0 : MathUtils.damp(offered, hands.stroke?.work === 'take' ? hands.stroke.amount : 0, 16, dt);
+      // Turn and step up to the visitor instead of offering through a fixed
+      // point on the desk. Keep the two grips within one natural arm span.
+      const meet = MathUtils.smoothstep(offered, 0, 0.8);
+      const dx = hero.x - intakeDesk.x, dz = hero.z - intakeDesk.z;
+      const bearing = Math.atan2(dx, dz) - 0.37;
+      const approach = meet * Math.max(0, 1 - 0.94 / Math.max(0.01, Math.hypot(dx, dz)));
+      offeredAt.set(intakeDesk.x + dx * approach, 0, intakeDesk.z + dz * approach);
       clerk.place(
-        intakeDesk,
-        0,
+        offeredAt, Math.atan2(Math.sin(bearing), Math.cos(bearing)) * meet,
         dt,
         0,
         handing
-          ? 1.21
+          ? 1.21 + offered * 0.5
           : s.caseOwner === 'player'
             ? 1.21 * (1 - MathUtils.smoothstep(caseAge, 0.16, 0.52))
             : 0.45,
       );
       if (dt > 0 || reset) clerk.person.watch(hero.x, hero.z, 0.78);
       drawOrders(carries, booked, rack);
+      reachAcross();
       return crateMotion;
     }
     const bearing = payCartBearing(s.wagon);
@@ -2296,5 +2628,5 @@ function buildConvoy(ctx: FrontierContext) {
     if (vouchTime > 0 && vouchTime < 2.71) return 'dispatch';
     if (run?.freed && !run.informed && releaseAge < 1.65) return 'grille';
   }
-  return { site, fittings, onStreet, ledger, draw: Object.assign(draw, { syncPurse, handoff }) };
+  return { site, fittings, onStreet, ledger, draw: Object.assign(draw, { syncPurse, handoff, hands, anchor }) };
 }

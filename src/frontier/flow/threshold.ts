@@ -1,5 +1,5 @@
 import type { Year } from '../../sim/year';
-import { reportKey, streetPreview, unbind, warKey } from './journal';
+import { ardeaTrial, reportKey, streetPreview, unbind, warKey } from './journal';
 import './threshold.css';
 
 export function threshold(
@@ -16,6 +16,7 @@ export function threshold(
   const switchMode = document.createElement('a');
   switchMode.className = 'fr-mode-link';
   const target = new URL(location.href);
+  if (ardeaTrial) target.pathname = '/';
   if (streetPreview) target.searchParams.delete('street');
   else target.searchParams.set('street', '1');
   switchMode.href = target.href;

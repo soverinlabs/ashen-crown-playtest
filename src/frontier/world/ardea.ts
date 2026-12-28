@@ -4,6 +4,7 @@ import type { FrontierContext } from '../types';
 import type { lots } from './island';
 import exits from './exits.json';
 import { Carving, dice } from './paint';
+import { prisonPlot } from './riverside';
 
 // Keep front doors and pedestrian routes on the same side of every bend.
 export const streets = [
@@ -160,12 +161,25 @@ export function quarter(ctx: FrontierContext) {
     ground = ctx.terrain.heightAt;
   const homes: ReturnType<typeof lots> = [];
   const random = dice(134937);
+  const reserved = (x: number, z: number) => ctx.sim.year.household && prisonPlot(x, z);
   function clear(x: number, z: number, y: number) {
     return (
       Math.abs(ground(x, z) - y) < 0.64 && grid.roofAt(x, z) < y + 0.6 && !grid.nearest(x, z, 1.13)
     );
   }
   function lot(u: number, v: number, yaw: number, style: number, size: number) {
+    if (ctx.sim.year.household) {
+      // The freight shed takes the inside corner of the north loop. Keep
+      // the cottages on the occupied side of the road and their doors clear.
+      if (u > -213 && u < -198 && v < -113 && v > -128) return;
+      if (v < -33 && v > -107 && Math.abs(u + 190) < 6.8) {
+        u = -190 + Math.sign(u + 190) * 6.8;
+        if (v < -66 && v > -73) {
+          v = -66;
+          size = 0.8;
+        }
+      }
+    }
     const y = ground(u, v);
     if (
       y < 1 ||
@@ -310,6 +324,7 @@ export function quarter(ctx: FrontierContext) {
     yaw: number,
     kind: 'fruit' | 'market' | 'pine' | 'vine' | 'flowers',
   ) {
+    if (reserved(x, z) && fruitLot(x, z) === undefined) return;
     // This frontage faces the approach to the fork. Keep the flowers by the
     // end of the trellis instead of in the wheel ruts.
     if (kind === 'flowers' && Math.hypot(x - watchFork.x + 6.5, z - watchFork.z - 1.75) < 1) {
@@ -466,7 +481,11 @@ export function quarter(ctx: FrontierContext) {
   frontage(-254.55, -10.1, 0, 'vine');
   frontage(-252.25, -10.3, Math.PI / 2, 'flowers');
   for (const x of [-269, -261, -253, -241, -230, -222]) {
-    for (const sign of [-1, 1]) frontage(x, sign * 6.8, 0, random() < 0.26 ? 'pine' : 'flowers');
+    for (const sign of [-1, 1]) {
+      // Leave rider clearance beside the former intake on the north frontage.
+      const bed = x === -222 && sign < 0 ? -223.25 : x;
+      frontage(bed, sign * 6.8, 0, random() < 0.26 ? 'pine' : 'flowers');
+    }
   }
   for (const h of homes) {
     const t = 4.25 * h.size + 1.35;
@@ -551,6 +570,7 @@ export function quarter(ctx: FrontierContext) {
       )
         continue;
       const height = 5.8 + garden() * 6;
+      if (reserved(x, z)) continue;
       trees.push({ x, y, z, h: height });
       c.at([x, y, z], 0);
       c.lathe(
@@ -602,6 +622,7 @@ export function quarter(ctx: FrontierContext) {
         b = z - i * Math.sin(yaw),
         y = ground(a, b);
       if (
+        reserved(a, b) ||
         sideStreet(a, b) < 3.8 ||
         field.street(a, b) < 4 ||
         grid.nearest(a, b, 0.41) ||
@@ -732,6 +753,7 @@ export function quarter(ctx: FrontierContext) {
           continue;
         if (row > 1 && yard() < 0.65) {
           const h = 6 + yard() * 5;
+          if (reserved(x, z)) continue;
           // Transplant after the lot and species rolls, so shop and garden
           // addresses stay stable. Both approaches need room behind the axle.
           if (ctx.sim.year.household && side > 0) {

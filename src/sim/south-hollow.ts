@@ -1,8 +1,8 @@
+import {advanceDetail} from './split-shipment';
 import {
   canTurnRunner,
   registerLane,
   registry,
-  advanceRegister,
   type RegisterRun,
 } from './register-run';
 import {
@@ -148,6 +148,8 @@ function needsGateEscort(s: Signal) {
     !s.route.witness &&
     (!s.route.entry ||
       s.route.entry === 'mill' ||
+      s.route.entry === 'impounded' ||
+      s.route.entry === 'recovered' ||
       s.route.entry === 'records' ||
       s.route.entry === 'expose' ||
       s.route.entry === 'trade')
@@ -362,6 +364,10 @@ export function signalActions(s: Signal, p: Point): Offer[] {
           'Tomas, Marcus’s brother, serves in your place. Families stay trapped. No register.',
         outcome: 'exemption',
       });
+    if (s.route.entry === 'recovered') {
+      offers[0].label = 'Spend the half-load';
+      offers[0].detail = 'The carriers lift once for the families. No register or harbor crew.';
+    }
     const cost = ally ? 0 : charter ? 4 : 8;
     if (s.route.gold >= cost && !approaching(s))
       offers.push({
@@ -442,7 +448,7 @@ export function stepSignal(s: Signal, p: Point, dt: number, key?: string) {
       s.message = 'He turned back with the register. Ride beside him to the barrier.';
       return;
     }
-    const reaction = advanceRegister(s.register, dt);
+    const reaction = advanceDetail(s.route.split, s.register, dt);
     if (reaction) s.message = reaction;
   }
   if (s.courier && !s.outcome) {
@@ -521,7 +527,9 @@ export function stepSignal(s: Signal, p: Point, dt: number, key?: string) {
   if (!offer.outcome) return;
   if (winches(offer.outcome)) {
     // The ratchet holds on release. The last stroke commits the deal and payment.
+    const helped = s.route.entry === 'recovered' && !s.alarm && key === 'KeyE';
     s.lift = Math.min(1, s.lift + dt / 1.4);
+    if (helped && s.lift >= 0.45 / 1.4) s.lift = 1;
     if (s.lift < 1) return;
   } else s.lift = 0;
   const paper = s.route.evidence;
@@ -561,7 +569,7 @@ export function stepSignal(s: Signal, p: Point, dt: number, key?: string) {
       return;
     }
     const receipt =
-      offer.outcome === 'sealed'
+      key === 'KeyE' && !s.alarm && s.route.entry === 'recovered' ? 'The carriers took the grain and lifted the gate. ' : offer.outcome === 'sealed'
         ? 'The patrol paid you 4 gold. '
         : key === 'KeyG'
           ? (gateAlly(s)?.result ?? '')

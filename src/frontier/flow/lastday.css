@@ -61,7 +61,8 @@
   color: #ffc48f;
   margin-top: 5px;
 }
-.ard-caption:not(:empty) {
+.ard-caption:not(:empty),
+.ard-caption:where(.ard-lift[data-speaker]:not([data-speaker=""])) {
   position: fixed;
   z-index: 12;
   left: 5vw;
@@ -75,29 +76,37 @@
   border-left: 2px solid #ebc890;
   background: linear-gradient(90deg, #130d08e8, #130d08ad 80%, transparent);
 }
+.ard-caption:empty:not(.ard-lift),
+.ard-caption.ard-lift:empty[data-speaker=""] {
+  display: none;
+}
 .ard-caption[data-speaker] {
   left: 50%;
   transform: translateX(-50%);
-  bottom: max(11vh, 60px);
+  bottom: max(3.75vh, 16px, env(safe-area-inset-bottom));
   width: max-content;
   max-width: 94vw;
   text-align: center;
   text-wrap: balance;
-  text-shadow: 0 2px 4px #000;
-  padding: 0.5em 1.4em;
-  border: 0;
-  background: linear-gradient(90deg, transparent, #100d0aed 8% 92%, transparent);
+  line-height: 1.3;
 }
 .ard-caption.ard-lift[data-speaker] {
-  bottom: 8vh;
+  bottom: max(8vh, 36px);
 }
 .ard-caption[data-speaker]::before {
   content: attr(data-speaker);
   display: block;
-  font: 600 0.66em/1.6 var(--letters);
+  font: 600 max(11px, 0.69em)/1.5 var(--letters, 'Optima', Georgia, serif);
   letter-spacing: 0.11em;
   text-transform: uppercase;
-  color: #ffda96;
+  color: #6c2d16;
+}
+/* In the cart struggle the attribute contains the whole spoken line. */
+.ard-caption.ard-lift[data-speaker]::before {
+  font: inherit;
+  color: inherit;
+  text-transform: none;
+  letter-spacing: normal;
 }
 .ard-choice svg {
   width: 22px;
@@ -118,7 +127,8 @@
   position: absolute;
   left: 2vw;
   bottom: 5vh;
-  width: min(300px, 77vw);
+  width: min(338px, 77vw);
+  text-wrap: pretty;
   z-index: 5;
 }
 .ard-task b {
@@ -264,7 +274,8 @@
 }
 .ard-caption.ard-response[data-speaker] {
   bottom: auto;
-  top: max(12vh, 66px);
+  /* Tuck the response under the compass, clear of the guard's face. */
+  top: max(64px, 7.5vh, calc(env(safe-area-inset-top) + 50px));
   font-size: clamp(16px, 1.25vw, 24px);
   max-width: min(78vw, 780px);
 }
@@ -427,39 +438,64 @@ body:has(.ard-guard[open]) :is(.ard-task, .ard-response, .ard-target) {
   cursor: grabbing;
 }
 
-/* Follow the painted cross as the camera leans in. Keep its centre clear. */
+/* Keep the centre of each moving hand or prop clear. */
 .fr-cinema .ard-copy-mark {
   position: absolute;
-  width: clamp(74px, 17vh, 176px);
-  aspect-ratio: 1;
-  border: 2px solid #ffe3a1;
+  width: clamp(52px, 9vh, 76px);
+  height: clamp(52px, 9vh, 76px);
+  padding: 0;
+  background: transparent;
+  border: 1px solid #ffe3a1;
   border-radius: 50%;
-  box-shadow:
-    inset 0 0 14px #ffcb6a8c,
-    0 0 12px #281506;
+  box-shadow: inset 0 0 12px #ffcb6a77, 0 0 8px #281506;
   transform: translate(-50%, -50%);
-  touch-action: manipulation;
+  touch-action: none;
+  pointer-events: auto;
+  cursor: grab;
 }
-.fr-cinema .ard-clasp-mark {
-  position: absolute;
-  top: 12vh;
-  left: 50%;
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: 86vw;
-  touch-action: manipulation;
-}
-.ard-clasp-mark::after {
+.ard-copy-mark::before {
   content: '';
   position: absolute;
-  bottom: 0;
-  left: 0;
-  width: var(--grip, 0%);
-  height: 3px;
-  background: #ffcf66;
+  inset: -3px;
+  border-radius: 50%;
+  background: conic-gradient(#ffdc87 var(--grip, 0%), transparent 0);
+  mask: radial-gradient(closest-side, transparent calc(100% - 4px), black 100%);
 }
-.fr-cinema .ard-clasp-mark,
-.ard-copy-mark span,
+.ard-copy-mark:active {
+  cursor: grabbing;
+}
+.ard-copy-mark span {
+  position: absolute;
+  bottom: calc(100% + 1.6vh);
+  width: max-content;
+  max-width: min(50vw, 22em);
+  box-sizing: border-box;
+  left: calc(50% + var(--offset));
+  transform: translateX(-50%);
+  font: 500 clamp(12px, 1.22vw, 18px)/1.18 Georgia, serif;
+  text-align: center;
+  text-wrap: balance;
+  padding: 6px 10px;
+  color: #321e0c;
+  background: var(--paper);
+  border: 1px solid #623b1d;
+  box-shadow: var(--rim);
+  text-shadow: none;
+  pointer-events: none;
+}
+.fr-flow .fr-cinema :is(.ard-skip-intro, .ard-decline) {
+  top: max(1.5vh, env(safe-area-inset-top));
+  bottom: auto;
+  transform: none;
+  font: clamp(12px, 1.2vw, 16px) Georgia, serif;
+}
+.fr-flow .fr-cinema .ard-skip-intro {
+  left: auto;
+  right: 3vw;
+}
+.fr-flow .fr-cinema .ard-decline {
+  left: 3vw;
+}
 .ard-opening .ard-copy-note {
   color: #ffe7b4;
   background: #160f08ed;
@@ -470,21 +506,6 @@ body:has(.ard-guard[open]) :is(.ard-task, .ard-response, .ard-target) {
     serif;
   text-align: center;
   text-wrap: balance;
-}
-.ard-copy-mark span {
-  position: absolute;
-  bottom: calc(100% + 2vh);
-  width: max-content;
-  max-width: 68vw;
-  left: calc(50% + var(--offset));
-  transform: translateX(-50%);
-}
-.ard-clasp-mark kbd,
-.ard-copy-mark kbd {
-  font: inherit;
-  border: 1px solid currentColor;
-  border-radius: 3px;
-  padding: 1px 4px;
 }
 .ard-kitchen-copy {
   position: absolute;
@@ -498,7 +519,7 @@ body:has(.ard-guard[open]) :is(.ard-task, .ard-response, .ard-target) {
     clamp(14px, 1.35vw, 18px)/1.25 Georgia,
     serif;
   text-shadow: none;
-  background: radial-gradient(ellipse, #fff1cf, #e3c692 79%, #b48d52);
+  background: var(--paper);
   outline: 1px solid #8a5d36a8;
   outline-offset: -7px;
   box-shadow: 1px 7px 24px #110d07a6;
@@ -547,6 +568,7 @@ body:has(.ard-guard[open]) :is(.ard-task, .ard-response, .ard-target) {
   border: 0;
   padding: 0;
   font: inherit;
+  text-align: left;
 }
 .ard-task :is(.ard-look, .ard-act):hover {
   text-decoration: underline;
@@ -604,4 +626,162 @@ body:has(.ard-guard[open]) :is(.ard-task, .ard-response, .ard-target) {
 }
 .ard-settled > :is(nav, aside, .ard-pin) {
   display: none;
+}
+
+.fr-flow button.ard-grip {
+  position: absolute;
+  z-index: 8;
+  transform: translate(-50%, -50%) rotate(var(--angle));
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  background: radial-gradient(circle, #29150455 25%, transparent 68%);
+  border: none;
+  color: #fff0c8;
+  cursor: grab;
+  touch-action: none;
+  pointer-events: auto;
+  filter: drop-shadow(0 1px 2px #281409);
+}
+.ard-grip::before {
+  content: '';
+  position: absolute;
+  inset: 16px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+}
+.ard-grip::after {
+  content: '';
+  position: absolute;
+  top: 22px;
+  right: 1px;
+  width: 9px;
+  height: 9px;
+  border-top: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+.fr-flow button.ard-grip.pulling {
+  cursor: grabbing;
+  opacity: .35;
+}
+
+/* Keep the scroll inside the caption bounds. Only the ends overhang. */
+.ard-scroll,
+.ard-beat span {
+  position: relative;
+  text-wrap: balance;
+  text-align: center;
+}
+.ard-scroll,
+.ard-beat span,
+.ard-caption[data-speaker] {
+  box-sizing: border-box;
+  padding: 0.5em 1.35em;
+  background:
+    linear-gradient(90deg, #4d250c77, #ffe7ad7a 12px, transparent 27px,
+      transparent calc(100% - 27px), #ffe7ad7a calc(100% - 12px), #4d250c77),
+    var(--paper);
+  border: 1px solid #623b1d;
+  box-shadow: var(--rim);
+  color: #321e0c;
+  text-shadow: none;
+  pointer-events: none;
+}
+.ard-scroll::after,
+.ard-beat span::after,
+.ard-caption[data-speaker]::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  pointer-events: none;
+  --bands: #522508 1px, #e7b76b 2px, #6c3715 4px, transparent 5px calc(100% - 5px),
+    #6c3715 calc(100% - 4px), #e7b76b calc(100% - 2px), #522508;
+  background:
+    linear-gradient(var(--bands)) left / 11px 100% no-repeat,
+    linear-gradient(var(--bands)) right / 11px 100% no-repeat,
+    linear-gradient(90deg, var(--roll)) left / 11px 100% no-repeat,
+    linear-gradient(-90deg, var(--roll)) right / 11px 100% no-repeat;
+  border-radius: 4px;
+}
+.ard-choice:is(.ard-guard, .ard-opening) button {
+  color: #36210f;
+  background: var(--paper);
+  border: 1px solid #623b1d;
+  border-radius: 3px;
+  box-shadow: var(--rim);
+}
+.ard-choice:is(.ard-guard, .ard-opening) strong {
+  color: #321e0c;
+}
+.ard-choice:is(.ard-guard, .ard-opening) small {
+  color: #702e18;
+}
+.ard-choice:is(.ard-guard, .ard-opening) button:enabled:is(:hover, :focus-visible) {
+  outline: 2px solid #ffe5a4;
+  box-shadow: var(--rim), inset 0 0 0 6px #923c20;
+}
+
+.ard-beat:not([hidden]) {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2vw;
+  padding: 7vh 5vw 5vh;
+  background: linear-gradient(transparent, #120e0af2);
+  color: #ffefd4;
+  font: 500 clamp(16px, 1.5vw, 24px)/1.4 Georgia, serif;
+  text-shadow: 0 1px 3px #000;
+}
+.ard-beat span { max-width: 48ch; }
+.ard-beat span b {
+  font-variant: small-caps;
+  letter-spacing: 0.055em;
+  color: #6c2d16;
+}
+.ard-beat[data-beat] button {
+  pointer-events: auto;
+  cursor: pointer;
+  padding: 10px 16px;
+  font: inherit;
+  color: inherit;
+  background: #241d16bb;
+  border: 1px solid #ecd6ad80;
+}
+.ard-grip span {
+  position: absolute;
+  width: max-content;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%,-50%) rotate(calc(-1 * var(--angle))) translateY(40px);
+  font: 600 14px/1.3 system-ui;
+  text-shadow: 0 1px 4px black;
+  pointer-events: none;
+}
+.ard-grip.pulling span { display: none; }
+.fr-flow button.ard-skip-view {
+  position: absolute;
+  bottom: 5%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #171411bc;
+  color: #ffefd4;
+  border: 1px solid #b99d6d;
+  padding: 9px 14px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+@media (max-width: 540px) {
+  .ard-beat:not([hidden]) {
+    flex-direction: column;
+    gap: 8px;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .fr-flow button.ard-skip-view {
+    padding: 6px 8px;
+  }
 }

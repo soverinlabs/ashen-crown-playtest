@@ -19,9 +19,10 @@ import {
 import type { FrontierContext } from '../types';
 import { portraitCopies } from '../world/faces';
 import { wagon } from '../world/handcart';
+import { harborStage, stageHeight } from '../world/harbor-stage';
 import { actor, contestWagon, introHeading } from '../world/seizure';
 import { rearOffset } from './wagon';
-import { harborEnd } from './kitchenCopy';
+import { streetStart } from './kitchenCopy';
 
 export type StreetTurnSnapshot = {
   cart: KitchenTurn;
@@ -32,10 +33,13 @@ export type StreetTurnSnapshot = {
 };
 
 export function contestedTurn(ctx: FrontierContext, group: Group, encounter = false) {
-  const event = newStreet();
+  const event = newStreet(encounter);
   const aid = streetAid();
   const cart = kitchenTurn();
-  if (encounter) cart.speed = 0.15;
+  if (encounter) {
+    cart.speed = 0.15;
+    cart.gripped = false;
+  }
   const { body, roll } = wagon(false, false, true);
   const guard = actor(
     0x653447,
@@ -47,10 +51,13 @@ export function contestedTurn(ctx: FrontierContext, group: Group, encounter = fa
   );
   const resist = contestWagon(guard);
   const keys = new Set<string>();
+  let dragged: string[] = [];
   const contacts = Array.from({ length: 8 }, () => new Vector3());
   body.name = 'KitchenHandcart';
   guard.root.name = 'TurnGuard';
   group.add(body, guard.root);
+  body.visible = guard.root.visible = false;
+  let berth: ReturnType<typeof harborStage> | undefined;
   const day = () => ctx.sim.year.household?.day;
   const start = new Vector3();
   let returning = false;
@@ -97,14 +104,19 @@ export function contestedTurn(ctx: FrontierContext, group: Group, encounter = fa
   let offset: typeof correction | undefined;
   let againstHandle = false;
   function draw(pose = cart, clock = elapsed) {
-    body.visible = guard.root.visible = true;
+    body.visible = true;
+    guard.root.visible = !event.duty || event.duty.stage === 'done';
     const x = originX + pose.travel,
       z = originZ - pose.across;
     body.position.set(x, ctx.terrain.heightAt(x, z) + 0.5, z);
     body.rotation.y = Math.PI / 2 + pose.yaw;
     roll(pose.rolled, pose.yaw);
-    if (!encounter || (event.stock !== 'taken' && event.follow !== 'cross'))
-      resist(body, pose.guard - pose.travel, clock, ctx.terrain.heightAt, releaseAge);
+    // Once he reaches for the flour, streetCrew owns both hands and his
+    // stride. A second pose here would reset his gait on every saved frame.
+    const taking = event.stock === 'taken' || event.follow === 'cross' ||
+      (event.stock === 'exposed' && event.seize > 0.45);
+    if (guard.root.visible && !day()?.street && (!encounter || !taking))
+      resist(body, pose.guard - pose.travel, clock, ctx.terrain.heightAt, releaseAge, event.wedged);
   }
   function present(input: TurnInput) {
     // Evaluate the next fixed tick on a copy. Sample only the fraction already
@@ -154,6 +166,24 @@ export function contestedTurn(ctx: FrontierContext, group: Group, encounter = fa
     ctx.terrain.solids?.wagon(body.position, contacts, ctx.commander.mounted, body.rotation.y);
   }
   function update(time: number, dt: number): number | undefined {
+    // Match the flour cart at the quay to its kitchen position while both
+    // are out of frame. This is the same wagon the player will grip.
+    const preview = !live && !day()?.turn && time < streetStart;
+    if (preview && time < 3.7) {
+      berth ??= harborStage(ctx);
+      berth.update(time);
+      body.visible = true;
+      body.position.set(-10.3, stageHeight(-10.3, -86) + 0.5, -86);
+      body.rotation.y = -Math.PI / 2;
+    } else {
+      berth?.dispose();
+      berth = undefined;
+      if (preview) {
+        body.visible = true;
+        body.position.set(originX, ctx.terrain.heightAt(originX, originZ) + 0.5, originZ);
+        body.rotation.y = Math.PI / 2;
+      }
+    }
     if (day()?.turn && releaseAge < 9 && dt > 0) {
       elapsed += dt;
       releaseAge += dt;
@@ -206,29 +236,32 @@ export function contestedTurn(ctx: FrontierContext, group: Group, encounter = fa
       p.z = start.z;
       returning = false;
     }
-    if (day()?.turn || time < harborEnd) return;
+    if (day()?.turn || time < streetStart) return;
     if (!live) start.copy(ctx.commander.position);
     if (document.querySelector('dialog[open]')) {
       keys.clear();
       return;
     }
     live = true;
+    const pressedKey = (key: string) => keys.has(key) || dragged.includes(key);
     const input = {
       grip: cart.gripped,
-      steer: Number(keys.has('KeyA')) - Number(keys.has('KeyD')),
-      push: keys.has('KeyW'),
-      brace: keys.has('KeyS'),
+      steer: Number(pressedKey('KeyA')) - Number(pressedKey('KeyD')),
+      push: pressedKey('KeyW'),
+      brace: pressedKey('KeyS'),
     };
     remainder += dt;
     if (encounter) {
       while (remainder >= 1 / 60) {
+        // D carries the crate back. Steering the cart needs a fresh press.
+        if (event.duty?.stage === 'return' && keys.delete('KeyD'))
+          input.steer = Number(keys.has('KeyA'));
         advanceStreet(event, cart, aid, { ...input, grip: cart.gripped }, keys.has('KeyE'), 1 / 60);
         coverTurn(1 / 60);
         elapsed += 1 / 60;
         remainder -= 1 / 60;
       }
       draw();
-      guard.root.visible = true;
       ctx.commander.position.x = event.player.x;
       ctx.commander.position.z = event.player.z;
       return event.yaw;
@@ -349,8 +382,12 @@ export function contestedTurn(ctx: FrontierContext, group: Group, encounter = fa
       const saved = data as StreetTurnSnapshot;
       const c = saved.cart;
       const a = saved.aid;
-      const state = saved.encounter;
+      const state = saved.encounter && {
+        ...saved.encounter,
+        rail: saved.encounter.rail === undefined ? false : saved.encounter.rail,
+      };
       if (state) {
+        const duty = state.duty;
         const valid = (source: object, sample: object): boolean =>
           Object.entries(sample).every(([k, v]) => {
             const value = source[k as keyof typeof source];
@@ -364,6 +401,25 @@ export function contestedTurn(ctx: FrontierContext, group: Group, encounter = fa
           !valid(c, kitchenTurn()) ||
           !valid(a, streetAid()) ||
           !valid(state, newStreet()) ||
+          (duty !== undefined && (
+            !duty ||
+            !['work', 'return', 'done'].includes(duty.stage) ||
+            typeof duty.shared !== 'boolean' ||
+            (duty.shared && duty.stage !== 'work') ||
+            typeof duty.released !== 'boolean' ||
+            !Number.isFinite(duty.progress) || duty.progress < 0 || duty.progress > 1 ||
+            (duty.stage !== 'done' && (
+              state.phase !== 'lift' || state.custody !== 'free' || state.stock !== 'exposed' ||
+              state.age < 0 || state.age > 9 || c.gripped || c.travel !== 0
+            ))
+          )) ||
+          (state.rail && (
+            c.gripped || state.reaching || state.custody !== 'aboard' ||
+            state.follow !== 'wheel' || !['follow', 'done'].includes(state.phase) ||
+            state.nearWheel !== (state.player.z < 0) ||
+            Math.abs(state.player.x - state.cage.x) > 0.44 ||
+            Math.abs(state.player.z) < 1.04 || Math.abs(state.player.z) > 1.54
+          )) ||
           !Number.isFinite(saved.elapsed) ||
           !Number.isFinite(saved.escortDistance) ||
           !['lift', 'contest', 'run', 'escort', 'follow', 'done'].includes(state.phase) ||
@@ -427,8 +483,11 @@ export function contestedTurn(ctx: FrontierContext, group: Group, encounter = fa
         a.helper !== 0
       )
         return false;
+      // Existing saves have already reached the seizure, even the cart-only format.
+      delete event.duty;
       if (state) Object.assign(event, structuredClone(state));
       else {
+        Object.assign(event, newStreet());
         event.phase = 'contest';
         event.cart.x = -260.55 + c.travel;
         event.cart.z = 1.85 - c.across;
@@ -465,6 +524,13 @@ export function contestedTurn(ctx: FrontierContext, group: Group, encounter = fa
     contactsAtTurn,
     update,
     cart,
+    drag(codes: string[]) { dragged = codes; },
+    finish() {
+      live = false;
+      keys.clear();
+      cart.gripped = false;
+      releaseAge = 9;
+    },
     clear: () => keys.clear(),
     get live() {
       return live;
@@ -509,7 +575,6 @@ export function contestedTurn(ctx: FrontierContext, group: Group, encounter = fa
     },
     restore() {
       const stop = day()?.turn;
-      body.visible = guard.root.visible = !!stop;
       if (!stop) return;
       if (stop.aid && aid.phase === 'done') {
         contactsAtTurn();

@@ -13,7 +13,7 @@ export const workRoutes: [
   ('kitchen' | 'miner' | 'foreman')?,
 ][] = [
   [-235, 3.22, -212, 2.81, 0.13],
-  [-224, -6, -203, -11, 0.35],
+  [-224, -4.62, -206, -6.2, 0.35], // Cross on the market side of the kitchen.
   [-206.8, -1.45, -195.2, -1.45, 0.24], // Clear Sabina's oarsman and the eastbound horse lane.
   [-193, -13, -168, -19, 0.67],
   [-180, -9, -153, -15, 0.51],
@@ -37,6 +37,10 @@ export const workRoutes: [
   [-38.8, 124.25, -38.8, 124.25, 0, false, 'foreman'],
   [-39.72, 126, -39.72, 131, 0.08, true, 'miner'],
   [-34.2, 127.85, -34.2, 133, 0.18, true, 'miner'],
+  // The freight crew walks outside the turning team. Supply carts enter
+  // on the far side of the second court, apart from the booking queue.
+  [-211.6, -120, -211.6, -130.8, 0.28, true],
+  [-175.9, -136.8, -175.9, -145.1, 0.63, true],
 ];
 
 // Stable differences survive a reload without coupling the crowd to terrain randomness.

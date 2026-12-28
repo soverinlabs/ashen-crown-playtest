@@ -8,6 +8,28 @@ import {
   modelCount,
 } from '../src/frontier/world/buildings';
 import { noise } from '../src/frontier/world/paint';
+import { trades } from '../src/sim/trades';
+
+it('fits different working stock to the eight rear bays without reaching the awning or crossing the pier', () => {
+  const prior = [2800, 2422, 2133, 2284, 2992, 2562, 2354, 2256];
+  const profiles = new Set<string>();
+  for (const index of trades.keys()) {
+    const { geometry } = buildingModel(26 + index);
+    expect(geometry.index!.count / 3).toBeLessThanOrEqual(prior[index] + 340);
+    const p = geometry.attributes.position;
+    const goods = [];
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i),
+        y = p.getY(i),
+        z = p.getZ(i);
+      if (x > 3.6 && y > 1.27 && y < 2.775 && z > -1.66 && z < -0.4) goods.push([x, y, z]);
+    }
+    expect(goods.length).toBeGreaterThan(20);
+    expect(goods.every(([x]) => x <= 3.951)).toBe(true);
+    profiles.add(JSON.stringify(goods));
+  }
+  expect(profiles.size).toBe(trades.length);
+});
 
 it('keeps the three market lane shops distinct even when instanced in another order', () => {
   const fronts = [
@@ -129,6 +151,29 @@ it('fits the curved tile edges and recessed fanlights to both faces of every cot
       }
       expect(lips.size).toBeGreaterThanOrEqual(14);
       expect(arch.size).toBeGreaterThanOrEqual(8);
+    }
+  }
+});
+
+it('folds terrace shutters within the lintel and keeps both doorways accessible', async () => {
+  const { terrace } = await import('../src/frontier/world/citadel');
+  for (const kind of ['cloth', 'vine', 'kiln', 'dome'] as const) {
+    const p = terrace(kind).geometry.attributes.position;
+    for (const side of [-1, 1]) {
+      const blades = new Set<number>();
+      for (let i = 0; i < p.count; i++) {
+        const x = Math.abs(p.getX(i));
+        if (x < 1.1 || p.getY(i) < 1.13 || p.getY(i) > 2.3) continue;
+        if (p.getZ(i) * side < 3.13) continue;
+        const offset = Math.abs(x - 2.32);
+        if (![0.26, 0.785].some((c) => Math.abs(Math.abs(offset - c) - 0.252 * 0.94) < 0.001))
+          continue;
+        expect(p.getZ(i) * side).toBeLessThan(3.35);
+        expect(p.getY(i)).toBeGreaterThan(1.13);
+        expect(p.getY(i)).toBeLessThan(2.3);
+        blades.add(p.getX(i));
+      }
+      expect(blades.size).toBe(8);
     }
   }
 });

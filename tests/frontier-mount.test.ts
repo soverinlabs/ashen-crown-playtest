@@ -30,6 +30,7 @@ async function street(
   route: 'day-home' | 'day-follow' | 'day-deal',
   flat = false,
   district = false,
+  stream = false,
 ) {
   const sim = new SimBridge(17, true, true);
   const terrain: Terrain = { heightAt: () => 0 };
@@ -73,7 +74,13 @@ async function street(
     const { quarter } = await import('../src/frontier/world/ardea');
     const { witness } = await import('../src/frontier/world/witness');
     towns(ctx, witness(ctx), new Group());
-    quarter(ctx);
+    if (stream) {
+      const brush = new Proxy({}, { get: () => () => ({ addColorStop() {} }) });
+      vi.stubGlobal('document', { createElement: () => ({ getContext: () => brush }) });
+      const { outlands } = await import('../src/frontier/world/outlands');
+      ctx.commander.position.set(-190, 12, -116);
+      outlands(ctx);
+    } else quarter(ctx);
     vi.unstubAllGlobals();
   }
   handcart(ctx);
@@ -114,6 +121,75 @@ async function street(
   step(8);
   return { hero, step, ctx, grid, cast };
 }
+
+test('the built district keeps the north road, freight return and register open', async () => {
+  const { grid, ctx } = await street('day-follow', false, true, true);
+  const ground = ctx.terrain.heightAt;
+  const blocked = [];
+  for (const [a, b, c, d, r] of [
+    [-190, -4, -190, -144, 1.55],
+    [-211.6, -120, -211.6, -130.8, 0.39],
+    [-175.9, -136.8, -175.9, -145.1, 0.39],
+    [-190, -136, -199, -136, 1.3],
+    [-197.1, -136, -197.1, -119.6, 1.22],
+    [-209.5, -119.6, -190, -119.6, 0.95],
+    [-190, -4, -190, 0, 1.22],
+    [-190, 0, -221, 0, 1.22],
+    [-202, -136.91, -196, -136.91, 0.65],
+    [-205, -159.25, -177, -161, 1.58],
+    [-204, -178.6, -190, -176, 1.58],
+    [-190, -176, -183, -201, 1.58],
+  ]) {
+    const n = Math.ceil(Math.hypot(c - a, d - b) * 10);
+    for (let i = 0; i <= n; i++) {
+      const x = a + ((c - a) * i) / n,
+        z = b + ((d - b) * i) / n;
+      expect(ground(x, z)).toBeGreaterThan(1);
+      if (!grid.free(x, z, r, 0)) {
+        blocked.push({ x, z, r, hit: grid.nearest(x, z, r) });
+        break;
+      }
+    }
+  }
+  expect(blocked).toEqual([]);
+});
+
+test('older saves inside prison intake resume on a clear side without moving a distant horse', async () => {
+  const { hero, grid } = await street('day-follow', false, true);
+  const prior = hero.save();
+  // The former roadside register is open ground. A save there must stay put.
+  const former = { x: -221.016, z: -5.8 };
+  expect(grid.free(former.x, former.z, 0.32, 0)).toBe(true);
+  expect(grid.free(former.x, former.z, 0.65, 0)).toBe(true);
+  hero.restore({ ...prior, ...former });
+  expect(hero.save()).toMatchObject({ ...former, hx: prior.hx, hz: prior.hz });
+  const riding = { ...former, hx: former.x, hz: former.z, mounted: true };
+  hero.restore({ ...prior, ...riding });
+  expect(hero.save()).toMatchObject(riding);
+
+  // Keep the same interior offset relative to the new court register.
+  const centre = { x: -185.65, z: -148.5 };
+  const inside = { x: centre.x + 0.134, z: centre.z - 0.98 };
+  expect(grid.roofAt(inside.x, inside.z)).toBeGreaterThan(0);
+  hero.restore(prior);
+  expect(hero.save()).toMatchObject({ x: prior.x, z: prior.z, hx: prior.hx, hz: prior.hz });
+  hero.restore({ ...prior, ...inside });
+  const recovered = hero.save();
+  expect(recovered).toMatchObject({ hx: prior.hx, hz: prior.hz });
+  expect(grid.free(recovered.x, recovered.z, 0.32, 0)).toBe(true);
+  expect(
+    Math.max(Math.abs(recovered.x - centre.x), Math.abs(recovered.z - centre.z)),
+  ).toBeGreaterThan(3.4);
+  hero.restore(recovered);
+  expect(hero.save()).toMatchObject({ x: recovered.x, z: recovered.z });
+  for (const mounted of [false, true]) {
+    hero.restore({ ...prior, ...inside, hx: inside.x, hz: inside.z, mounted });
+    const { x, z, hx, hz } = hero.save();
+    expect(grid.free(hx, hz, 0.65, 0)).toBe(true);
+    if (mounted) expect([x, z]).toEqual([hx, hz]);
+    else expect(Math.hypot(hx - x, hz - z)).toBeGreaterThan(1);
+  }
+});
 
 test.each(['day-home', 'day-follow', 'day-deal'] as const)(
   '%s starts with an accessible mare and retains her on resume',

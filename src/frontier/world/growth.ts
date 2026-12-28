@@ -1,5 +1,8 @@
+import { prisonPaving, prisonPlot } from './riverside';
 import { patchSize, verge } from './verge';
 import { sideStreet } from './ardea';
+import { distanceTo } from './district';
+import { type Island, valleyX, valleyZ } from './island';
 import exits from './exits.json';
 import { northTrail } from './northTrail';
 import { millCart } from './millCart';
@@ -407,6 +410,49 @@ function bracken(material: MeshLambertNodeMaterial) {
   return tuft.mesh(material).geometry;
 }
 
+const perimeter = (x: number, z: number) => Math.abs(x) > 254 || Math.abs(z) > 164;
+
+// Keep the same timber IDs before and after the full island survey streams in.
+// Frontier houses sit up to 7.05 m off their lane. Outer holdings reach another
+// 20 m behind them. Reserve that strip plus the bed rails without generating
+// hundreds of homes and yards a second time at startup.
+export function perimeterTimber(field: Island, available: (x: number, z: number) => boolean) {
+  const margin = 30;
+  const lanes = [...field.streets].filter(
+    ({ x, z, dx, dz }) =>
+      Math.abs(x + dx / 2) < valleyX + margin + Math.abs(dx / 2) &&
+      Math.abs(z + dz / 2) < valleyZ + margin + Math.abs(dz / 2),
+  );
+  // The narrower Ardea streets keep their planted verges. Those trees also
+  // determine which cottage footprints fit when the quarter is built.
+  const clear = (x: number, z: number) =>
+    field.road(x, z) >= 5 && sideStreet(x, z) >= 3.1 && distanceTo(lanes, x, z, margin) >= margin;
+  const moved: { x: number; z: number }[] = [];
+  return (east: number, north: number) => {
+    if (!perimeter(east, north) || clear(east, north)) return;
+    // The spiral changes direction between trees without advancing either
+    // planting RNG. A dense district may need several rings to reach open land.
+    for (let i = 1; i <= 576; i++) {
+      const angle = east + north * 0.63 + i * 2.399963;
+      const radius = 5 * Math.sqrt(i);
+      const x = east + radius * Math.cos(angle),
+        z = north + radius * Math.sin(angle);
+      if (
+        Math.abs(x) >= valleyX ||
+        Math.abs(z) >= valleyZ ||
+        !perimeter(x, z) ||
+        !clear(x, z) ||
+        !available(x, z) ||
+        moved.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 9)
+      )
+        continue;
+      const tree = { x, z };
+      moved.push(tree);
+      return tree;
+    }
+  };
+}
+
 export function wilds(
   ctx: FrontierContext,
   { lane, litter }: ReturnType<typeof landscape>,
@@ -428,6 +474,21 @@ export function wilds(
   const settled = (east: number, north: number) =>
     lots.some((site) => (site.x - east) ** 2 + (site.z - north) ** 2 < 17 ** 2) ||
     bases.some((site) => Math.abs(site.x * 1.1 - east) < 59 && Math.abs(north) < 53);
+  const island = ctx.terrain.island;
+  const replant =
+    island &&
+    perimeterTimber(
+      island,
+      (x, z) =>
+        Math.abs(x) >= 16 &&
+        !(Math.abs(x) < 268 && Math.abs(z) < 51) &&
+        !prisonPlot(x, z) &&
+        lane(x, z) <= 28 &&
+        !settled(x, z) &&
+        !excavation(x, z, 17) &&
+        heightAt(x, z) >= 0.46 &&
+        !barrows.some((p) => Math.hypot(x - p.x, z - p.z) < 30),
+    );
   const local = positionLocal;
   const wind = local.x.mul(0.19).add(local.z.mul(0.28), clock.mul(1.73));
   const gust = wind.sin();
@@ -566,8 +627,10 @@ export function wilds(
     // Keep the South Hollow winch and the families visible down the approach.
     if (ctx.sim.year.household && north > 54 && north < 75 && Math.abs(east + 135) < 6)
       east += east < -135 ? -6 : 6;
-    const island = ctx.terrain.island;
-    if (island && (Math.abs(east) > 254 || Math.abs(north) > 164) && island.road(east, north) < 5) {
+    // Move trees in the gate lane to its eastern verge and those under the
+    // cell ranges to open ground beyond the district, retaining timber IDs.
+    if (ctx.sim.year.household && prisonPlot(east, north)) east += north < -113 ? 55 : 9;
+    if (island && perimeter(east, north) && island.road(east, north) < 5) {
       for (let i = 0; i < 8; i++) {
         const x = east + Math.cos((i * tau) / 8) * 10,
           z = north + Math.sin((i * tau) / 8) * 10;
@@ -578,6 +641,8 @@ export function wilds(
         }
       }
     }
+    const replacement = replant?.(east, north);
+    if (replacement) ({ x: east, z: north } = replacement);
     placement.position.set(east, heightAt(east, north) - 0.39, north);
     placement.updateMatrix();
     const nearTomb = barrows.some((site) => (site.x - east) ** 2 + (site.z - north) ** 2 < 30 ** 2);
@@ -663,7 +728,7 @@ export function wilds(
       plant(x, z, h, true);
     if (ctx.sim.year.household) {
       for (const [x, z] of [
-        [-210, -19],
+        [-174, -53], // Replant the four intake pines on the east verge.
         [-180, 4],
         [-156, -33],
         [-139, -9],
@@ -733,7 +798,8 @@ export function wilds(
     placement.updateMatrix();
     if (
       ctx.terrain.island &&
-      (sideStreet(east, north) < 3.1 + size * 1.26 ||
+      ((ctx.sim.year.household && prisonPlot(east, north)) ||
+        sideStreet(east, north) < 3.1 + size * 1.26 ||
         ((Math.abs(east) > 254 || Math.abs(north) > 164) &&
           ctx.terrain.island.road(east, north) < 4 + size * 1.26))
     ) {
@@ -1401,6 +1467,7 @@ export function wilds(
         const shade = 0.52 + random() * 0.63;
         // Cull after the seeded rolls so nearby grass keeps its placement.
         if (Math.abs(across + 241) < 39 && Math.abs(along) < 7.1) continue;
+        if (ctx.sim.year.household && prisonPaving(across, along)) continue;
         // Match the worn centre of each kitchen passage in land.ts.
         if (
           ctx.sim.year.household &&

@@ -55,7 +55,7 @@ export async function mount(ctx: FrontierContext) {
     });
   }
   const api = visibility(ctx);
-  if (ctx.terrain.island) (await import('./outlands')).outlands(ctx, await stone);
+  if (ctx.terrain.island) (await import('./outlands')).outlands(ctx, await stone, lane.lane);
   moments(ctx, settlement.shelter.threshold);
 
   const shot = (

@@ -1,5 +1,11 @@
 # Ashen Crown development checklist
 
+## Vera and Riverside
+
+- [x] Extend the island scenery across settlements, roads, rivers and the prison grounds. Keep the normal campaign and the separate Street preview save slots.
+- [x] Connect the bakery, wagon encounter and Riverside custody routes in Street preview. When Marcus recovers the flour, show him carry it to the cart before the kitchen offers a trade.
+- [ ] Keep G0 and whole-map acceptance open pending player feedback and full visual and performance evidence.
+
 ## Campaign environment
 
 - [x] Bring the Ardea lighting, terrain and riverbank detail into the regular map. Add deterministic scenery at the shipyards and inland valley. Keep existing routes, story triggers and save formats.

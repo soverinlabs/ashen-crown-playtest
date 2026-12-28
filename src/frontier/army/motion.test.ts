@@ -36,6 +36,9 @@ describe('company motion', () => {
     expect(idleShift(1, 0.2, -0.5)).toBe(-1);
     expect(idleShift(1, 0.7, -0.5)).toBe(1);
     expect(idleShift(1, 0.2, 0)).toBeCloseTo(0);
+    const period = 5.1 + 0.2 * 4.8;
+    expect(idleShift(1 + period, 0.2, -0.5)).toBe(1);
+    expect(idleShift(1 + 2 * period, 0.2, -0.5)).toBe(-1);
   });
 
   it('keeps the front line fencing between blows without outshining a confirmed strike', () => {

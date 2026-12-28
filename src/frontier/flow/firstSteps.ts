@@ -140,3 +140,24 @@ export const warehouseChoices = {
 export function warehousePlans(route: keyof typeof warehouseChoices, source: Day['leadSource']) {
   return warehouseChoices[route === 'lead' && source === 'guard' ? 'records' : route];
 }
+
+// The closed bar crosses the centre line. Keep its north post on the right,
+// then turn into the west receiving yard without entering the watch house.
+export function intakeApproach({ x, z }: { x: number; z: number }) {
+  if (x < -229.15 && x >= -240 && z > -5) {
+    return {
+      point: x < -230.45 && z > -2.95 ? { x: -231.35, z: -3.25 } : { x: -228.9, z: -3.25 },
+      cue: 'Pass the end of the striped barrier beside the watchtower.',
+    };
+  }
+  if (x < -229.15 || z <= -143) return;
+  if (z < -9) return {
+    point: { x: -190, z: Math.max(-147, z - 23) },
+    cue: z < -112 ? 'Enter the twin towers. Look for Marcus’s wagon.' : 'Follow the causeway north to Riverside.',
+  };
+  if (x < -192.5) return {
+    point: { x: -190, z: 0 },
+    cue: 'Stay on the market road. Turn left onto the north causeway.',
+  };
+  return { point: { x: -190, z: -18 }, cue: 'Follow the north road out of the market.' };
+}
