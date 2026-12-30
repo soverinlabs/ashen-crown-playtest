@@ -1,0 +1,14 @@
+# Ardea residents | Clothing credits
+
+The coats and boots on R00, R02, R04, R06, R08 and R10 adapt punkduck’s [Winter Coat](https://static.makehumancommunity.org/assets/assetpacks/dress03.html) under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) and [Riding Boots](https://static.makehumancommunity.org/assets/assetpacks/shoes03.html) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+R01, R03, R05, R07, R09 and R11 wear adaptations of Rehman Polanski’s [Viking Tunic and Viking Boots](https://static.makehumancommunity.org/assets/assetpacks/suits02.html). All residents wear adapted Viking Pants by the same artist. The original Viking clothing is [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+The study refits and rigs these garments for twelve body shapes, recolors the fabrics, and adds woven surface detail, layered clothing, trims and fittings for the twenty-five occupations. Retain these credits with shared renders and playable builds.
+
+Arabian Horse by Grab3D, CC0, https://grab3d.com/models/animals/arabian-horse/
+
+The study uses the [MakeHuman system assets](https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip) and [MPFB](https://github.com/makehumancommunity/mpfb2) for the faces, hair, eyes and bodies (CC0).
+Motion from Mesh2Motion (CC0), revision 342da14956893dab0d2a4687588c2ce09f423e01, retimed and adapted for the waterfront.
+[Poly Haven CC0 assets](https://polyhaven.com/license) supply [paving](https://polyhaven.com/a/cobblestone_floor_08), [plaster](https://polyhaven.com/a/white_plaster_rough_01) and [slate](https://polyhaven.com/a/roof_slates_02) by Rob Tuytel, [oak](https://polyhaven.com/a/oak_wood_planks) by Dimitrios Savva, [stone](https://polyhaven.com/a/old_stone_wall_02) by Charlotte Baglioni and [sky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) by Greg Zaal and Jarod Guest.
+See /ride/CREDITS.txt for shared outdoor assets.

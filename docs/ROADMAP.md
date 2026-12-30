@@ -81,3 +81,7 @@
 - [ ] Campaign and multiplayer only after authoritative simulation and desync tests are established.
 
 Do not mark a category finished because its first example exists. The first cache does not complete the event catalogue; the local rival does not complete the API or learning work; procedural graphics do not complete the art direction.
+
+## Waterfront graphics preview
+
+The separate `/graphics` entry lets reviewers walk from the quay through the market to the citadel courtyard. Use WASD and drag to look, or use the arrow keys. Hold Shift to run. On touch screens, slide left to move and drag right to look. The preview uses the approved resident rigs and motion set, plus the shared horse and bark assets. It has no campaign state, strategic commands or save writes. The walk covers a bounded waterfront street. The wider island and riding route remain separate work.

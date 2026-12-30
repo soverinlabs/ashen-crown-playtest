@@ -13,7 +13,7 @@ const proxy = {
 };
 export default defineConfig(({ mode }) => ({
   define: { __READER_STAGED__: stageReader() },
-  build: { rolldownOptions: { input: ['index.html', 'frontier.html'] } },
+  build: { rolldownOptions: { input: ['index.html', 'frontier.html', 'graphics/index.html'] } },
   optimizeDeps: { exclude: ['@mlc-ai/web-llm'] },
   server: {
     hmr: mode === 'test' ? false : undefined,

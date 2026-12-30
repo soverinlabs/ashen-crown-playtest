@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <title>Ardea · The waterfront</title>
+    <style>
+      body {
+        margin: 0;
+        background: #121a20;
+        color: #ffe9c0;
+        font: 16px Georgia;
+        overflow: hidden;
+        user-select: none;
+      }
+      canvas {
+        display: block;
+        width: 100vw;
+        height: 100dvh;
+        touch-action: none;
+      }
+      #load {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        text-align: center;
+        background: radial-gradient(ellipse at 50% 80%, #29363c, #101519);
+      }
+      h1 {
+        font-weight: 400;
+        font-size: clamp(32px, 6vw, 72px);
+        letter-spacing: 0.22em;
+        margin: 0.3em 0 0.8em;
+      }
+      p {
+        line-height: 1.6;
+        margin: 0.3em 1em;
+      }
+      small {
+        letter-spacing: 0.22em;
+        font-size: 11px;
+      }
+      progress {
+        accent-color: #dbb67d;
+        margin: 14px auto;
+        width: 210px;
+        height: 5px;
+      }
+      #hint {
+        pointer-events: none;
+        position: fixed;
+        bottom: 5%;
+        width: 100%;
+        margin: 0;
+        text-align: center;
+        font-size: 17px;
+        color: white;
+        text-shadow:
+          0 1px 4px #000,
+          0 1px 9px #000;
+        transition: opacity 0.65s;
+      }
+      a {
+        color: inherit;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="load" role="status">
+      <small>THE WATERFRONT</small>
+      <h1>ARDEA</h1>
+      <progress max="15"></progress>
+      <p id="status">Opening the harbour…</p>
+      <p><a href="/graphics-art/credits.txt" target="_blank" rel="noopener">Credits</a></p>
+    </div>
+    <p id="hint" hidden></p>
+    <script type="module">
+      import('./quay.js').catch((error) => {
+        console.error(error);
+        document.querySelector('progress').remove();
+        document.querySelector('#status').innerHTML =
+          'The waterfront could not load. <a href="">Try again</a>';
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,634 @@
+import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+// Local x runs out from the wall. Vendor space runs from x=.27 to 1.22.
+export function market(scene, materials) {
+  const { sin, cos, PI } = Math,
+    tau = PI * 2;
+  let seed = 77413;
+  const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const V = (...a) => new T.Vector3(...a),
+    color = (c) => new T.Color(c);
+  const wood = [],
+    items = [],
+    wind = [],
+    fabric = [],
+    shade = [];
+  const timber = materials.wood.clone();
+  timber.vertexColors = true;
+  const goods = new T.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.74,
+    side: T.DoubleSide,
+  });
+  const texels = new Uint8Array(128 * 128 * 4);
+  for (let i = 0; i < 128 * 128; i++) {
+    const u = i % 128,
+      v = i >> 7;
+    const k =
+      122 + (u % 2) * 33 + (v % 2) * 28 + 39 * rand() + 12 * sin(0.2454 * u) + 8 * cos(v * 0.3436);
+    texels.set([k, k, k, 255], 4 * i);
+  }
+  const weave = new T.DataTexture(texels, 128, 128);
+  weave.magFilter = T.LinearFilter;
+  weave.anisotropy = 4;
+  weave.generateMipmaps = true;
+  weave.minFilter = T.LinearMipmapLinearFilter;
+  weave.wrapS = weave.wrapT = T.RepeatWrapping;
+  weave.needsUpdate = true;
+  const cloth = new T.MeshStandardMaterial({
+    map: weave,
+    bumpMap: weave,
+    bumpScale: 0.0008,
+    vertexColors: true,
+    roughness: 0.94,
+    side: T.DoubleSide,
+  });
+  let side = 1,
+    center = 0;
+  function place(g, x, y, z, c, bucket = items) {
+    if (side < 0) g.rotateY(PI);
+    g.translate(side * (x - 4.93), y, center + side * z);
+    const p = g.attributes.position,
+      a = [],
+      tint = color(c).multiplyScalar(0.84 + 0.24 * rand());
+    for (let i = 0; i < p.count; i++) {
+      let k = 0.65 + 0.35 * Math.min(1, p.getY(i) * 2.5) + 0.035 * rand();
+      a.push(tint.r * k, tint.g * k, tint.b * k);
+    }
+    g.setAttribute('color', new T.Float32BufferAttribute(a, 3));
+    bucket.push(g);
+  }
+  function board(x, y, z, w, h, d, c = 0xc1956b) {
+    const g = new T.BoxGeometry(w, h, d);
+    const uv = g.attributes.uv;
+    for (let i = 0; i < 24; i++) {
+      const j = i >> 3;
+      uv.setXY(i, uv.getX(i) * (j ? w : d) + x * 0.3, uv.getY(i) * (j === 1 ? d : h) + y * 0.44);
+    }
+    place(g, x, y, z, c, wood);
+  }
+  function bar(a, b, r, c = 0x805131, n = 7) {
+    const q = new T.Quaternion().setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize());
+    const m = a.clone().lerp(b, 0.5);
+    place(new T.CylinderGeometry(r, r, a.distanceTo(b), n).applyQuaternion(q), m.x, m.y, m.z, c);
+  }
+  function ellipse(x, y, z, w, h, d, c, tilt = 0) {
+    const g = new T.SphereGeometry(1, w > 0.036 ? 12 : 7, w > 0.036 ? 8 : 4)
+      .scale(w, h, d)
+      .rotateZ(tilt);
+    place(g, x, y, z, c);
+  }
+  function pot(x, y, z, points, c, n = 15) {
+    const g = new T.LatheGeometry(
+      points.map(([r, h]) => new T.Vector2(r, h)),
+      n,
+    );
+    place(g, x, y, z, c);
+  }
+  function band(x, y, z, r, t, c) {
+    place(new T.TorusGeometry(r, t, 4, 16).rotateX(PI / 2), x, y, z, c);
+  }
+  function contact(x, y, z, r, d, opacity) {
+    const g = new T.PlaneGeometry(r * 2, d * 2, 8, 8).rotateX(-PI / 2);
+    const p = g.attributes.position,
+      colors = [];
+    for (let i = 0; i < p.count; i++) {
+      const a = Math.max(0, 1 - Math.pow(Math.hypot(p.getX(i) / r, p.getZ(i) / d), 2));
+      colors.push(0.024, 0.012, 0.007, opacity * a * a);
+    }
+    g.setAttribute('color', new T.Float32BufferAttribute(colors, 4));
+    g.translate(side * (x - 4.93), y + 0.004, center + side * z);
+    shade.push(g);
+  }
+  function cask(x, z, h) {
+    contact(x, 0, z, h * 0.47, h * 0.47, 0.8);
+    const r = h * 0.36;
+    pot(
+      x,
+      0,
+      z,
+      [
+        [r * 0.87, 0],
+        [r, 0.47 * h],
+        [r, 0.56 * h],
+        [r * 0.88, h],
+        [0, h],
+      ],
+      0x744328,
+    );
+    for (let i = 0; i < 14; i++) {
+      const a = (tau * i) / 14,
+        pt = (k, t) => V(x + r * k * sin(a), h * t, z + r * k * cos(a));
+      bar(pt(0.87, 0.01), pt(1, 0.51), 0.005, 0x342420, 4);
+      bar(pt(1, 0.51), pt(0.88, 1), 0.005, 0x342420, 4);
+    }
+    for (const t of [0.06, 0.23, 0.75, 0.94])
+      band(x, h * t, z, r * (0.88 + 0.28 * Math.min(t, 1 - t)), 0.019, 0x393531);
+  }
+  function herbs(x, z) {
+    contact(x, 0, z, 0.42, 0.42, 0.8);
+    pot(
+      x,
+      0,
+      z,
+      [
+        [0.15, 0],
+        [0.226, 0.15],
+        [0.222, 0.27],
+        [0.17, 0.33],
+        [0.185, 0.38],
+        [0.15, 0.38],
+        [0.15, 0.3],
+        [0, 0.3],
+      ],
+      0x9e5237,
+    );
+    band(x, 0.31, z, 0.19, 0.009, 0xc48357);
+    for (let i = 0; i < 19; i++) {
+      const a = (tau * i) / 19,
+        r = 0.13 + rand() * 0.2,
+        h = 0.48 + rand() * 0.39;
+      const stem = V(x, 0.32, z),
+        tip = V(x + r * sin(a), h, z + r * cos(a));
+      bar(stem, tip, 0.004, 0x56632b, 4);
+      for (let j = 1; j <= 4; j++) {
+        const p = stem.clone().lerp(tip, j / 4);
+        place(
+          new T.SphereGeometry(1, 5, 3)
+            .scale(0.033, 0.077, 0.009)
+            .rotateX(j % 2 ? 0.88 : -0.86)
+            .rotateY(a),
+          p.x,
+          p.y,
+          p.z,
+          [0x566d2b, 0x718339, 0x38542a][i % 3],
+        );
+      }
+      if (i % 4 === 0) ellipse(tip.x, h, tip.z, 0.026, 0.046, 0.026, 0xb87599);
+    }
+  }
+  function table(w) {
+    contact(1.6, 0, 0, 0.93, w * 0.77, 0.7);
+    for (const z of [-0.35, 0.35]) contact(1.65, 0, w * z, 0.74, 0.98, 0.62);
+    for (const j of [-1, 1]) {
+      for (const x of [1.32, 1.95]) board(x, 0.4, j * (w / 2 - 0.09), 0.088, 0.8, 0.095);
+      board(1.63, 0.75, j * (w / 2 - 0.09), 0.83, 0.13, 0.1);
+      board(1.63 + j * 0.32, 0.62, 0, 0.048, 0.14, w - 0.08);
+    }
+    // The centre is the resident's actual workbench, scaled to their arms.
+    // Stock stays on the two fixed wings, out of reach of moving props.
+    const wing = w / 2 - 0.51;
+    for (const sign of [-1, 1]) {
+      const z = sign * (0.51 + wing / 2);
+      for (let i = 0; i < 5; i++) board(1.32 + i * 0.16, 0.846, z, 0.155, 0.068, wing);
+      board(1.63, 0.75, sign * 0.56, 0.83, 0.13, 0.1);
+      board(1.63, 0.365, sign * 0.56, 0.093, 0.73, 0.096);
+    }
+    board(1.97, 0.804, 0, 0.113, 0.152, 1.02);
+    // Frame a recess for the narrower bench and its legs. The bench depth
+    // differs for the bread paddle, so keep the rear rail below the stocks.
+    for (const sign of [-1, 1]) board(1.58, 0.75, 0.474 * sign, 0.667, 0.115, 0.072, 0x86512b);
+    board(1.85, 0.74, 0, 0.127, 0.111, 0.876, 0x86512b);
+  }
+  function drape(x, y, z, w, h, base, border, along = false) {
+    const n = 60,
+      m = 19,
+      g = new T.PlaneGeometry(1, 1, n, m),
+      p = g.attributes.position,
+      a = [];
+    for (let j = 0; j <= m; j++)
+      for (let i = 0; i <= n; i++) {
+        const u = i / n,
+          v = j / m,
+          k = j * (n + 1) + i;
+        const fold =
+          0.031 * sin(u * 41 + v * 1.31) +
+          0.017 * sin(u * 84 - v * 1.4) +
+          0.012 * cos(16 * u + v * 4);
+        const drop =
+          h * v * (1 + 0.049 * sin(7 * u + z) + 0.024 * sin(34 * u)) + sin(PI * u) * 0.047;
+        const px = x + (along ? w * (u - 0.5) : 0.055 * v + fold * (v + 0.14));
+        const pz = z + (along ? fold * v : w * (u - 0.5));
+        p.setXYZ(
+          k,
+          side * (px - 4.93),
+          y - drop - (along ? 0.36 * sin(PI * u) + 0.72 * u : 0),
+          center + side * pz,
+        );
+        g.attributes.uv.setXY(k, u * w * 1.3, v * h * 1.3);
+        const gold = Math.abs((i % 6) - 3) + Math.abs(j - 14) === 2;
+        const trim = i === 2 || i === 58 || j === 18 || j === 10 || j === 16 || j === 2;
+        const rgb = color(gold ? 0xe7b465 : trim ? border : j === 19 || j === 12 ? 0x392523 : base);
+        rgb.multiplyScalar((0.8 + fold * 4 + 0.13 * rand()) * (0.6 + 0.46 * v));
+        a.push(rgb.r, rgb.g, rgb.b);
+      }
+    g.setAttribute('color', new T.Float32BufferAttribute(a, 3));
+    g.computeVertexNormals();
+    fabric.push(g);
+  }
+  function sack(x, z, h, r, c) {
+    const shape = [
+      [0.7, 0],
+      [1, 0.08],
+      [1.02, 0.36],
+      [0.93, 0.65],
+      [0.68, 0.78],
+      [0.22, 0.86],
+      [0.45, 1],
+      [0, 0.96],
+    ];
+    const g = new T.LatheGeometry(
+      shape.map(([R, Y]) => new T.Vector2(R * r, Y * h)),
+      24,
+    );
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const u = i % shape.length,
+        v = (tau * Math.floor(i / shape.length)) / 24;
+      const k = 1 + (0.052 + 0.026 * u) * sin(v * 7 + u * 0.32) + 0.046 * cos(4 * v + u);
+      p.setXYZ(
+        i,
+        k * p.getX(i) + 0.04 * sin(u * 0.4),
+        p.getY(i) * (1 + 0.027 * sin(4 * v)),
+        p.getZ(i) * k,
+      );
+    }
+    g.computeVertexNormals();
+    place(g, x, 0, z, c, fabric);
+    band(x + 0.031, 0.86 * h, z, r * 0.258, 0.012, 0x653d23);
+    contact(x, 0, z, r * 1.7, r * 1.7, 0.81);
+  }
+  function bundle(z, top, garlic) {
+    const end = top - 0.52 - rand() * 0.29;
+    bar(V(2.01, top, z), V(2.01, end, z), 0.01, 0x806239, 5);
+    for (let i = 0; i < 11; i++) {
+      const a = i * 2.4,
+        off = 0.068 + 0.042 * rand(),
+        x = 2.01 + off * cos(a),
+        Z = z + off * sin(a);
+      const leaf = new T.SphereGeometry(1, 5, 3)
+        .scale(0.039, 0.192, 0.018)
+        .rotateZ(0.36 + 0.35 * rand())
+        .rotateY(a);
+      place(leaf, x, end + 0.09 + 0.13 * rand(), Z, [0x3e5025, 0x657337, 0x9b9346][i % 3]);
+      if (garlic)
+        ellipse(
+          2.01 + 0.042 * cos(a),
+          end + 0.024 * i - 0.13,
+          z + 0.044 * sin(a),
+          0.049,
+          0.053,
+          0.05,
+          [0xeac590, 0xd6c092, 0xc89673][i % 3],
+        );
+    }
+    band(2.01, end + 0.26, z, 0.064, 0.012, 0x825d39);
+  }
+  function canopy(w, h, c, alt, style) {
+    for (const sign of [-1, 1]) {
+      drape(1.095, h + 0.046, (sign * (w + 0.14)) / 2, 2.03, 0.31, c, alt, true);
+      const z = sign * (w * 0.5 - 0.32);
+      bundle(z, h - 0.72, style !== 2);
+      if (style !== 0) bundle(z - sign * 0.28, h - 0.72, false);
+    }
+    const low = h - 0.72;
+    for (const z of [-w / 2, w / 2]) {
+      board(0.09, h / 2, z, 0.08, h, 0.08);
+      board(2.01, (low + 0.16) / 2, z, 0.075, low + 0.16, 0.075);
+      bar(V(0.09, h, z), V(2.01, low, z), 0.027);
+      bar(V(2.01, low - 0.57, z), V(1.5, low + 0.18, z), 0.038);
+      for (let j = 0; j < 5; j++) band(2.01, low - 0.05 + j * 0.018, z, 0.055, 0.009, 0xaf9163);
+    }
+    bar(V(2.01, low, -w / 2 - 0.11), V(2.01, low, w / 2 + 0.11), 0.038);
+    const n = 108,
+      m = 28,
+      arr = [],
+      uv = [],
+      colors = [],
+      idx = [],
+      sway = [];
+    for (let j = 0; j <= m; j++)
+      for (let i = 0; i <= n; i++) {
+        const u = i / n,
+          v = Math.min(1, j / 16),
+          f = Math.max(0, (j - 16) / 12);
+        const fold = sin(u * tau * 9 + 0.6 * v),
+          scallop = Math.abs(sin(PI * u * (style === 1 ? 6 : 9)));
+        const x = 0.08 + 2.03 * v + f * (0.02 + 0.048 * fold);
+        const y =
+          h +
+          0.046 -
+          0.72 * v -
+          0.36 * sin(PI * v) -
+          sin(u * PI) * (0.16 - 0.145 * v) +
+          (0.038 * fold + 0.019 * sin(15 * PI * u - v)) * sin(PI * v) -
+          f * (0.26 + 0.116 * scallop);
+        const z = (w + 0.14) * (u - 0.5);
+        arr.push(side * (x - 4.93), y, center + side * z);
+        uv.push(x * 1.4 + f * 0.5, z * 1.4);
+        sway.push(f, u);
+        const stripe =
+          style === 0 ? Math.floor(i / 12) % 2 : style === 1 ? i % 18 < 2 : i < 6 || i > 102;
+        const motif =
+          j === 26 ||
+          j === 18 ||
+          i === 1 ||
+          i === 107 ||
+          Math.abs((i % 6) - 3) + Math.abs(j - 22) === 3;
+        const co = color(
+          motif ? 0xffd093 : j === 28 || j === 17 ? 0x592d24 : stripe ? alt : c,
+        ).multiplyScalar(0.91 + 0.21 * fold - 0.18 * f + 0.06 * rand());
+        colors.push(co.r, co.g, co.b);
+        const k = j * (n + 1) + i;
+        if (i && j) idx.push(k - n - 2, k - 1, k, k - n - 2, k, k - n - 1);
+      }
+    const g = new T.BufferGeometry();
+    for (const [key, buf, size] of [
+      ['position', arr, 3],
+      ['color', colors, 3],
+      ['uv', uv, 2],
+    ])
+      g.setAttribute(key, new T.Float32BufferAttribute(buf, size));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    const mesh = new T.Mesh(g, cloth);
+    mesh.castShadow = mesh.receiveShadow = true;
+    scene.add(mesh);
+    const p = g.attributes.position,
+      phase = center * 2.15;
+    wind.push((t) => {
+      for (let k = 17 * (n + 1); k < p.count; k++) {
+        const v = sway[2 * k],
+          u = sway[2 * k + 1];
+        p.setX(
+          k,
+          arr[3 * k] + v * (0.027 * sin(2.25 * t + phase + 9 * u) + 0.011 * sin(4 * t - u * 32)),
+        );
+      }
+      p.needsUpdate = true;
+    });
+  }
+  function hamper(x, y, z, kind) {
+    contact(x, y, z, 0.36, 0.35, 0.87);
+    const r = 0.243;
+    pot(
+      x,
+      y,
+      z,
+      [
+        [0.17, 0],
+        [r, 0.155],
+        [0.225, 0.155],
+        [0.18, 0.06],
+        [0, 0.06],
+      ],
+      0x88633a,
+    );
+    for (let i = 0; i < 6; i++)
+      band(x, y + 0.026 * i + 0.018, z, 0.18 + i * 0.0117, 0.012, [0xb98549, 0x9d713d][i % 2]);
+    for (let i = 0; i < 15; i++) {
+      const a = (i * tau) / 15;
+      bar(
+        V(x + 0.17 * cos(a), y, z + 0.17 * sin(a)),
+        V(x + r * cos(a), y + 0.164, z + r * sin(a)),
+        0.006,
+        0xc39b62,
+        4,
+      );
+    }
+    const palette = [
+      [0x993629, 0xb64224, 0xdb6532],
+      [0x81903a, 0x9baf42, 0x879334],
+      [0xe79824, 0xeca034, 0xf0b039],
+      [0x523146, 0x6c3652, 0x663449],
+    ][kind];
+    for (let j = 0; j < 3; j++)
+      for (let i = 0; i < [12, 6, 1][j]; i++) {
+        const a = (i * tau) / [12, 6, 1][j] + 0.3 * j,
+          R = 0.173 - 0.086 * j;
+        const X = x + R * cos(a),
+          Y = y + 0.158 + j * 0.052 + 0.013 * rand(),
+          Z = z + R * sin(a);
+        ellipse(X, Y, Z, 0.046, 0.047, 0.046, palette[i % 3]);
+        if (j) bar(V(X, Y + 0.037, Z), V(X + 0.007, Y + 0.064, Z), 0.003, 0x573f23, 4);
+      }
+  }
+  function baker() {
+    for (let i = 0; i < 4; i++)
+      for (const sign of [-1, 1]) {
+        const x = 1.34 + 0.19 * i,
+          z = sign * (0.86 + 0.27 * rand());
+        const h = 0.065 + 0.02 * rand(),
+          d = 0.215 + 0.043 * rand();
+        contact(x, 0.88, z, 0.152, d * 1.4, 0.85);
+        // Carve the scores across the crust. Colour comes from the same cuts,
+        // keeping the pale flour attached even under a low grazing view.
+        const loaf = new T.SphereGeometry(1, 42, 24),
+          p = loaf.attributes.position;
+        const flour = [];
+        for (let k = 0; k < p.count; k++) {
+          const u = p.getX(k),
+            v = p.getY(k),
+            w = p.getZ(k);
+          const cut =
+            Math.max(0, 1 - Math.abs(sin((w + 0.16 * u) * PI * 2.5)) * 2) *
+            Math.max(0, v - 0.5) *
+            2;
+          p.setXYZ(k, u * 0.088, h * Math.max(0, 0.76 + v - 0.17 * cut), w * d);
+          flour.push(cut);
+        }
+        loaf.computeVertexNormals();
+        place(loaf, x, 0.881, z, [0xac5922, 0xc07736, 0xa3521d][i % 3]);
+        const c = loaf.attributes.color;
+        for (let k = 0; k < p.count; k++) {
+          const light = 0.53 + 0.32 * rand() + (0.46 * (p.getY(k) - 0.88)) / h;
+          c.setXYZ(
+            k,
+            c.getX(k) * light + 0.46 * flour[k],
+            c.getY(k) * light + 0.31 * flour[k],
+            c.getZ(k) * light + 0.13 * flour[k],
+          );
+        }
+      }
+  }
+  function grain() {
+    for (const sign of [-1, 1])
+      for (let i = 0; i < 2; i++) {
+        const x = 1.62 + 0.076 * sign,
+          z = sign * (0.82 + 0.568 * i),
+          h = 0.182 + 0.076 * rand();
+        const grain = [0xa95a2e, 0xd79541, 0xa18c50, 0xe0bb73][sign + 1 + i];
+        contact(x, 0.88, z, 0.359, 0.359, 0.84);
+        pot(
+          x,
+          0.88,
+          z,
+          [
+            [0.169, 0],
+            [0.23, h * 0.72],
+            [0.203, h],
+            [0.197, h],
+            [0.187, h * 0.86],
+            [0, h * 0.86],
+          ],
+          0x9f7341,
+          24,
+        );
+        for (let bandIndex = 0; bandIndex < 3; bandIndex++)
+          band(x, 0.88 + h - 0.012 * bandIndex, z, 0.205 + 0.004 * bandIndex, 0.008, 0xc69b62);
+        ellipse(x, 0.88 + h - 0.014, z, 0.203, 0.079, 0.203, grain);
+        for (let j = 0; j < 64; j++) {
+          const a = j * 2.4,
+            r = 0.188 * Math.sqrt(j / 64);
+          ellipse(
+            x + r * cos(a),
+            0.88 + h - 0.015 + 0.079 * Math.sqrt(1 - (r / 0.203) ** 2),
+            z + r * sin(a),
+            0.014,
+            0.009,
+            0.011,
+            grain,
+          );
+        }
+      }
+  }
+  function clay() {
+    for (let i = 0; i < 4; i++)
+      for (let j = 0; j < 2; j++) {
+        const x = 1.42 + 0.38 * j,
+          z = (i < 2 ? -1 : 1) * (0.737 + 0.395 * (i % 2)),
+          r = 0.12 + 0.043 * rand(),
+          h = 0.26 + 0.16 * rand();
+        const c = [0x994b2b, 0x396365, 0xd4a462, 0x5e4634][(i + j) % 4];
+        contact(x, 0.88, z, 0.235, 0.222, 0.85);
+        if (side < 0 && j) {
+          // Low serving bowls leave the clerk's hands and cash box visible.
+          for (let k = 0; k <= i % 3; k++) {
+            const y = 0.88 + k * 0.061;
+            pot(
+              x,
+              y,
+              z,
+              [
+                [0.49 * r, 0],
+                [0.62 * r, 0.025],
+                [r, 0.095],
+                [1.06 * r, 0.127],
+                [0.98 * r, 0.127],
+                [0.9 * r, 0.095],
+                [0.46 * r, 0.022],
+                [0, 0.022],
+              ],
+              k % 2 ? 0xb76e32 : c,
+              24,
+            );
+            band(x, y + 0.114, z, 1.04 * r, 0.005, 0xdeae63);
+          }
+          continue;
+        }
+        pot(
+          x,
+          0.88,
+          z,
+          [
+            [0.61 * r, 0],
+            [0.84 * r, 0.14 * h],
+            [r, 0.32 * h],
+            [0.94 * r, 0.57 * h],
+            [0.61 * r, 0.74 * h],
+            [0.46 * r, 0.8 * h],
+            [0.48 * r, h],
+            [0.38 * r, h],
+            [0.36 * r, 0.73 * h],
+            [0, 0.66 * h],
+          ],
+          c,
+          24,
+        );
+        band(x, 0.88 + 0.56 * h, z, 0.95 * r, 0.006, 0xcea46b);
+        band(x, 0.88 + 0.51 * h, z, 0.96 * r, 0.003, 0xdcb879);
+        band(x, 0.88 + h, z, 0.451 * r, 0.009, c);
+        // The ends are inside the jug wall at the shoulder and the lip.
+        const curve = new T.CubicBezierCurve3(
+          V(0.95 * r, 0.43 * h, 0),
+          V(1.57 * r, 0.53 * h, 0),
+          V(1.42 * r, 0.87 * h, 0),
+          V(0.45 * r, 0.88 * h, 0),
+        );
+        place(new T.TubeGeometry(curve, 14, 0.012, 6), x, 0.88, z, c);
+      }
+  }
+  for (const [s, z, w, h, col, alt, style, stock] of [
+    [1, 5.2, 3.8, 3.15, 0x9a3520, 0xd4b88f, 0, 0],
+    [1, -1.65, 3.3, 3.43, 0x35595a, 0xd9bd89, 1, 1],
+    [1, -7.2, 3.1, 0, 0, 0, 0, 2],
+    [1, -12.45, 3.65, 3.1, 0xb07c35, 0x93432a, 2, 3],
+    [-1, -17.8, 4.04, 3.29, 0x853e3b, 0xcc9963, 1, 2],
+  ]) {
+    side = s;
+    center = z;
+    if (h) canopy(w, h, col, alt, style);
+    table(w - 0.23);
+    const front = 2.046;
+    if (stock === 1) {
+      drape(front, 0.88, 0.37, 2.01, 0.74, 0x41676b, 0xe8b478);
+      sack(1.79, -1.06, 0.48, 0.218, 0xb89e69);
+      sack(1.39, -0.94, 0.5, 0.19, 0xe0c790);
+    } else if (stock === 2) {
+      for (let i = 0; i < 5; i++)
+        board(1.986, 0.13 + i * 0.139, 0, 0.05, 0.13, w - 0.23, i % 2 ? 0x8e6745 : 0xb89168);
+      drape(front, 0.88, -0.12, w * 0.45, 0.62, h ? 0xb07439 : 0x8d3827, 0xe1b76f);
+    } else {
+      drape(front, 0.88, -0.68, 1.74, 0.71, col, alt);
+      for (let j = 0; j < 3; j++)
+        sack(1.67, 0.59 + j * 0.43, 0.42 + 0.08 * rand(), 0.197, [0xb19763, 0xc19959, 0x967853][j]);
+    }
+    if (stock === 1) baker();
+    else if (stock === 2) clay();
+    else if (stock === 3) grain();
+    else
+      for (const i of [-2, -1, 1, 2])
+        hamper(1.67, 0.88, Math.sign(i) * (0.815 + 0.56 * (Math.abs(i) - 1)), (i + 4 + stock) % 4);
+  }
+  side = 1;
+  center = 0;
+  sack(1.32, 7.49, 0.83, 0.265, 0xbc986b);
+  sack(1.86, 1.67, 0.67, 0.239, 0xd4b582);
+  sack(1.82, 1.08, 0.9, 0.248, 0xac8959);
+  sack(1.23, 1.05, 0.56, 0.21, 0x9b6c39);
+  sack(1.98, -4.88, 0.73, 0.23, 0xaa8551);
+  sack(1.41, -4.99, 0.83, 0.279, 0xd1ab78);
+  sack(0.8, -5.04, 0.64, 0.21, 0xcbb185);
+  hamper(1.66, 0.91, -4.15, 1);
+  hamper(0.97, 0.86, -4.26, 2);
+  sack(1.82, -10.12, 0.76, 0.26, 0xd8aa66);
+  sack(1.79, -14.64, 0.69, 0.234, 0xc5ab77);
+  cask(0.57, 7.56, 0.91);
+  herbs(1.88, 7.55);
+  herbs(1.68, 2.38);
+  cask(0.62, 2.44, 0.84);
+  cask(0.9, 1.71, 0.72);
+  cask(1.66, -4.15, 0.91);
+  cask(0.97, -4.26, 0.86);
+  herbs(1.79, -9.39);
+  herbs(1.14, -9.64);
+  side = -1;
+  cask(1.72, 20.39, 0.92);
+  cask(0.84, 20.59, 0.78);
+  herbs(1.43, 21.42);
+  for (const [parts, mat] of [
+    [wood, timber],
+    [items, goods],
+    [fabric, cloth],
+    [shade, new T.MeshBasicMaterial({ transparent: true, depthWrite: false, vertexColors: true })],
+  ]) {
+    const mesh = new T.Mesh(mergeGeometries(parts), mat);
+    mesh.castShadow = mesh.receiveShadow = parts !== shade;
+    scene.add(mesh);
+    for (const p of parts) p.dispose();
+  }
+  return (t) => {
+    for (const flap of wind) flap(t);
+  };
+}
