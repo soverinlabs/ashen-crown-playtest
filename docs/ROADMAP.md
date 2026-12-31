@@ -1,5 +1,11 @@
 # Ashen Crown development checklist
 
+## Aulon and South Docks graphics preview
+
+- [x] Connect the two settlements, farms and quays in the standalone third-person walk at `/graphics`.
+- [x] Include five selectable leads, resident routines, trading, horses, building services and map directions. Keep campaign saves separate.
+- [x] Retain the waterfront study at `/graphics?walk=harbour`.
+
 ## Vera and Riverside
 
 - [x] Return campaign movement at the cart after the guard clears the road or the cart wedges, including when all keys are released.

@@ -2,7 +2,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Local x runs out from the wall. Vendor space runs from x=.27 to 1.22.
-export function market(scene, materials, cargo) {
+export function market(scene, materials, cargo, locations) {
   const { sin, cos, PI } = Math,
     tau = PI * 2;
   let seed = 77413;
@@ -44,11 +44,12 @@ export function market(scene, materials, cargo) {
     roughness: 0.94,
     side: T.DoubleSide,
   });
-  let side = 1,
+  let origin = 0,
+    side = 1,
     center = 0;
   function place(g, x, y, z, c, bucket = items) {
     if (side < 0) g.rotateY(PI);
-    g.translate(side * (x - 4.93), y, center + side * z);
+    g.translate(origin + side * (x - 4.93), y, center + side * z);
     const p = g.attributes.position,
       a = [],
       tint = color(c).multiplyScalar(0.84 + 0.24 * rand());
@@ -98,12 +99,12 @@ export function market(scene, materials, cargo) {
       colors.push(0.024, 0.012, 0.007, opacity * a * a);
     }
     g.setAttribute('color', new T.Float32BufferAttribute(colors, 4));
-    g.translate(side * (x - 4.93), y + 0.004, center + side * z);
+    g.translate(origin + side * (x - 4.93), y + 0.004, center + side * z);
     shade.push(g);
   }
   function cask(x, z, h) {
     contact(x, 0, z, h * 0.47, h * 0.47, 0.8);
-    cargo.barrel(side * (x - 4.93), center + side * z, h);
+    cargo.barrel(origin + side * (x - 4.93), center + side * z, h);
   }
   function herbs(x, z) {
     contact(x, 0, z, 0.42, 0.42, 0.8);
@@ -191,7 +192,7 @@ export function market(scene, materials, cargo) {
         const pz = z + (along ? fold * v : w * (u - 0.5));
         p.setXYZ(
           k,
-          side * (px - 4.93),
+          origin + side * (px - 4.93),
           y - drop - (along ? 0.36 * sin(PI * u) + 0.72 * u : 0),
           center + side * pz,
         );
@@ -304,7 +305,7 @@ export function market(scene, materials, cargo) {
           (0.038 * fold + 0.019 * sin(15 * PI * u - v)) * sin(PI * v) -
           f * (0.26 + 0.116 * scallop);
         const z = (w + 0.14) * (u - 0.5);
-        arr.push(side * (x - 4.93), y, center + side * z);
+        arr.push(origin + side * (x - 4.93), y, center + side * z);
         uv.push(x * 1.4 + f * 0.5, z * 1.4);
         sway.push(f, u);
         const stripe =
@@ -548,6 +549,7 @@ export function market(scene, materials, cargo) {
         place(new T.TubeGeometry(curve, 14, 0.012, 6), x, 0.88, z, c);
       }
   }
+  let index = 0;
   for (const [s, z, w, h, col, alt, style, stock] of [
     [1, 5.2, 3.8, 3.15, 0x9a3520, 0xd4b88f, 0, 0],
     [1, -1.65, 3.3, 3.43, 0x35595a, 0xd9bd89, 1, 1],
@@ -555,8 +557,11 @@ export function market(scene, materials, cargo) {
     [1, -12.45, 3.65, 3.1, 0xb07c35, 0x93432a, 2, 3],
     [-1, -17.8, 4.04, 3.29, 0x853e3b, 0xcc9963, 1, 2],
   ]) {
-    side = s;
-    center = z;
+    const site = locations?.[index++];
+    side = site?.side ?? s;
+    center = site?.z ?? z;
+    origin = site ? site.x + side * 4.12 : 0;
+    if (site && !h) canopy(w, 3.15, 0x485e70, 0xd4b88f, 1);
     if (h) canopy(w, h, col, alt, style);
     table(w - 0.23);
     const front = 2.046;
@@ -579,33 +584,36 @@ export function market(scene, materials, cargo) {
     else
       for (const i of [-2, -1, 1, 2])
         hamper(1.67, 0.88, Math.sign(i) * (0.815 + 0.56 * (Math.abs(i) - 1)), (i + 4 + stock) % 4);
+    if (site) cask(0.44, w / 2 + 0.29, 0.72);
   }
-  side = 1;
-  center = 0;
-  sack(1.32, 7.49, 0.83, 0.265, 0xbc986b);
-  sack(1.86, 1.67, 0.67, 0.239, 0xd4b582);
-  sack(1.82, 1.08, 0.9, 0.248, 0xac8959);
-  sack(1.23, 1.05, 0.56, 0.21, 0x9b6c39);
-  sack(1.98, -4.88, 0.73, 0.23, 0xaa8551);
-  sack(1.41, -4.99, 0.83, 0.279, 0xd1ab78);
-  sack(0.8, -5.04, 0.64, 0.21, 0xcbb185);
-  hamper(1.66, 0.91, -4.15, 1);
-  hamper(0.97, 0.86, -4.26, 2);
-  sack(1.82, -10.12, 0.76, 0.26, 0xd8aa66);
-  sack(1.79, -14.64, 0.69, 0.234, 0xc5ab77);
-  cask(0.57, 7.56, 0.91);
-  herbs(1.88, 7.55);
-  herbs(1.68, 2.38);
-  cask(0.62, 2.44, 0.84);
-  cask(0.9, 1.71, 0.72);
-  cask(1.66, -4.15, 0.91);
-  cask(0.97, -4.26, 0.86);
-  herbs(1.79, -9.39);
-  herbs(1.14, -9.64);
-  side = -1;
-  cask(1.72, 20.39, 0.92);
-  cask(0.84, 20.59, 0.78);
-  herbs(1.43, 21.42);
+  if (!locations) {
+    side = 1;
+    center = 0;
+    sack(1.32, 7.49, 0.83, 0.265, 0xbc986b);
+    sack(1.86, 1.67, 0.67, 0.239, 0xd4b582);
+    sack(1.82, 1.08, 0.9, 0.248, 0xac8959);
+    sack(1.23, 1.05, 0.56, 0.21, 0x9b6c39);
+    sack(1.98, -4.88, 0.73, 0.23, 0xaa8551);
+    sack(1.41, -4.99, 0.83, 0.279, 0xd1ab78);
+    sack(0.8, -5.04, 0.64, 0.21, 0xcbb185);
+    hamper(1.66, 0.91, -4.15, 1);
+    hamper(0.97, 0.86, -4.26, 2);
+    sack(1.82, -10.12, 0.76, 0.26, 0xd8aa66);
+    sack(1.79, -14.64, 0.69, 0.234, 0xc5ab77);
+    cask(0.57, 7.56, 0.91);
+    herbs(1.88, 7.55);
+    herbs(1.68, 2.38);
+    cask(0.62, 2.44, 0.84);
+    cask(0.9, 1.71, 0.72);
+    cask(1.66, -4.15, 0.91);
+    cask(0.97, -4.26, 0.86);
+    herbs(1.79, -9.39);
+    herbs(1.14, -9.64);
+    side = -1;
+    cask(1.72, 20.39, 0.92);
+    cask(0.84, 20.59, 0.78);
+    herbs(1.43, 21.42);
+  }
   for (const [parts, mat] of [
     [wood, timber],
     [items, goods],

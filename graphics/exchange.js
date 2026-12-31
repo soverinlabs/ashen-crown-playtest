@@ -65,7 +65,9 @@ export function exchange(player, cam, blocked) {
       // The fixed counter is 0.9m wide. A customer stops just outside its
       // near edge. A hand-to-hand trade in the lane needs no such clearance.
       const destination = horse ? muzzle() : q.clone();
-      if (horse) {
+      if (horse && m.goal) destination.copy(m.goal);
+      else if (buying && m.counterSide) destination.x += m.counterSide * 1.74;
+      else if (horse) {
         destination.x = Math.sign(q.x) * 2.06;
         destination.z = q.z - 1.08;
       } else if (buying) destination.x = Math.sign(q.x) * 2.38;

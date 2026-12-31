@@ -1,7 +1,7 @@
 import { dialogue } from './dialogue.js';
 import { browse } from '../src/frontier/flow/counter.ts';
 // Preview trades last for this walk only. One purchase per counter.
-export function visits(player, cast, horses, touch, talk, transfer, seed) {
+export function visits(player, cast, horses, touch, talk, transfer, seed, district) {
   const action = document.querySelector('#action'),
     note = document.querySelector('#reply');
   const stock = new Map([
@@ -18,7 +18,7 @@ export function visits(player, cast, horses, touch, talk, transfer, seed) {
     .concat(horses);
   const canShare = (a) =>
     pack.has('a loaf') && (a.mode !== 'carry' || a.m.motion.route?.grip === 0);
-  const line = dialogue(seed);
+  const line = dialogue(seed, district);
   let weather;
   let target,
     until = 0,
@@ -29,6 +29,7 @@ export function visits(player, cast, horses, touch, talk, transfer, seed) {
     [62, 'a cup'],
     [9, 'a jug'],
   ]);
+  if (district) for (const id of [3, 4]) wants.set(id, 'a jug');
   const stalls = {
     30: 'Fruit stand',
     31: 'Bakery',
@@ -43,6 +44,7 @@ export function visits(player, cast, horses, touch, talk, transfer, seed) {
     34: 'Feed a horse at the orchard.',
     32: 'The dockworker needs a water jug.',
   };
+  if (district) uses[30] = uses[34] = 'Feed a horse in Aulon or at South Docks.';
   const guide = document.querySelector('#guide');
   let order;
   function clearOrder() {
@@ -61,7 +63,7 @@ export function visits(player, cast, horses, touch, talk, transfer, seed) {
     const angle = Math.atan2(x * -dir.z + z * dir.x, x * dir.x + z * dir.z);
     guide.firstElementChild.style.transform = 'rotate(' + angle + 'rad)';
     const name = returning
-      ? buyer.id === 9
+      ? need === 'a jug'
         ? 'Dockworker'
         : buyer.id === 62
           ? 'Infirmary worker'
@@ -149,7 +151,9 @@ export function visits(player, cast, horses, touch, talk, transfer, seed) {
             : missing
               ? need === 'a cup'
                 ? 'Find the potter beside the bakery.'
-                : 'Find the jug seller near the stable.'
+                : district
+                  ? 'Find the jug seller at South Docks.'
+                  : 'Find the jug seller near the stable.'
               : gift
                 ? 'Collect a loaf at the bakery for helping.'
                 : undefined,
@@ -193,7 +197,7 @@ export function visits(player, cast, horses, touch, talk, transfer, seed) {
       choices.push({ label: 'Ask about work', confirm: ask });
     }
     panel = browse(
-      stalls[id] || 'On the waterfront',
+      stalls[id] || district?.[m.job]?.[0] || 'On the waterfront',
       coins,
       choices,
       pack.size ? [...pack].join(', ') : 'Empty bag',
@@ -215,13 +219,14 @@ export function visits(player, cast, horses, touch, talk, transfer, seed) {
   });
   function update(t, dir, conditions) {
     weather = conditions;
+    time = t;
     if (panel?.open || transfer.active) {
       action.hidden = true;
       return;
     }
-    time = t;
     track(dir);
     for (const h of horses) {
+      if (!h.root.visible) continue;
       const u = t - (h.start ?? -10);
       h.update(t, Math.max(0, Math.min(1, u * 2, (2.7 - u) * 1.5)));
       talk.tend(h);
@@ -235,7 +240,9 @@ export function visits(player, cast, horses, touch, talk, transfer, seed) {
       if (served.has(a.id)) continue;
       const stall = stock.has(a.id),
         p = a.root.position;
-      const x = p.x - (stall ? Math.sign(p.x) * 1.16 : 0) - player.position.x,
+      const side = a.m?.counterSide;
+      if (side && (player.position.x - p.x) * side < 1.15) continue;
+      const x = p.x + (stall ? (side ?? -Math.sign(p.x)) * 1.16 : 0) - player.position.x,
         z = p.z - player.position.z;
       const d = Math.hypot(x, z),
         dot = (dir.x * x + dir.z * z) / d;
@@ -264,5 +271,9 @@ export function visits(player, cast, horses, touch, talk, transfer, seed) {
     if (action.textContent !== text) action.textContent = text;
   }
   update.paused = () => panel?.open || transfer.active;
+  update.waiting = () => (update.paused() ? target?.m : null);
+  update.setTime = (t) => {
+    time = t;
+  };
   return update;
 }

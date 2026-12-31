@@ -3,7 +3,7 @@ import { hewnProfile, courtCloth, weather, streetReflection } from './facade.js'
 
 // Dimensions in metres. Build in frontage space (+Z toward road), bake colours,
 // grain direction and contact shade into one indexed batch per surface per block.
-export function town(scene, materials, cargo) {
+export function town(scene, materials, cargo, templates = false) {
   let seed = 19175;
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const root = new T.Group();
@@ -477,7 +477,7 @@ export function town(scene, materials, cargo) {
     box('iron', 0xb49057, x, 2.49, z + 0.336, 0.101, 0.101, 0.031, 0, 0, Math.PI / 4);
     seed = keep;
     dressed('stone', 0xb9b1a1, x, 0.08, z + 0.25, w + 0.55, 0.16, 0.62);
-    dressed('stone', 0xa69b85, x, 0.035, z + 0.65, w + 0.68, 0.07, 0.27);
+    if (!templates) dressed('stone', 0xa69b85, x, 0.035, z + 0.65, w + 0.68, 0.07, 0.27);
   }
   function sign(x, y, paint, variant) {
     beam(x, y, 0.75, 0.13, 0.14, 1.65);
@@ -567,9 +567,9 @@ export function town(scene, materials, cargo) {
     seed = keep;
   }
   function house(side, center, width, levels, peak, id, paint, wall, setback) {
-    place(side * (5 + setback), center, (-side * Math.PI) / 2);
+    if (side) place(side * (5 + setback), center, (-side * Math.PI) / 2);
     // Lock the original footprint and cantilever independently of detail choices.
-    const [d, off] = [
+    const [depth, off] = [
       [7.734, 0.319],
       [7.85, 0.376],
       [7.591, 0.346],
@@ -581,6 +581,7 @@ export function town(scene, materials, cargo) {
       [7.686, 0.352],
       [6.829, 0.234],
     ][id];
+    const d = side ? depth : setback;
     const w = width,
       b = 3.05,
       h = b + levels * 2.55;
@@ -630,7 +631,7 @@ export function town(scene, materials, cargo) {
     const door = -w / 2 + step * (id % 2 === 0 ? 0.5 : n - 0.5);
     const opening = Math.min(1.56, step * 0.6);
     entry(door, opening, 0, paint);
-    if (id !== 7) verge(w, door, opening);
+    if (!templates && id !== 7) verge(w, door, opening);
     for (let i = 0; i < n; i++) {
       const x = -w / 2 + step * (i + 0.5);
       if (Math.abs(x - door) > 0.1) {
@@ -830,7 +831,7 @@ export function town(scene, materials, cargo) {
     const lx = door + Math.sign(-door) * 1.18;
     beam(lx, 2.32, 0.27, 0.09, 0.09, 0.65);
     lantern(lx, 2.06, 0.52, 0.224);
-    if (id === 6) {
+    if (side && id === 6) {
       // The return wall faces the landing, so give it a double cargo door.
       place(5 + setback + d / 2, center + w / 2, 0);
       // Break the long slate roof with two projecting dormers.
@@ -887,6 +888,38 @@ export function town(scene, materials, cargo) {
       }
     }
   }
+  const drum = new T.CylinderGeometry(0.5, 0.5, 1, 24, 1, true);
+  if (templates) {
+    // Reuse the street's joinery without generating its fixed plot layout.
+    return {
+      root,
+      clock,
+      surfaces,
+      place,
+      box,
+      draw,
+      beam,
+      dressed,
+      pole,
+      spire,
+      tower,
+      arch,
+      span,
+      linen,
+      entry,
+      chimney,
+      extrusion,
+      windowBay,
+      flowerbox,
+      ivy,
+      lantern,
+      finish,
+      house(width, depth, levels, peak, id, paint, wall) {
+        place(0, depth / 2, 0);
+        house(0, 0, width, levels, peak, id, paint, wall, depth);
+      },
+    };
+  }
   house(-1, 12, 7.9, 1, 3.6, 0, 0x6d8a88, 0xe8dec1, 0.15);
   house(-1, 3.7, 8.45, 2, 3.67, 1, 0x9a5c49, 0xdcb793, 0.4);
   house(-1, -4.56, 7.15, 1, 3.4, 2, 0x607c7b, 0xe7d9b9, 0.16);
@@ -905,127 +938,129 @@ export function town(scene, materials, cargo) {
   finish('East market');
   weather(surfaces, streetReflection(root.children));
   place(0, -35, 0);
-  const gate = new T.Shape();
-  gate.moveTo(-8, 0);
-  gate.lineTo(-8, 8);
-  gate.lineTo(8, 8);
-  gate.lineTo(8, 0);
-  gate.lineTo(2.55, 0);
-  gate.lineTo(2.55, 3);
-  gate.absarc(0, 3, 2.55, 0, Math.PI, false);
-  gate.lineTo(-2.55, 0);
-  gate.closePath();
-  extrusion(gate, 'stone', 0xc3b8aa, 0, 0, -2.4, 2.4);
-  // Cut each stone radially. The inner courses return through the full
-  // depth of the opening, so the vault holds up when turning back.
-  for (let i = 0; i < 23; i++) {
-    const a = (i * Math.PI) / 23 + 0.005,
-      b = ((i + 1) * Math.PI) / 23 - 0.005;
-    const wedge = new T.Shape();
-    const key = i === 11;
-    const inner = key ? 2.34 : 2.46 + rand() * 0.032;
-    const outer = key ? 3.27 : 3.09 + rand() * 0.035;
-    wedge.moveTo(inner * Math.cos(a), inner * Math.sin(a));
-    wedge.lineTo(outer * Math.cos(a), outer * Math.sin(a));
-    wedge.lineTo(outer * Math.cos(b), outer * Math.sin(b));
-    wedge.lineTo(inner * Math.cos(b), inner * Math.sin(b));
-    wedge.closePath();
-    const geom = new T.ExtrudeGeometry(wedge, {
-      depth: 1,
-      bevelSegments: 1,
-      bevelSize: 0.01,
-      bevelThickness: 0.012,
-    });
-    for (const [front, back] of [
-      [0.184 + rand() * 0.064, -0.39],
-      [-0.434, -1.147],
-      [-1.19, -1.986],
-      [-2.03, -2.59],
-    ]) {
-      const lip = key && front > 0 ? 0.078 : 0;
-      draw(geom, 'stone', key ? 0xf3ebd8 : 0xd8cdb8, 0, 3, back, 1, 1, front - back + lip);
-    }
-    geom.dispose();
-  }
-  for (let i = -7; i <= 7; i++) box('stone', 0xd4d0bf, i, 8.42, -0.39, 0.57, 0.89, 0.76);
-  box('stone', 0xb4aa9a, 0, 7.84, -0.1, 16, 0.34, 0.72);
-  // Timber watch room over the arch and a raised portcullis.
-  box('plaster', 0xc3ac8c, 0, 9.1, -1.06, 5.87, 2.62, 2.94);
-  for (let j = -2; j <= 2; j++) {
-    const x = j * 1.16;
-    windowBay(x, 9.19, 0.446, 0.73, 1.34, 0x6d4f37, false);
-    beam(x - 0.58, 9.12, 0.55, 0.14, 2.44, 0.21);
-  }
-  for (const y of [8.1, 10.33]) beam(0, y, 0.58, 6.22, 0.22, 0.31);
-  for (const s of [-1, 1]) {
-    box('roof', 0x65493f, 0, 11.11, -1 + s * 1.04, 6.45, 0.26, 2.8, s * 0.738);
-    beam(0, 10.16, -1 + s * 2.06, 6.57, 0.17, 0.21);
-  }
-  beam(0, 12.05, -1, 6.56, 0.22, 0.31);
-  for (let i = -7; i <= 7; i++) {
-    const x = i * 0.32,
-      base = 2.62 + Math.sqrt(6.5 - x * x);
-    box('iron', 0x4b4034, x, base + 0.44, -0.35, 0.101, 0.9, 0.12);
-    draw(spire, 'iron', 0x665b50, x, base - 0.12, -0.35, 0.17, 0.31, 0.17, Math.PI);
-  }
-  box('iron', 0x624e37, 0, 5.29, -0.38, 4.5, 0.12, 0.14);
-  for (let i = -5; i <= 5; i++) {
-    box('stone', 0xaca18b, i * 0.54, 7.59, 0.37, 0.34, 0.59, 0.59);
-    box('stone', 0xbeb5a0, i * 0.54, 7.32, 0.202, 0.28, 0.27, 0.42);
-  }
-  draw(pole, 'stone', 0xe5dbb4, 0, 6.58, 0.19, 1.21, 0.4, 1.21, Math.PI * 0.5);
-  draw(pole, 'iron', 0x806430, 0, 6.58, 0.408, 0.96, 0.084, 0.96, Math.PI * 0.5);
-  for (let i = 0; i < 8; i++)
-    box('iron', 0xdfb963, 0, 6.58, 0.463, 0.072, 0.86, 0.05, 0, 0, i * 0.3927);
-  for (const s of [-1, 1]) {
-    const x = 3.67 * s;
-    for (let j = 0; j < 7; j++) {
-      const y = 0.211 + j * 0.425;
-      // Alternate half and full stones with slight changes in bed depth.
-      const joints =
-        j % 2 ? [-2.58, -2.19, -1.53, -0.86, -0.19, 0.178] : [-2.58, -1.94, -1.18, -0.54, 0.178];
-      let start = joints[0];
-      for (const joint of joints.slice(1)) {
-        const end = joint === 0.178 ? joint : joint + 0.073 * Math.sin(j * 9 + joint * 3.1);
-        dressed(
-          'stone',
-          0xd9cab5,
-          s * 2.786,
-          y,
-          (start + end) / 2,
-          0.629 + rand() * 0.038,
-          0.408,
-          end - start - 0.015,
-        );
-        start = end;
+  arch();
+  function arch() {
+    const gate = new T.Shape();
+    gate.moveTo(-8, 0);
+    gate.lineTo(-8, 8);
+    gate.lineTo(8, 8);
+    gate.lineTo(8, 0);
+    gate.lineTo(2.55, 0);
+    gate.lineTo(2.55, 3);
+    gate.absarc(0, 3, 2.55, 0, Math.PI, false);
+    gate.lineTo(-2.55, 0);
+    gate.closePath();
+    extrusion(gate, 'stone', 0xc3b8aa, 0, 0, -2.4, 2.4);
+    // Cut each stone radially. The inner courses return through the full
+    // depth of the opening, so the vault holds up when turning back.
+    for (let i = 0; i < 23; i++) {
+      const a = (i * Math.PI) / 23 + 0.005,
+        b = ((i + 1) * Math.PI) / 23 - 0.005;
+      const wedge = new T.Shape();
+      const key = i === 11;
+      const inner = key ? 2.34 : 2.46 + rand() * 0.032;
+      const outer = key ? 3.27 : 3.09 + rand() * 0.035;
+      wedge.moveTo(inner * Math.cos(a), inner * Math.sin(a));
+      wedge.lineTo(outer * Math.cos(a), outer * Math.sin(a));
+      wedge.lineTo(outer * Math.cos(b), outer * Math.sin(b));
+      wedge.lineTo(inner * Math.cos(b), inner * Math.sin(b));
+      wedge.closePath();
+      const geom = new T.ExtrudeGeometry(wedge, {
+        depth: 1,
+        bevelSegments: 1,
+        bevelSize: 0.01,
+        bevelThickness: 0.012,
+      });
+      for (const [front, back] of [
+        [0.184 + rand() * 0.064, -0.39],
+        [-0.434, -1.147],
+        [-1.19, -1.986],
+        [-2.03, -2.59],
+      ]) {
+        const lip = key && front > 0 ? 0.078 : 0;
+        draw(geom, 'stone', key ? 0xf3ebd8 : 0xd8cdb8, 0, 3, back, 1, 1, front - back + lip);
       }
-      for (let i = 0; i < 3; i++) {
-        const width = 0.78 + 0.063 * (j % 2);
-        dressed(
-          'stone',
-          0xcbbfa8,
-          s * (3.12 + width * (i + 0.5)),
-          y,
-          0.013,
-          width - 0.016,
-          0.405,
-          0.081 + 0.048 * rand(),
-        );
+      geom.dispose();
+    }
+    for (let i = -7; i <= 7; i++) box('stone', 0xd4d0bf, i, 8.42, -0.39, 0.57, 0.89, 0.76);
+    box('stone', 0xb4aa9a, 0, 7.84, -0.1, 16, 0.34, 0.72);
+    // Timber watch room over the arch and a raised portcullis.
+    box('plaster', 0xc3ac8c, 0, 9.1, -1.06, 5.87, 2.62, 2.94);
+    for (let j = -2; j <= 2; j++) {
+      const x = j * 1.16;
+      windowBay(x, 9.19, 0.446, 0.73, 1.34, 0x6d4f37, false);
+      beam(x - 0.58, 9.12, 0.55, 0.14, 2.44, 0.21);
+    }
+    for (const y of [8.1, 10.33]) beam(0, y, 0.58, 6.22, 0.22, 0.31);
+    for (const s of [-1, 1]) {
+      box('roof', 0x65493f, 0, 11.11, -1 + s * 1.04, 6.45, 0.26, 2.8, s * 0.738);
+      beam(0, 10.16, -1 + s * 2.06, 6.57, 0.17, 0.21);
+    }
+    beam(0, 12.05, -1, 6.56, 0.22, 0.31);
+    for (let i = -7; i <= 7; i++) {
+      const x = i * 0.32,
+        base = 2.62 + Math.sqrt(6.5 - x * x);
+      box('iron', 0x4b4034, x, base + 0.44, -0.35, 0.101, 0.9, 0.12);
+      draw(spire, 'iron', 0x665b50, x, base - 0.12, -0.35, 0.17, 0.31, 0.17, Math.PI);
+    }
+    box('iron', 0x624e37, 0, 5.29, -0.38, 4.5, 0.12, 0.14);
+    for (let i = -5; i <= 5; i++) {
+      box('stone', 0xaca18b, i * 0.54, 7.59, 0.37, 0.34, 0.59, 0.59);
+      box('stone', 0xbeb5a0, i * 0.54, 7.32, 0.202, 0.28, 0.27, 0.42);
+    }
+    draw(pole, 'stone', 0xe5dbb4, 0, 6.58, 0.19, 1.21, 0.4, 1.21, Math.PI * 0.5);
+    draw(pole, 'iron', 0x806430, 0, 6.58, 0.408, 0.96, 0.084, 0.96, Math.PI * 0.5);
+    for (let i = 0; i < 8; i++)
+      box('iron', 0xdfb963, 0, 6.58, 0.463, 0.072, 0.86, 0.05, 0, 0, i * 0.3927);
+    for (const s of [-1, 1]) {
+      const x = 3.67 * s;
+      for (let j = 0; j < 7; j++) {
+        const y = 0.211 + j * 0.425;
+        // Alternate half and full stones with slight changes in bed depth.
+        const joints =
+          j % 2 ? [-2.58, -2.19, -1.53, -0.86, -0.19, 0.178] : [-2.58, -1.94, -1.18, -0.54, 0.178];
+        let start = joints[0];
+        for (const joint of joints.slice(1)) {
+          const end = joint === 0.178 ? joint : joint + 0.073 * Math.sin(j * 9 + joint * 3.1);
+          dressed(
+            'stone',
+            0xd9cab5,
+            s * 2.786,
+            y,
+            (start + end) / 2,
+            0.629 + rand() * 0.038,
+            0.408,
+            end - start - 0.015,
+          );
+          start = end;
+        }
+        for (let i = 0; i < 3; i++) {
+          const width = 0.78 + 0.063 * (j % 2);
+          dressed(
+            'stone',
+            0xcbbfa8,
+            s * (3.12 + width * (i + 0.5)),
+            y,
+            0.013,
+            width - 0.016,
+            0.405,
+            0.081 + 0.048 * rand(),
+          );
+        }
       }
+      for (const z of [0.06, -2.46]) {
+        dressed('stone', 0xaa9c86, s * 2.83, 0.204, z, 0.91, 0.4, 0.64);
+        dressed('stone', 0xc9bcab, s * 2.83, 0.431, z, 0.82, 0.068, 0.52);
+        dressed('stone', 0xdecdb6, s * 2.83, 2.964, z, 0.856, 0.177, 0.554);
+      }
+      beam(x, 7.36, 0.93, 1.61, 0.102, 0.11);
+      for (const side of [-1, 1]) beam(x + 0.5 * side, 7.36, 0.46, 0.11, 0.12, 1.04);
+      linen(x, 7.39, 0.99, 1.24, 4.25, 0x992625, true);
+      lantern(x, 2.14, 0.84, 0.39);
+      beam(x, 2.59, 0.48, 0.13, 0.13, 1.07);
+      ivy(x + s * 0.95, 8, 0.83, 4.36, 0.47);
     }
-    for (const z of [0.06, -2.46]) {
-      dressed('stone', 0xaa9c86, s * 2.83, 0.204, z, 0.91, 0.4, 0.64);
-      dressed('stone', 0xc9bcab, s * 2.83, 0.431, z, 0.82, 0.068, 0.52);
-      dressed('stone', 0xdecdb6, s * 2.83, 2.964, z, 0.856, 0.177, 0.554);
-    }
-    beam(x, 7.36, 0.93, 1.61, 0.102, 0.11);
-    for (const side of [-1, 1]) beam(x + 0.5 * side, 7.36, 0.46, 0.11, 0.12, 1.04);
-    linen(x, 7.39, 0.99, 1.24, 4.25, 0x992625, true);
-    lantern(x, 2.14, 0.84, 0.39);
-    beam(x, 2.59, 0.48, 0.13, 0.13, 1.07);
-    ivy(x + s * 0.95, 8, 0.83, 4.36, 0.47);
   }
-  const drum = new T.CylinderGeometry(0.5, 0.5, 1, 24, 1, true);
   function tower(x, z, h, w, top) {
     draw(drum, 'stone', 0xd3c6af, x, h / 2, z, w, h, w);
     for (const [offset, width, height] of [

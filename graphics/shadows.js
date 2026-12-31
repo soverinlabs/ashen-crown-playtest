@@ -2,7 +2,7 @@ import * as T from 'three';
 
 // The centre map covers the whole street. A tighter map follows the player,
 // snapped to the light's texels. The outer one covers the opposite coast.
-export function harbourShadows(scene, sun) {
+export function harbourShadows(scene, sun, roaming = false) {
   function cascade(radius, distance, normalBias) {
     const light = new T.DirectionalLight(0xffffff, 0);
     light.castShadow = true;
@@ -58,6 +58,7 @@ export function harbourShadows(scene, sun) {
     $&
     #endif`,
   );
+  const sunlight = sun.position.clone().sub(sun.target.position);
   let frame = 0;
   return (cam, refresh) => {
     close.target.position
@@ -66,6 +67,14 @@ export function harbourShadows(scene, sun) {
       .addScaledVector(up, snap(cam.position, up))
       .addScaledVector(axis, cam.position.dot(axis));
     close.position.copy(close.target.position).add(offset);
+    if (roaming) {
+      sun.target.position
+        .copy(right)
+        .multiplyScalar(Math.round(cam.position.dot(right) * 32) / 32)
+        .addScaledVector(up, Math.round(cam.position.dot(up) * 32) / 32)
+        .addScaledVector(axis, cam.position.dot(axis));
+      sun.position.copy(sun.target.position).add(sunlight);
+    }
     close.shadow.needsUpdate = true;
     sun.shadow.autoUpdate = false;
     sun.shadow.needsUpdate = refresh || frame % 2 === 0;

@@ -46,7 +46,7 @@ function fir() {
   return map(ctx);
 }
 // botany.py bakes the distant crowns and individual near twigs with fixed seeds.
-export function grove({ quad, bar, box, finish, flat, wood, stone, roof }) {
+export function grove({ quad, bar, box, finish, flat, wood, stone, roof }, nursery = false) {
   const loader = new T.TextureLoader();
   function tile(name, color = true) {
     const texture = loader.load('/graphics-art/botany/' + name + '.webp');
@@ -68,7 +68,11 @@ export function grove({ quad, bar, box, finish, flat, wood, stone, roof }) {
   // Give each distant canopy a sheltered base and a wind-exposed crown.
   // A world-space pulse crosses both distant and near foliage.
   const gustField = `
-    float front=position.x*.32+position.z*.18-groveTime*1.06;
+    vec3 windCoord = position;
+    #ifdef USE_INSTANCING
+      windCoord += instanceMatrix[3].xyz;
+    #endif
+    float front=windCoord.x*.32+windCoord.z*.18-groveTime*1.06;
     float pulse=smoothstep(-.64,.91,sin(front)+.29*sin(front*2.83+position.z*.4));
   `;
   for (const canopy of crowns) {
@@ -164,15 +168,16 @@ export function grove({ quad, bar, box, finish, flat, wood, stone, roof }) {
     }
   }
   // Keep the low orchard behind the street roofs, clear of the open harbour.
-  for (const s of [-1, 1])
-    for (let i = 0; i < 66; i++) {
-      ridge(
-        s * ((s > 0 ? 27 : 15) + rand() * 9),
-        -0.35,
-        -36 + rand() * (s === 1 ? 14 : 46),
-        6 + rand() * 6.8,
-      );
-    }
+  if (!nursery)
+    for (const s of [-1, 1])
+      for (let i = 0; i < 66; i++) {
+        ridge(
+          s * ((s > 0 ? 27 : 15) + rand() * 9),
+          -0.35,
+          -36 + rand() * (s === 1 ? 14 : 46),
+          6 + rand() * 6.8,
+        );
+      }
   // The low peninsula beyond the southern berth breaks up the far waterline.
   function headland(x, t) {
     const h =
@@ -188,28 +193,30 @@ export function grove({ quad, bar, box, finish, flat, wood, stone, roof }) {
   const coast = randomStream(784);
   const geologyKit = geology({ quad, box, bar, stone, flat, roof, random: randomStream(198) });
   const { bank, rock } = geologyKit;
-  bank(headland, -42, 81, 2 / 3, ridge);
-  for (let x = -42; x < 12; x += 1.5) {
-    for (let j = 0; j < 9; j++) {
-      const t = j / 9,
-        k = (j + 1) / 9;
-      quad(
-        rock,
-        j === 0 ? 0x786d62 : 0x485736,
-        headland(x, t),
-        headland(x + 1.5, t),
-        headland(x + 1.5, k),
-        headland(x, k),
-        1.5,
-        2.8,
-      );
-    }
+  if (!nursery) {
+    bank(headland, -42, 81, 2 / 3, ridge);
+    for (let x = -42; x < 12; x += 1.5) {
+      for (let j = 0; j < 9; j++) {
+        const t = j / 9,
+          k = (j + 1) / 9;
+        quad(
+          rock,
+          j === 0 ? 0x786d62 : 0x485736,
+          headland(x, t),
+          headland(x + 1.5, t),
+          headland(x + 1.5, k),
+          headland(x, k),
+          1.5,
+          2.8,
+        );
+      }
 
-    if (x < 9)
-      for (let j = 0; j < 6; j++)
-        ridge(...headland(x + coast() * 1.5, 0.17 + coast() * 0.49), 3.1 + coast() * 4.8);
+      if (x < 9)
+        for (let j = 0; j < 6; j++)
+          ridge(...headland(x + coast() * 1.5, 0.17 + coast() * 0.49), 3.1 + coast() * 4.8);
+    }
+    finish('Orchards', false);
   }
-  finish('Orchards', false);
   rand = randomStream(56171);
 
   function breeze(shader) {
@@ -439,6 +446,27 @@ export function grove({ quad, bar, box, finish, flat, wood, stone, roof }) {
       }
     }
   }
+  function dress(batch) {
+    batch.traverse((m) => {
+      if (m.material === contact) m.castShadow = m.receiveShadow = false;
+      if (!leaves.includes(m.material)) return;
+      const { color, uv } = m.geometry.attributes;
+      // Darker leaf bases and brighter tips give depth on both sides of the sprays.
+      for (let i = 0; i < color.count; i++) {
+        const v = 0.52 + 0.83 * uv.getY(i);
+        color.setXYZ(i, color.getX(i) * v, color.getY(i) * v, color.getZ(i) * v);
+      }
+      m.customDepthMaterial = new T.MeshDepthMaterial({
+        depthPacking: T.RGBADepthPacking,
+        map: m.material.map,
+        alphaTest: m.material.alphaTest,
+        side: T.DoubleSide,
+      });
+      m.customDepthMaterial.onBeforeCompile = breeze;
+    });
+    return batch;
+  }
+  if (nursery) return { tree, complete, dress, ridge, crowns, time, fan, ...geologyKit };
   // Weathered perimeter of the quay. Keep the southern wall low enough to
   // see the opposite hillside above it from the street.
   box(-23.5, 2.58, -2.2, 0.94, 5.16, 69.3, 0x957c65, stone);
@@ -772,24 +800,8 @@ export function grove({ quad, bar, box, finish, flat, wood, stone, roof }) {
     }
   }
   const group = complete('Castle gardens');
-  for (const batch of [group, quay])
-    batch.traverse((m) => {
-      if (m.material === contact) m.castShadow = m.receiveShadow = false;
-      if (!leaves.includes(m.material)) return;
-      const { color, uv } = m.geometry.attributes;
-      // Darker leaf bases and brighter tips give depth on both sides of the sprays.
-      for (let i = 0; i < color.count; i++) {
-        const v = 0.52 + 0.83 * uv.getY(i);
-        color.setXYZ(i, color.getX(i) * v, color.getY(i) * v, color.getZ(i) * v);
-      }
-      m.customDepthMaterial = new T.MeshDepthMaterial({
-        depthPacking: T.RGBADepthPacking,
-        map: m.material.map,
-        alphaTest: m.material.alphaTest,
-        side: T.DoubleSide,
-      });
-      m.customDepthMaterial.onBeforeCompile = breeze;
-    });
+  dress(group);
+  dress(quay);
   return {
     ridge,
     ...geologyKit,

@@ -31,7 +31,7 @@ function mouth(actor) {
       v = uv.getY(i);
     const skin = Math.abs(v - 0.517) < 0.12;
     // The cavity has its own UV island. Simulate light occlusion as the lips part.
-    if (v > 0.83 && u > 0.73 && u < 0.95)
+    if (color && v > 0.83 && u > 0.73 && u < 0.95)
       inside.push([i, color.getX(i), color.getY(i), color.getZ(i)]);
     if (dy > 0.02 || dz < -0.084) continue;
     const lip =
@@ -66,7 +66,8 @@ function mouth(actor) {
     }
     const shade = 1 - 0.96 * smooth(open, 0, 0.24);
     for (const [i, r, g, b] of inside) color.setXYZ(i, r * shade, g * shade, b * shade);
-    color.needsUpdate = p.needsUpdate = true;
+    if (color) color.needsUpdate = true;
+    p.needsUpdate = true;
   };
 }
 

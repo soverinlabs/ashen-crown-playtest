@@ -2,9 +2,9 @@ import { DataTexture, RGFormat, LinearFilter, LinearMipmapLinearFilter } from 't
 
 // Slice the actual indexed port batches at mean water level. The stone faces,
 // stairs and piles are too narrow to pick up reliably in a top-down depth pass.
-function waterline(scene, level) {
-  const n = 1024,
-    scale = n / 64;
+function waterline(scene, level, regional) {
+  const n = regional ? 2048 : 1024,
+    scale = regional ? 8 : n / 64;
   const coast = new Uint8Array(n * n).fill(255);
   const hulls = new Uint8Array(n * n).fill(255);
   function slice(group, level, pixels) {
@@ -37,16 +37,22 @@ function waterline(scene, level) {
         for (let m = 0; m <= steps; m++) {
           const X = x + (dx * m) / steps,
             Z = z + (dz * m) / steps;
-          const col = Math.floor((group.position.x + X * cos + Z * sin) * scale);
-          const row = Math.floor((group.position.z + 14 + Z * cos - X * sin) * scale);
+          const col = Math.floor(
+            (group.position.x + (regional ? 128 : 0) + X * cos + Z * sin) * scale,
+          );
+          const row = Math.floor(
+            (group.position.z + (regional ? 128 : 14) + Z * cos - X * sin) * scale,
+          );
           if (col >= 0 && col < n && row >= 0 && row < n) pixels[row * n + col] = 0;
         }
       }
     }
   }
-  for (const name of ['Masonry, berths and hoist', 'Freight pier', 'Coastal uplands']) {
-    slice(scene.getObjectByName(name), level, coast);
-  }
+  if (regional) slice(scene.getObjectByName('Regional piers'), level, coast);
+  else
+    for (const name of ['Masonry, berths and hoist', 'Freight pier', 'Coastal uplands']) {
+      slice(scene.getObjectByName(name), level, coast);
+    }
   // Hull points in port.vessel are relative to mean water level. The boats
   // remain moored. Their separate moving depth masks still seal the interiors.
   for (const group of scene.children) {
@@ -84,7 +90,7 @@ function waterline(scene, level) {
 
 // Down the Wall, terrain.js LAKEF: drifting wave bands, bed absorption,
 // grazing reflection, glints and broken foam. Keep Water's planar mirror.
-export function tide(sea) {
+export function tide(sea, regional = false) {
   const m = sea.material;
   const start = m.fragmentShader.indexOf('vec4 getNoise');
   const end = m.fragmentShader.indexOf('#include <common>');
@@ -97,7 +103,7 @@ export function tide(sea) {
   m.uniforms.shoreMap = { value: null };
   const mirror = sea.onBeforeRender;
   sea.onBeforeRender = function (renderer, scene, camera) {
-    m.uniforms.shoreMap.value = waterline(scene, sea.position.y);
+    m.uniforms.shoreMap.value = waterline(scene, sea.position.y, regional);
     sea.onBeforeRender = mirror;
     mirror.call(this, renderer, scene, camera);
   };
@@ -132,8 +138,8 @@ export function tide(sea) {
     vec2 q = worldPosition.xz;
     vec3 V = normalize(eye-worldPosition.xyz);
     float rangeM = length(eye-worldPosition.xyz);
-    vec2 uv = (q + vec2(0.,14.))/64.;
-    vec2 distances = texture2D(shoreMap,uv).rg * (255./48.);
+    vec2 uv = ${regional ? 'q/256.+.5' : '(q+vec2(0.,14.))/64.'};
+    vec2 distances = texture2D(shoreMap,uv).rg * (255./${regional ? '24.' : '48.'});
     distances = mix(distances,vec2(5.31),smoothstep(.49,.5,max(abs(uv.x-.5),abs(uv.y-.5))));
     float coast = distances.x;
     float contact = min(coast,distances.y);

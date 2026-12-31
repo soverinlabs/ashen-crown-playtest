@@ -282,7 +282,7 @@ export function geology({ quad, box, bar, stone, flat, roof, random }) {
   }
   // Two receding ranges beyond the immediate hills. Scatter increases lower
   // down the mountain, keeping the high ridges clear above the marine haze.
-  function ranges() {
+  function rangeMaterial() {
     const distant = new T.MeshBasicMaterial({ side: T.DoubleSide, vertexColors: true });
     distant.onBeforeCompile = (shader) => {
       shader.uniforms.granite = { value: noise };
@@ -340,6 +340,10 @@ export function geology({ quad, box, bar, stone, flat, roof, random }) {
       `,
           );
     };
+    return distant;
+  }
+  function ranges() {
+    const distant = rangeMaterial();
     for (const layer of [0, 1]) {
       const radius = 155 + 72 * layer;
       const slate = new T.Color(layer ? 0x455e7a : 0x273f55);
@@ -501,5 +505,5 @@ export function geology({ quad, box, bar, stone, flat, roof, random }) {
       ridge(x, 0, -23 - random() * 3, 6 + random() * 6);
     }
   }
-  return { bank, rock, rubble, fortress };
+  return { bank, rock, rubble, fortress, rangeMaterial };
 }

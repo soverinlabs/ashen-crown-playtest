@@ -1,0 +1,33 @@
+import { reserve } from './rounds.js';
+import { citizens } from './citizens.js';
+import { blocks } from './blocks.js';
+import { landscape } from './landscape.js';
+import { districtMenu } from './districtMenu.js';
+import { ground, plan, quays } from './ground.js';
+import { port } from './port.js';
+import { shadeStreet } from './daylight.js';
+export async function district(scene, mats, cargo, wave, moisture, pad, layout, player, cam) {
+  reserve(layout);
+  const surface = ground(scene, mats, layout, moisture);
+  const ships = port(scene, mats, cargo, wave, quays(layout));
+  const city = blocks(scene, mats, cargo, layout.plots);
+  const trees = landscape(scene, mats, cargo, layout);
+  layout.index();
+  const crowd = await citizens(scene, pad, layout, player, cam, mats, cargo);
+  await surface;
+  const menu = districtMenu(layout, player, cam);
+  shadeStreet(scene, { region: plan(layout, true) }, mats.street, moisture);
+  let previous = 0;
+  return {
+    crowd,
+    menu,
+    frame(t, conditions) {
+      city(cam, t);
+      trees(cam, t, player.root.position);
+      ships?.(t);
+      crowd.update(t, Math.max(0, Math.min(0.05, t - previous)), conditions);
+      previous = t;
+      menu(crowd.paused());
+    },
+  };
+}

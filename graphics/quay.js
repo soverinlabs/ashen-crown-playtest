@@ -1,3 +1,5 @@
+import { lead } from './leads.js';
+import { region } from './region.js';
 import { sites } from './sites.js';
 import { handoff } from './handoff.js';
 import { tide } from './tide.js';
@@ -21,6 +23,7 @@ import { town } from './town.js';
 import { port } from './port.js';
 import { market } from './market.js';
 const params = new URLSearchParams(location.search),
+  layout = params.get('walk') === 'harbour' ? null : region(),
   r = new T.WebGLRenderer({
     antialias: true,
     preserveDrawingBuffer: import.meta.env.DEV && params.has('capture'),
@@ -51,18 +54,18 @@ sun.shadow.normalBias = 0.014;
 sun.shadow.bias = -0.00005;
 Object.assign(sun.shadow.camera, { left: -36, right: 30, top: 33, bottom: -33, near: 1, far: 110 });
 sun.shadow.camera.updateProjectionMatrix();
-const updateShadows = harbourShadows(scene, sun);
+const updateShadows = harbourShadows(scene, sun, !!layout);
 const mats = {},
   loader = new T.TextureLoader();
 // Start rig downloads alongside the environment, preserving resident order.
 const residents = Promise.all(
-  [[52, 0, 0, 0, 'walk', 17], ...positions].map(([id, , , , mode, job]) =>
-    make(id, job, mode === 'work'),
+  [[52, 0, 0, 0, 'walk', 17], ...(layout ? [] : positions)].map(([id, , , , mode, job]) =>
+    layout ? lead(params) : make(id, job, mode === 'work'),
   ),
 );
 const [cargo, baked, sky, models] = await Promise.all([
-  loadCargo(scene),
-  daylight(loader, r.getContext()),
+  loadCargo(scene, layout ? 512 : 32),
+  layout ? null : daylight(loader, r.getContext()),
   skyLoader.loadAsync('/graphics-art/maps/sky.hdr'),
   residents,
   ...['roof', 'plaster', 'wood', 'stone', 'street'].map(async (name) => {
@@ -115,9 +118,11 @@ function ground(x, z, w, h) {
   scene.add(m);
 }
 const moisture = { value: 0 };
-wear(scene, mats.street, baked.relief, moisture);
-ground(-10, -13, 30, 94);
-ground(40, -36, 70, 50);
+if (!layout) {
+  wear(scene, mats.street, baked.relief, moisture);
+  ground(-10, -13, 30, 94);
+  ground(40, -36, 70, 50);
+}
 const wave = (x, z, t) =>
   0.057 * Math.sin(0.74 * x + z * 0.38 + t * 1.28) +
   0.031 * Math.cos(z * 1.7 - x * 0.32 - t * 1.82);
@@ -143,15 +148,18 @@ ripples.magFilter = T.LinearFilter;
 ripples.minFilter = T.LinearMipMapLinearFilter;
 ripples.generateMipmaps = true;
 ripples.needsUpdate = true;
-const sea = new Water(new T.PlaneGeometry(220, 170, 285, 220), {
-  textureWidth: 640,
-  textureHeight: 360,
-  waterNormals: ripples,
-  sunDirection: sun.position.clone().sub(sun.target.position).normalize(),
-  waterColor: 0x0f5858,
-  distortionScale: 0.72,
-  fog: true,
-});
+const sea = new Water(
+  layout ? new T.PlaneGeometry(400, 400, 410, 410) : new T.PlaneGeometry(220, 170, 285, 220),
+  {
+    textureWidth: 640,
+    textureHeight: 360,
+    waterNormals: ripples,
+    sunDirection: sun.position.clone().sub(sun.target.position).normalize(),
+    waterColor: 0x0f5858,
+    distortionScale: 0.72,
+    fog: true,
+  },
+);
 sea.material.uniforms.size.value = 15.8;
 sea.material.vertexShader = sea.material.vertexShader
   .replace(
@@ -163,15 +171,16 @@ sea.material.vertexShader = sea.material.vertexShader
   )
   .replace('modelViewMatrix * vec4( position, 1.0 )', 'viewMatrix * worldPosition');
 // The hull and quay shelter the water from the sky.
-tide(sea);
+tide(sea, !!layout);
 sea.rotation.x = -Math.PI / 2;
-sea.position.set(35, -1.2, 74);
+if (layout) sea.position.set(18, -1.2, 0);
+else sea.position.set(35, -1.2, 74);
 sea.renderOrder = 90;
 scene.add(sea);
-const skyTime = weather(scene, sky, sun, sea, moisture);
-const city = town(scene, mats, cargo);
-const ships = port(scene, mats, cargo, wave),
-  stalls = market(scene, mats, cargo);
+const skyTime = weather(scene, sky, sun, sea, moisture, !!layout);
+const city = !layout && town(scene, mats, cargo);
+const ships = !layout && port(scene, mats, cargo, wave),
+  stalls = !layout && market(scene, mats, cargo);
 
 const cast = [];
 const canvas = document.createElement('canvas');
@@ -192,7 +201,7 @@ const pad = new T.Mesh(
   }),
 );
 pad.rotation.x = -Math.PI / 2;
-const herd = await horses(scene, pad);
+const herd = !layout && (await horses(scene, pad));
 
 // Match the fountain plinth and the three stone feet under the orchard bench.
 function groundContact(x, z, width, depth) {
@@ -201,9 +210,11 @@ function groundContact(x, z, width, depth) {
   mark.position.set(x, 0.008, z);
   scene.add(mark);
 }
-groundContact(-0.68, -46.69, 4.15, 4.15);
-groundContact(0, 28.13, 4.9, 1.42);
-for (const x of [-1.43, 0, 1.43]) groundContact(x, 28.13, 0.91, 1.23);
+if (!layout) {
+  groundContact(-0.68, -46.69, 4.15, 4.15);
+  groundContact(0, 28.13, 4.9, 1.42);
+  for (const x of [-1.43, 0, 1.43]) groundContact(x, 28.13, 0.91, 1.23);
+}
 function attach(m) {
   const contacts = [];
   m.actor.traverse((b) => {
@@ -218,12 +229,12 @@ function attach(m) {
   return contacts;
 }
 const player = models[0];
-const follow = await traveller(player, cast, cam, attach(player));
+const follow = await traveller(player, cast, cam, attach(player), layout);
 player.root.visible = false;
 document.querySelector('progress').max = positions.length;
 document.querySelector('#status').textContent = 'Preparing the market…';
 await Promise.all(
-  positions.map(async ([, x, z, yaw, mode = 'idle'], index) => {
+  (layout ? [] : positions).map(async ([, x, z, yaw, mode = 'idle'], index) => {
     const m = models[index + 1];
     const contacts = attach(m);
     m.root.rotation.y = yaw;
@@ -231,15 +242,21 @@ await Promise.all(
     document.querySelector('progress').value = cast.length;
   }),
 );
-shadeStreet(scene, baked, mats.street, moisture);
+const area = layout
+  ? await (
+      await import('./district.js')
+    ).district(scene, mats, cargo, wave, moisture, pad, layout, player, cam)
+  : null;
+if (area) cast.push(...area.crowd.cast);
+else shadeStreet(scene, baked, mats.street, moisture);
 const touch = matchMedia('(pointer:coarse)').matches;
-const talk = exchange(player, cam, follow.blocked);
-const transfer = handoff(cam, scene, player);
+const talk = !layout && exchange(player, cam, follow.blocked);
+const transfer = !layout && handoff(cam, scene, player);
 const seed = params.has('seed')
   ? Number(params.get('seed')) >>> 0
   : crypto.getRandomValues(new Uint32Array(1))[0];
-const site = sites(scene, player, touch, wave);
-const visit = visits(player.root, cast, herd, touch, talk, transfer, seed);
+const site = !layout && sites(scene, player, touch, wave);
+const visit = !layout && visits(player.root, cast, herd, touch, talk, transfer, seed);
 const path = new T.CatmullRomCurve3(
   [
     [0.3, 1.66, 10],
@@ -270,10 +287,18 @@ function draw(t, manual = false) {
     cam.position.copy(path.getPoint(u));
     cam.lookAt(aim.getPoint(u));
   }
-  talk.frame(t);
+  if (!layout) talk.frame(t);
   cam.getWorldDirection(dir);
   const conditions = skyTime(t, cam);
   updateShadows(cam, import.meta.env.DEV && params.has('capture'));
+  if (area) {
+    sea.material.uniforms.time.value = t;
+    area.frame(t, conditions);
+    if (picture) picture.draw(scene, cam, sun, t);
+    else r.render(scene, cam);
+    area.crowd.restore();
+    return r.domElement;
+  }
   sea.visible = cam.position.z > -12 || dir.z > -0.78;
   sea.material.uniforms.time.value = t;
   city.userData.fountain?.(t);
@@ -317,19 +342,36 @@ function draw(t, manual = false) {
 // Upload the near rigs and shadow variants before enabling input.
 document.querySelector('#status').textContent = 'Lighting the waterfront…';
 r.domElement.style.visibility = 'hidden';
-for (const t of [0, 3, 6, 9, 12, 15, 19, 0]) {
+for (const t of layout ? [] : [0, 3, 6, 9, 12, 15, 19, 0]) {
   draw(t);
   await new Promise((resolve) => requestAnimationFrame(resolve));
 }
 player.root.visible = true;
 player.update(0, 'idle');
-for (const z of [-36, -44, -19, 26, 9]) {
+for (const z of layout ? [] : [-36, -44, -19, 26, 9]) {
   cam.position.set(0, 1.66, z);
   cam.rotation.set(0, z === -44 ? 0 : Math.PI, 0);
   draw(z === 26 ? 60 : 0, true);
   await new Promise((resolve) => requestAnimationFrame(resolve));
 }
-player.root.visible = false;
+if (layout) {
+  // Warm up distant geometry and water reflections before the first walk.
+  for (const [x, z, yaw] of [
+    [-55, 17, 2.2],
+    [-44, 84, -1.57],
+    [67, -44, 1.57],
+  ]) {
+    cam.position.set(x, 2, z);
+    cam.rotation.set(-0.18, yaw, 0, 'YXZ');
+    draw(0, true);
+    await new Promise(requestAnimationFrame);
+  }
+  player.root.position.set(42, 0, -37);
+  player.root.rotation.y = Math.PI;
+  cam.rotation.set(-0.18, 0, 0, 'YXZ');
+  follow(0.016, 0, 0, 0);
+  draw(0, true);
+} else player.root.visible = false;
 r.domElement.style.visibility = 'visible';
 document.querySelector('#load').remove();
 const hint = document.querySelector('#hint');
@@ -345,9 +387,11 @@ let last = performance.now(),
   time = 0,
   travelX = 0,
   travelZ = 0;
-cam.position.set(0, 1.66, 9);
-cam.rotation.order = 'YXZ';
-cam.rotation.set(-0.18, -0.49, 0);
+if (!layout) {
+  cam.position.set(0, 1.66, 9);
+  cam.rotation.order = 'YXZ';
+  cam.rotation.set(-0.18, -0.49, 0);
+}
 function stop() {
   keys.clear();
   pointers.clear();
@@ -398,9 +442,10 @@ const axis = (a, b) => Number(keys.has(a)) - Number(keys.has(b));
 function loop(now) {
   const dt = T.MathUtils.clamp((now - last) / 1000, 0, 0.05);
   last = now;
-  if (visit.paused()) {
+  if (area ? area.menu.paused() || area.crowd.locked() : visit.paused()) {
     stop();
-    transfer.frame(dt);
+    if (!area) transfer.frame(dt);
+    else time += dt;
     draw(time, true);
     requestAnimationFrame(loop);
     return;
@@ -411,7 +456,9 @@ function loop(now) {
     c = Math.cos(cam.rotation.y),
     s = Math.sin(cam.rotation.y);
   const step = (dt * (keys.has('ShiftLeft') ? 2.22 : 1.47)) / Math.max(1, Math.hypot(dx, dz));
-  const approach = talk.approach(dt, dx || dz) ?? site.approach(dt, dx || dz);
+  const approach = area
+    ? area.crowd.approach(dt, dx || dz)
+    : (talk.approach(dt, dx || dz) ?? site.approach(dt, dx || dz));
   follow(
     dt,
     time,
@@ -422,5 +469,17 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 if (import.meta.env.DEV && params.has('capture'))
-  Object.assign(window, { draw, cam, scene, r, cast, follow, player, site, ready: true });
+  Object.assign(window, {
+    draw,
+    cam,
+    scene,
+    r,
+    cast,
+    follow,
+    player,
+    site,
+    layout,
+    area,
+    ready: true,
+  });
 else requestAnimationFrame(loop);

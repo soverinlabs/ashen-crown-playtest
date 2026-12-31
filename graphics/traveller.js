@@ -1,10 +1,11 @@
 import { actionMenu } from './menu.js';
 import * as T from 'three';
 
-import { open } from './terrain.js';
-export { open };
+import { open as streetOpen } from './terrain.js';
+export { streetOpen as open };
 
-export async function traveller(m, cast, cam, contacts) {
+export async function traveller(m, cast, cam, contacts, region) {
+  const open = region?.open ?? streetOpen;
   const p = m.root.position;
   const act = actionMenu(m);
   p.set(0, 0, 9);
@@ -20,21 +21,25 @@ export async function traveller(m, cast, cam, contacts) {
     pace = 0,
     arm = 3.65;
   // Static obstacles sampled from the same triangle export as the daylight bake.
-  const image = new Image();
-  image.src = '/graphics-art/maps/clearance.png';
-  await image.decode();
-  const canvas = document.createElement('canvas');
-  canvas.width = image.width;
-  canvas.height = image.height;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(image, 0, 0);
-  const voxels = new Uint8Array(36 * 320 * 800);
-  for (let i = 0; i < 36; i++) {
-    const data = ctx.getImageData((i % 6) * 320, Math.floor(i / 6) * 800, 320, 800).data;
-    for (let j = 0; j < 256000; j++) voxels[i * 256000 + j] = data[j * 4];
+  let voxels;
+  if (!region) {
+    const image = new Image();
+    image.src = '/graphics-art/maps/clearance.png';
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(image, 0, 0);
+    voxels = new Uint8Array(36 * 320 * 800);
+    for (let i = 0; i < 36; i++) {
+      const data = ctx.getImageData((i % 6) * 320, Math.floor(i / 6) * 800, 320, 800).data;
+      for (let j = 0; j < 256000; j++) voxels[i * 256000 + j] = data[j * 4];
+    }
+    canvas.width = canvas.height = 1;
   }
-  canvas.width = canvas.height = 1;
   function blocked(x, y, z) {
+    if (region) return region.blocked(x, z, y);
     const ix = Math.floor((x + 8) * 10),
       iz = Math.floor((z + 50) * 10),
       iy = Math.floor((y - 1) * 10);
@@ -65,7 +70,7 @@ export async function traveller(m, cast, cam, contacts) {
         d = Math.hypot(x, z);
       if (d >= 0.61) continue;
       // Give way across the lane when walking directly into a porter.
-      const cross = p.x > 1.55;
+      const cross = region ? Math.abs(dx) > Math.abs(dz) : p.x > 1.55;
       const side = cross ? z : x;
       const along = cross ? x : z;
       const gap = Math.sqrt(Math.max(0, 0.61 ** 2 - along ** 2));
@@ -81,7 +86,8 @@ export async function traveller(m, cast, cam, contacts) {
       }
     }
     // Raised stone curb inside the two stable openings.
-    const stable = (p.x > 0 && p.z >= 19.5 && p.z < 20.8) || (p.x < 0 && p.z >= 22 && p.z < 23.5);
+    const stable =
+      !region && ((p.x > 0 && p.z >= 19.5 && p.z < 20.8) || (p.x < 0 && p.z >= 22 && p.z < 23.5));
     p.y = stable ? 0.105 * T.MathUtils.smoothstep(Math.abs(p.x), 1.75, 2.02) : 0;
     const distance = Math.hypot(p.x - x0, p.z - z0);
     let steering = 0;

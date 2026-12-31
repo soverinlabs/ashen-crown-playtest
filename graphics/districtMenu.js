@@ -1,0 +1,315 @@
+import { stalls } from './rounds.js';
+import { doorOffset } from './blocks.js';
+import { piers, shore } from './region.js';
+
+const title = {
+  church: 'Aulon church',
+  hall: 'Council hall',
+  customs: 'Customs house',
+  store: 'Shop',
+  warehouse: 'Warehouse',
+  gate: 'South gate',
+  inn: 'Inn',
+  home: 'House',
+};
+const notes = {
+  church:
+    'The church stands on the northern square. Return here from the council hall or take the east road down to the landing.',
+  hall: 'The council keeps its street survey here. Choose a public building or a quay to trace a walking route.',
+  customs:
+    'Cargo comes ashore east of here. Choose a warehouse or a berth to trace the route between them.',
+  warehouse:
+    'The warehouse faces the freight road. The customs house and the deep pier both open onto it.',
+  gate: 'The main road leads north into Aulon. Follow it south to the warehouses and trading stalls at South Docks.',
+  inn: 'The innkeeper keeps a list of places to stop along the road. Choose your next stop.',
+  home: 'This is a private home. Use the street directory to find a nearby inn or shop.',
+  store: 'This shop fronts the local trading streets. Choose a stall to visit its seller.',
+};
+const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+function entrance(p) {
+  const s = Math.sin(p.yaw),
+    c = Math.cos(p.yaw),
+    u = doorOffset(p),
+    v = p.kind === 'gate' ? 0 : p.d / 2 + 1.2;
+  const kind = p.kind === 'hall' && p.z > 0 ? 'customs' : p.kind;
+  return { x: p.x + c * u + s * v, z: p.z - s * u + c * v, kind, name: title[kind] };
+}
+
+// Flood only once per destination. Follow the gradient from the current
+// position, so taking a different lane never requires reselecting the route.
+function navigation(layout) {
+  const stride = 256,
+    n = stride * stride,
+    steps = new Int32Array(n),
+    links = new Int16Array(n),
+    road = new Uint8Array(n),
+    valid = new Int8Array(n);
+  const cell = ({ x, z }) => Math.round(x) + 128 + stride * (Math.round(z) + 128);
+  const location = (i) => ({ x: (i % stride) - 128, z: (i >> 8) - 128 });
+  const walkable = (i) => {
+    if (!valid[i]) {
+      const { x, z } = location(i);
+      valid[i] = layout.open(x, z) ? 1 : -1;
+    }
+    return valid[i] === 1;
+  };
+  const dirs = [1, -1, stride, -stride, stride + 1, stride - 1, -stride + 1, -stride - 1];
+  function nearest(point) {
+    const p = cell(point);
+    if (walkable(p)) return p;
+    for (const d of dirs) if (walkable(p + d)) return p + d;
+  }
+  // Prefer the actual roads. A route can still leave a road to reach its
+  // destination, avoid a stall or take a shortcut in an unpaved yard.
+  for (const { points, width } of layout.roads) {
+    for (let j = 1; j < points.length; j++) {
+      const [ax, az] = points[j - 1],
+        [bx, bz] = points[j];
+      const length = Math.hypot(bx - ax, bz - az);
+      const r = (width - 1) * 0.5;
+      for (let z = Math.floor(Math.min(az, bz) - r); z <= Math.max(az, bz) + r; z++) {
+        for (let x = Math.floor(Math.min(ax, bx) - r); x <= Math.max(ax, bx) + r; x++) {
+          const t = Math.min(
+            1,
+            Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (length * length)),
+          );
+          if ((ax + t * (bx - ax) - x) ** 2 + (az + t * (bz - az) - z) ** 2 <= r * r)
+            road[cell({ x, z })] = 1;
+        }
+      }
+    }
+  }
+  function mark(goal) {
+    steps.fill(0);
+    const p = nearest(goal);
+    if (p === undefined) return;
+    steps[p] = 1;
+    const pending = [[], [p]];
+    for (let cost = 1; cost < pending.length; cost++) {
+      const cells = pending[cost];
+      if (!cells) continue;
+      for (const from of cells) {
+        if (steps[from] !== cost) continue;
+        for (const d of dirs) {
+          const next = from + d;
+          const diagonal = Math.abs(d) > 1 && Math.abs(d) !== stride;
+          const score = cost + (diagonal ? 7 : 5) * (road[next] ? 1 : 3);
+          if ((steps[next] && steps[next] <= score) || !walkable(next)) continue;
+          if (diagonal) {
+            const dz = Math.sign(d) * stride;
+            if (!walkable(from + dz) || !walkable(next - dz)) continue;
+          }
+          links[next] = -d;
+          steps[next] = score;
+          (pending[score] ??= []).push(next);
+        }
+      }
+    }
+  }
+  function path(point, max = n) {
+    const result = [];
+    let p = nearest(point);
+    while (steps[p] > 1 && result.length < max) {
+      p += links[p];
+      result.push(location(p));
+    }
+    return result;
+  }
+  return { mark, path };
+}
+
+function chart(layout) {
+  const text = (x, z, name, size = 5, angle = 0) =>
+    `<text transform="translate(${x} ${z}) rotate(${angle})" font-size="${size}" paint-order="stroke" stroke="#ecd6a8" stroke-width="1.4" text-anchor="middle" fill="#392817">${name}</text>`;
+  return `<svg viewBox="-127 -112 248 237" role="img" aria-label="Street plan with your position in blue and selected route in red">
+ <rect x="-127" y="-112" width="248" height="237" fill="#7ea5a5"/>
+ <path d="M-127 -160 ${shore.map(([z, x]) => x + ' ' + z).join(' ')} -127 145Z" fill="#c9ba8c" stroke="#7d6240"/>
+ ${piers.map(([x, z, w, d]) => `<rect x="${x - 1}" y="${z - d / 2}" width="${w + 1}" height="${d}" fill="#8b633e"/>`).join('')}
+ ${layout.roads.map(({ width, points }) => `<polyline points="${points.join(' ')}" stroke="#f5e2b8" stroke-width="${width}" stroke-linejoin="round" fill="none"/>`).join('')}
+ ${layout.plots.map(({ x, z, w, d, yaw, kind }) => `<rect x="${x - w / 2}" y="${z - d / 2}" width="${w}" height="${d}" transform="rotate(${(-yaw * 180) / Math.PI} ${x} ${z})" fill="${['hall', 'church', 'gate'].includes(kind) ? '#7e3624' : '#9b7352'}" stroke="#65462d" stroke-width=".47"/>`).join('')}
+ <polyline id="district-trace" fill="none" stroke="#ab361b" stroke-width="1.6" stroke-linejoin="round"/>
+ ${text(34, -101, 'AULON', 8)}${text(-69, 118, 'SOUTH DOCKS', 7)}
+ ${text(55, -75, 'Church')}${text(31, -57, 'Hall')}${text(44, -25, 'Gate')}
+ ${text(-87, 77, 'Customs')}${text(55, -42, 'Market Street', 4)}
+ ${text(5, 24, 'Coast Road', 4, -50)}${text(-35, 3, 'West Road', 4, -17)}
+ ${text(-67, 86, 'Freight Road', 4)}${text(99, -50, 'Piers')}${text(-20, 86, 'Deep pier')}
+ ${text(-114, -99, 'N', 7)}<path d="M-114 -96l-3 10 3 -2 3 2Z" fill="#3e3623"/>
+ <circle id="district-goal" r="3.4" fill="#af301a" stroke="#fff4c8"/>
+ <path id="district-you" d="M0 -5 L3.7 4 0 2.5 -3.7 4Z" fill="#004e83" stroke="white" stroke-width=".9"/>
+ </svg>`;
+}
+
+export function districtMenu(layout, player, cam) {
+  const pos = (player.root || player).position;
+  const doors = layout.plots.map(entrance);
+  const destinations = doors.filter((p) => ['hall', 'church', 'gate', 'customs'].includes(p.kind));
+  destinations.push({ x: 98, z: -61, name: 'Aulon pier' }, { x: -22, z: 84, name: 'Deep pier' });
+  const sellers = {
+    30: 'Fruit stand',
+    31: 'Bakery',
+    28: 'Potter',
+    34: 'Grain stall',
+    32: 'Jug seller',
+  };
+  const counters = stalls.map(({ id, x, z, side }) => ({ x: x + side * 2, z, name: sellers[id] }));
+  const nav = navigation(layout);
+  const button = document.querySelector('#site'),
+    npcGuide = document.querySelector('#guide');
+  document.body.insertAdjacentHTML(
+    'beforeend',
+    `<style>
+ #district-controls:not([hidden]) {position:fixed;top:max(16px,env(safe-area-inset-top));left:12px;z-index:2;display:flex;flex-wrap:wrap;gap:5px;max-width:calc(100vw - 170px)}
+ #district-controls button,#district-menu button{cursor:pointer;font:16px Georgia;color:#fff1d4;background:#141b1cf2;border:1px solid #cba875aa;min-height:44px;padding:8px 14px}
+ #district-controls button{border-radius:24px}
+ #district-controls span{display:inline-block}
+ #district-menu{border:1px solid #a7814d;outline:1px solid #c1a56f;outline-offset:-6px;max-width:min(91vw,850px);max-height:90dvh;box-sizing:border-box;padding:24px;background:linear-gradient(122deg,#f2dcb1,#dac292);color:#2f2114}
+ #district-menu::backdrop {background:#11181699}
+ #district-menu h2{font-weight:400;margin:0 0 14px;font-size:26px}
+ #district-menu header{display:flex;justify-content:space-between;align-items:start;gap:20px}
+ #district-menu header button{min-height:36px}
+ #district-menu section{display:flex;gap:18px;align-items:start}
+ #district-menu svg{width:min(56vw,62dvh);border:1px solid #8d754c}
+ #district-menu aside{max-width:300px}
+ #district-menu p{margin:0 0 14px;line-height:1.35}
+ #district-menu nav{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:10px 0 16px}
+ #district-controls button:hover,#district-menu button:hover,#district-menu button:focus-visible{background:#7c3e25}
+ @media(max-width:700px){#district-menu section{display:block}#district-menu svg{width:100%;margin-bottom:12px}#district-menu aside{max-width:100%}#district-menu{padding:16px}}
+ </style>
+ <section id="district-controls"><button>Map${matchMedia('(pointer:coarse)').matches ? '' : ' · Tab'}</button><button hidden title="Clear route"></button></section>
+ <dialog id="district-menu" aria-labelledby="district-title"><header><h2 id="district-title"></h2><button autofocus>Close</button></header><section><div>${chart(layout)}</div><aside><p></p><b>Walking directions</b><nav></nav><a href="?walk=harbour">Waterfront study</a></aside></section></dialog>`,
+  );
+  const panel = document.querySelector('#district-menu');
+  const controls = document.querySelector('#district-controls');
+  const [mapButton, guide] = controls.children;
+  const query = (s) => panel.querySelector(s);
+  let target, goal;
+  function stop() {
+    goal = null;
+    guide.hidden = true;
+  }
+  function show(door) {
+    if (document.querySelector('dialog[open]') && !panel.open) return;
+    const map = !door;
+    query('h2').textContent = door?.name || 'Aulon & South Docks';
+    query('section div').hidden = !map;
+    query('p').textContent = map
+      ? 'The blue arrow marks your position. Choose a destination to follow the streets on foot.'
+      : notes[door.kind];
+    const list = query('nav');
+    list.replaceChildren();
+    function option(name, cb) {
+      const b = document.createElement('button');
+      b.textContent = name;
+      b.onclick = cb;
+      list.appendChild(b);
+    }
+    let choices = destinations;
+    if (door?.kind === 'store')
+      choices = [...counters].sort((a, b) => distance(a, door) - distance(b, door));
+    else if (door) {
+      const kinds = {
+        home: ['inn', 'store'],
+        warehouse: ['customs', 'hall'],
+        inn: ['store', 'inn'],
+        customs: ['warehouse', 'gate'],
+      }[door.kind] || ['inn', 'store'];
+      const nearest = kinds
+        .map(
+          (kind) =>
+            doors
+              .filter((p) => p.kind === kind && p !== door)
+              .sort((a, b) => distance(door, a) - distance(door, b))[0],
+        )
+        .filter(Boolean);
+      choices = [...new Set([...nearest, ...destinations])].filter((p) => p !== door).slice(0, 5);
+    }
+    for (const p of choices)
+      option(p.name, () => {
+        goal = p;
+        nav.mark(p);
+        panel.close();
+      });
+    if (!map) option('Street map', () => show(null));
+    if (goal)
+      option('Clear route', () => {
+        stop();
+        panel.close();
+      });
+    if (map) {
+      query('#district-you').setAttribute(
+        'transform',
+        `translate(${pos.x} ${pos.z}) rotate(${(-cam.rotation.y * 180) / Math.PI})`,
+      );
+      query('#district-goal').style.display = goal ? '' : 'none';
+      if (goal) query('#district-goal').setAttribute('transform', `translate(${goal.x} ${goal.z})`);
+      query('#district-trace').setAttribute(
+        'points',
+        goal
+          ? nav
+              .path(pos)
+              .map((p) => p.x + ',' + p.z)
+              .join(' ')
+          : '',
+      );
+    }
+    if (!panel.open) panel.showModal();
+  }
+  mapButton.onclick = () => show(null);
+  guide.onclick = stop;
+  query('header button').onclick = () => panel.close();
+  button.onclick = () => {
+    if (target) show(target);
+  };
+  addEventListener(
+    'keydown',
+    (e) => {
+      if (controls.hidden || e.altKey || e.metaKey || e.ctrlKey) return;
+      if (panel.open) {
+        e.stopImmediatePropagation();
+        return;
+      }
+      if (document.querySelector('dialog[open]')) return;
+      if (e.code === 'Tab' || (e.code === 'KeyE' && target)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!e.repeat) show(e.code === 'Tab' ? null : target);
+      }
+    },
+    true,
+  );
+  function update(blocked) {
+    controls.hidden = !!document.querySelector('#load');
+    controls.style.top = npcGuide.hidden ? '' : '72px';
+    target = null;
+    if (!blocked) {
+      let best = 1.87;
+      for (const door of doors) {
+        const d = distance(pos, door);
+        if (d < best) {
+          target = door;
+          best = d;
+        }
+      }
+    }
+    button.hidden = !target;
+    if (target) {
+      const name = 'E · ' + target.name;
+      if (button.textContent !== name) button.textContent = name;
+    }
+    if (!goal) return;
+    const d = distance(pos, goal);
+    if (d < 1.72) return stop();
+    const path = nav.path(pos, 4);
+    const next = path.at(-1) || goal;
+    const angle = Math.atan2(next.x - pos.x, pos.z - next.z) + cam.rotation.y;
+    if (guide.hidden) {
+      guide.hidden = false;
+      guide.innerHTML = '<span>↑</span> <b></b> ×';
+    }
+    guide.firstElementChild.style.transform = 'rotate(' + angle + 'rad)';
+    const label = goal.name + ' · ' + Math.round(d) + ' m';
+    if (guide.lastElementChild.textContent !== label) guide.lastElementChild.textContent = label;
+  }
+  update.paused = () => panel.open;
+  return update;
+}

@@ -2,18 +2,10 @@ import { wharf, coasterRig } from './wharf.js';
 import { grove } from './grove.js';
 import * as T from 'three';
 
-// Local coordinates of each boat are relative to its waterline. Positive Z is aft.
-export function port(
-  scene,
-  materials,
-  cargo,
-  wave = (x, z, t) => 0.045 * Math.sin(x + t) + 0.034 * Math.cos(z * 0.8 - t * 0.9),
-) {
+export function batchKit(scene, materials) {
   const P = (...p) => new T.Vector3(...p),
     Y = P(0, 1, 0),
     { sin, cos, PI, abs } = Math;
-  let seed = 31217;
-  const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const flat = new T.MeshStandardMaterial({ roughness: 0.84 }),
     wood = materials.wood.clone(),
     stone = materials.stone.clone();
@@ -21,11 +13,6 @@ export function port(
     m.vertexColors = true;
     m.side = T.DoubleSide;
   }
-  const iron = 0x393637,
-    tar = 0x302322,
-    hemp = 0x816040,
-    brass = 0xd2a15c,
-    oak = 0xc99e79;
   let batches = new Map();
   function quad(m, tint, a, b, c, d, u = 1, v = 1) {
     if (!batches.has(m)) batches.set(m, { p: [], i: [], uv: [], rgb: [] });
@@ -95,7 +82,7 @@ export function port(
         quad(m, col, A, pt(a, u, r), pt(a, t, r), A);
       }
   }
-  function box(x, y, z, w, h, d, col = oak, m = wood) {
+  function box(x, y, z, w, h, d, col = 0xc99e79, m = wood) {
     const X = x + w / 2,
       H = y + h / 2,
       Z = z + d / 2;
@@ -109,6 +96,28 @@ export function port(
     quad(m, col, [x, y, z], [x, H, z], [X, H, z], [X, y, z], h, w);
     quad(m, col, [x, y, Z], [X, y, Z], [X, H, Z], [x, H, Z], w, h);
   }
+  return { flat, wood, stone, bar, quad, box, finish };
+}
+
+// Local coordinates of each boat are relative to its waterline. Positive Z is aft.
+export function port(
+  scene,
+  materials,
+  cargo,
+  wave = (x, z, t) => 0.045 * Math.sin(x + t) + 0.034 * Math.cos(z * 0.8 - t * 0.9),
+  region,
+) {
+  const P = (...p) => new T.Vector3(...p),
+    Y = P(0, 1, 0),
+    { sin, cos, PI, abs } = Math;
+  let seed = 31217;
+  const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const { flat, wood, stone, bar, quad, box, finish } = batchKit(scene, materials);
+  const iron = 0x393637,
+    tar = 0x302322,
+    hemp = 0x816040,
+    brass = 0xd2a15c,
+    oak = 0xc99e79;
   const rope = (a, b, r = 0.013, col = tar) => bar(a, b, r, col, flat, 4);
   const pole = (x, z, h = 0.63) => {
     bar([x, -2, z], [x, h, z], 0.139, 0xa8896b, wood, 10);
@@ -117,85 +126,87 @@ export function port(
     for (let j = 0; j < 4; j++)
       bar([x, h - 0.34 + j * 0.042, z], [x, h - 0.3 + j * 0.042, z], 0.154, hemp, flat, 12);
   };
-  for (const [y, h, col] of [
-    [-0.45, 0.9, 0xdfd6bd],
-    [-1.02, 0.24, 0x897f6b],
-    [-1.68, 1.08, 0x62634b],
-  ]) {
-    box(4.78, y - 0.01, 5, 0.48, h, 32, col, stone);
-    box(10.2, y, -11.22, 10.4, h, 0.49, col, stone);
-  }
-  for (let j = 0; j < 38; j++) {
-    const x = j < 29 ? 4.82 : 5.56 + (j - 29) * 1.115,
-      z = j < 29 ? -10.45 + j * 1.115 : -11.12;
-    const curb = rand(),
-      tint = rand();
-    if (j < 29 && Math.abs(z - 17.95) < 1.6) continue;
-    box(
-      x,
-      0.025 + curb * 0.014,
-      z,
-      j < 29 ? 0.52 : 1.1,
-      0.16,
-      j < 29 ? 1.1 : 0.52,
-      tint > 0.5 ? 0xece7da : 0xd1c2aa,
-      stone,
-    );
-  }
-  for (const z of [5.8, -5.2]) {
-    for (const x of [5.44, 7.82, 10.22]) {
-      for (const dz of [-1.22, 1.22]) pole(x, z + dz, 0.52 + 0.2 * rand());
-      box(x, -0.33, z, 0.25, 0.22, 2.7);
+  const { barrel: cask, crate, bucket } = cargo;
+  if (!region) {
+    for (const [y, h, col] of [
+      [-0.45, 0.9, 0xdfd6bd],
+      [-1.02, 0.24, 0x897f6b],
+      [-1.68, 1.08, 0x62634b],
+    ]) {
+      box(4.78, y - 0.01, 5, 0.48, h, 32, col, stone);
+      box(10.2, y, -11.22, 10.4, h, 0.49, col, stone);
     }
-    for (const dz of [-0.91, 0, 0.91]) box(7.81, -0.213, z + dz, 5.62, 0.21, 0.19);
-    for (let j = 0; j < 24; j++) {
-      const x = 5.13 + j * 0.231;
+    for (let j = 0; j < 38; j++) {
+      const x = j < 29 ? 4.82 : 5.56 + (j - 29) * 1.115,
+        z = j < 29 ? -10.45 + j * 1.115 : -11.12;
+      const curb = rand(),
+        tint = rand();
+      if (j < 29 && Math.abs(z - 17.95) < 1.6) continue;
       box(
         x,
-        -0.062 + rand() * 0.01,
+        0.025 + curb * 0.014,
         z,
-        0.221,
-        0.13,
-        2.13 + rand() * 0.05,
-        rand() > 0.45 ? 0xdbc4a5 : 0xb09784,
+        j < 29 ? 0.52 : 1.1,
+        0.16,
+        j < 29 ? 1.1 : 0.52,
+        tint > 0.5 ? 0xece7da : 0xd1c2aa,
+        stone,
       );
-      for (const dz of [-0.91, 0.91]) bar([x, 0.005, z + dz], [x, 0.014, z + dz], 0.016, iron);
     }
+    for (const z of [5.8, -5.2]) {
+      for (const x of [5.44, 7.82, 10.22]) {
+        for (const dz of [-1.22, 1.22]) pole(x, z + dz, 0.52 + 0.2 * rand());
+        box(x, -0.33, z, 0.25, 0.22, 2.7);
+      }
+      for (const dz of [-0.91, 0, 0.91]) box(7.81, -0.213, z + dz, 5.62, 0.21, 0.19);
+      for (let j = 0; j < 24; j++) {
+        const x = 5.13 + j * 0.231;
+        box(
+          x,
+          -0.062 + rand() * 0.01,
+          z,
+          0.221,
+          0.13,
+          2.13 + rand() * 0.05,
+          rand() > 0.45 ? 0xdbc4a5 : 0xb09784,
+        );
+        for (const dz of [-0.91, 0.91]) bar([x, 0.005, z + dz], [x, 0.014, z + dz], 0.016, iron);
+      }
+    }
+    for (let j = 0; j < 6; j++)
+      box(5.24 + 0.402 * j, -0.09 - j * 0.19, 0.42, 0.42, 0.21, 2.14, 0xad9f85, stone);
+    for (const z of [-9, -2, 2, 9, 14]) pole(5.17, z, 0.48);
+    // Dockside staves, iron hoops, braced crates and coiled hawsers.
+    bucket(6.04, 6.24);
+    bucket(3.24, -7.13);
+    for (const [x, z, h] of [
+      [4.19, 6.2, 1.04],
+      [3.58, 6.37, 0.86],
+      [4.01, 6.91, 0.81],
+      [6.03, -5.74, 0.98],
+      [6.66, -5.8, 0.94],
+      [7.38, -5.76, 0.89],
+      [4.03, -7.29, 0.92],
+      [4.25, -6.6, 1.06],
+      [7.13, 5.19, 0.86],
+    ])
+      cask(x, z, h);
+    for (const data of [
+      [4.1, 8.18, 0.92],
+      [4.1, 8.18, 0.66, 0.92 * 0.52],
+      [3.13, 8.17, 0.88],
+      [4.07, 4.17, 0.71],
+      [6.21, 5.18, 0.78],
+      [4.15, -2.13, 0.97],
+      [4.1, -2, 0.68, 0.97 * 0.52],
+      [4.04, -2.95, 0.92],
+      [3.16, -2.24, 0.84],
+      [4.21, -8.15, 1.02],
+      [8.71, -5.25, 0.99],
+      [9.61, -5.14, 0.62],
+    ])
+      crate(...data);
   }
-  for (let j = 0; j < 6; j++)
-    box(5.24 + 0.402 * j, -0.09 - j * 0.19, 0.42, 0.42, 0.21, 2.14, 0xad9f85, stone);
-  for (const z of [-9, -2, 2, 9, 14]) pole(5.17, z, 0.48);
-  // Dockside staves, iron hoops, braced crates and coiled hawsers.
-  const { barrel: cask, crate, bucket } = cargo;
-  bucket(6.04, 6.24);
-  bucket(3.24, -7.13);
-  for (const [x, z, h] of [
-    [4.19, 6.2, 1.04],
-    [3.58, 6.37, 0.86],
-    [4.01, 6.91, 0.81],
-    [6.03, -5.74, 0.98],
-    [6.66, -5.8, 0.94],
-    [7.38, -5.76, 0.89],
-    [4.03, -7.29, 0.92],
-    [4.25, -6.6, 1.06],
-    [7.13, 5.19, 0.86],
-  ])
-    cask(x, z, h);
-  for (const data of [
-    [4.1, 8.18, 0.92],
-    [4.1, 8.18, 0.66, 0.92 * 0.52],
-    [3.13, 8.17, 0.88],
-    [4.07, 4.17, 0.71],
-    [6.21, 5.18, 0.78],
-    [4.15, -2.13, 0.97],
-    [4.1, -2, 0.68, 0.97 * 0.52],
-    [4.04, -2.95, 0.92],
-    [3.16, -2.24, 0.84],
-    [4.21, -8.15, 1.02],
-    [8.71, -5.25, 0.99],
-    [9.61, -5.14, 0.62],
-  ])
-    crate(...data);
   function coil(x, z) {
     const pos = (t) => [
       x + (0.34 - t * 0.0044) * cos(t),
@@ -204,75 +215,79 @@ export function port(
     ];
     for (let i = 0; i < 144; i++) rope(pos(i * 0.31), pos((i + 1) * 0.31), 0.018, 0xb58d57);
   }
-  coil(6.22, 6.28);
-  coil(4.13, 1.79);
-  coil(4.03, -5.76);
-  // Loading crane with banded post, diagonal compression brace, drum and double purchase.
-  const x = 7.82,
-    z = 6.7;
-  box(x, 1.96, z, 0.34, 3.92, 0.34);
-  for (const y of [0.18, 1.29, 3.18, 3.76]) {
-    for (const k of [-1, 1])
-      bar([x - 0.175, y, z + 0.091 * k], [x - 0.209, y, z + 0.091 * k], 0.034, iron);
+  if (!region) {
+    coil(6.22, 6.28);
+    coil(4.13, 1.79);
+    coil(4.03, -5.76);
+    // Loading crane with banded post, diagonal compression brace, drum and double purchase.
+    const x = 7.82,
+      z = 6.7;
+    box(x, 1.96, z, 0.34, 3.92, 0.34);
+    for (const y of [0.18, 1.29, 3.18, 3.76]) {
+      for (const k of [-1, 1])
+        bar([x - 0.175, y, z + 0.091 * k], [x - 0.209, y, z + 0.091 * k], 0.034, iron);
+    }
+    for (let j = 0; j < 9; j++) {
+      const p = z - 0.61 + 0.039 * j;
+      bar([x, 1.18, p], [x, 1.18, p + 0.033], 0.176, j % 2 ? 0xbc9663 : 0x987655, flat, 16);
+    }
+    for (const h of [0.16, 1.27, 3.16, 3.76]) box(x, h, z, 0.36, 0.135, 0.36, iron, flat);
+    bar([x, 3.46, z], [10.35, 4.07, z], 0.169, oak, wood, 4);
+    bar([x, 1.22, z], [9.93, 3.93, z], 0.125, oak, wood, 4);
+    for (const k of [-1, 1]) bar([x, 0.06, z + k * 0.88], [x, 1.29, z], 0.115, oak, wood, 4);
+    bar([x, 1.18, z - 0.63], [x, 1.18, z + 0.63], 0.153, hemp, flat, 12);
+    for (const h of [z - 0.63, z - 0.26, z + 0.63])
+      bar([x, 1.18, h - 0.05], [x, 1.18, h + 0.05], 0.295, oak, wood, 14);
+    bar([x, 1.18, z - 0.71], [x + 0.31, 1.44, z - 0.71], 0.035, iron);
+    bar([x + 0.31, 1.44, z - 0.71], [x + 0.31, 1.44, z - 0.94], 0.036, iron);
+    for (const X of [x, 10.12]) bar([X, 4.02, z - 0.1], [X, 4.02, z + 0.1], 0.17, iron, flat, 12);
+    rope([x - 0.16, 1.18, z - 0.31], [x - 0.16, 4.11, z], 0.028, hemp);
+    rope([x - 0.16, 4.11, z], [10.12, 4.17, z], 0.028, hemp);
+    for (const X of [10.02, 10.22]) rope([X, 4.1, z], [10.12, 2.1, z], 0.025, hemp);
+    bar([10.12, 1.85, z], [10.12, 2.18, z], 0.112, oak, wood);
+    for (const dx of [-0.39, 0.39])
+      for (const dz of [-0.39, 0.39])
+        rope([10.12, 1.9, z], [10.12 + dx, 0.84, z + dz], 0.023, hemp);
+    box(10.12, 0.425, z, 0.8, 0.85, 0.8);
+    for (const dx of [-0.39, 0.39]) box(10.12 + dx, 0.425, z, 0.062, 0.87, 0.83, 0x966c47);
+    finish('Masonry, berths and hoist');
+    // Goods awaiting shipment sit beyond the porter's turn at z=12.89.
+    const savedSeed = seed;
+    for (const [y, h, col] of [
+      [-0.45, 0.9, 0xdfd6bd],
+      [-1.02, 0.24, 0x897f6b],
+      [-1.68, 1.08, 0x62634b],
+    ]) {
+      box(4.78, y, 27.5, 0.48, h, 13, col, stone);
+      box(-10, y, 33.84, 30, h, 0.42, col, stone);
+    }
+    for (let i = 0; i < 12; i++)
+      box(4.82, 0.03, 21.55 + i * 1.08, 0.52, 0.16, 1.07, 0xd5c5ae, stone);
+    for (const z of [22.4, 26.2, 30.8]) pole(5.17, z, 0.57);
+    for (const [x, z, w] of [
+      [-2.94, 14.7, 1.11],
+      [-4.08, 14.68, 1.03],
+      [-3.69, 15.71, 1.1],
+      [2.92, 15.53, 1.17],
+      [4.05, 15.52, 0.99],
+      [4, 14.53, 0.99],
+    ]) {
+      crate(x, z, w);
+      if (x < 0 || x === 2.92) crate(x, z, w * 0.87, w * 0.52);
+    }
+    for (const [x, z, h] of [
+      [-2.76, 13.78, 0.98],
+      [-3.57, 13.81, 0.93],
+      [-2.64, 15.77, 1.04],
+      [3.86, 13.56, 0.88],
+      [2.78, 14.42, 1.05],
+    ])
+      cask(x, z, h);
+    coil(2.79, 13.61);
+    coil(-3.54, 12.89);
+    seed = savedSeed;
+    finish('Quay stores');
   }
-  for (let j = 0; j < 9; j++) {
-    const p = z - 0.61 + 0.039 * j;
-    bar([x, 1.18, p], [x, 1.18, p + 0.033], 0.176, j % 2 ? 0xbc9663 : 0x987655, flat, 16);
-  }
-  for (const h of [0.16, 1.27, 3.16, 3.76]) box(x, h, z, 0.36, 0.135, 0.36, iron, flat);
-  bar([x, 3.46, z], [10.35, 4.07, z], 0.169, oak, wood, 4);
-  bar([x, 1.22, z], [9.93, 3.93, z], 0.125, oak, wood, 4);
-  for (const k of [-1, 1]) bar([x, 0.06, z + k * 0.88], [x, 1.29, z], 0.115, oak, wood, 4);
-  bar([x, 1.18, z - 0.63], [x, 1.18, z + 0.63], 0.153, hemp, flat, 12);
-  for (const h of [z - 0.63, z - 0.26, z + 0.63])
-    bar([x, 1.18, h - 0.05], [x, 1.18, h + 0.05], 0.295, oak, wood, 14);
-  bar([x, 1.18, z - 0.71], [x + 0.31, 1.44, z - 0.71], 0.035, iron);
-  bar([x + 0.31, 1.44, z - 0.71], [x + 0.31, 1.44, z - 0.94], 0.036, iron);
-  for (const X of [x, 10.12]) bar([X, 4.02, z - 0.1], [X, 4.02, z + 0.1], 0.17, iron, flat, 12);
-  rope([x - 0.16, 1.18, z - 0.31], [x - 0.16, 4.11, z], 0.028, hemp);
-  rope([x - 0.16, 4.11, z], [10.12, 4.17, z], 0.028, hemp);
-  for (const X of [10.02, 10.22]) rope([X, 4.1, z], [10.12, 2.1, z], 0.025, hemp);
-  bar([10.12, 1.85, z], [10.12, 2.18, z], 0.112, oak, wood);
-  for (const dx of [-0.39, 0.39])
-    for (const dz of [-0.39, 0.39]) rope([10.12, 1.9, z], [10.12 + dx, 0.84, z + dz], 0.023, hemp);
-  box(10.12, 0.425, z, 0.8, 0.85, 0.8);
-  for (const dx of [-0.39, 0.39]) box(10.12 + dx, 0.425, z, 0.062, 0.87, 0.83, 0x966c47);
-  finish('Masonry, berths and hoist');
-  // Goods awaiting shipment sit beyond the porter's turn at z=12.89.
-  const savedSeed = seed;
-  for (const [y, h, col] of [
-    [-0.45, 0.9, 0xdfd6bd],
-    [-1.02, 0.24, 0x897f6b],
-    [-1.68, 1.08, 0x62634b],
-  ]) {
-    box(4.78, y, 27.5, 0.48, h, 13, col, stone);
-    box(-10, y, 33.84, 30, h, 0.42, col, stone);
-  }
-  for (let i = 0; i < 12; i++) box(4.82, 0.03, 21.55 + i * 1.08, 0.52, 0.16, 1.07, 0xd5c5ae, stone);
-  for (const z of [22.4, 26.2, 30.8]) pole(5.17, z, 0.57);
-  for (const [x, z, w] of [
-    [-2.94, 14.7, 1.11],
-    [-4.08, 14.68, 1.03],
-    [-3.69, 15.71, 1.1],
-    [2.92, 15.53, 1.17],
-    [4.05, 15.52, 0.99],
-    [4, 14.53, 0.99],
-  ]) {
-    crate(x, z, w);
-    if (x < 0 || x === 2.92) crate(x, z, w * 0.87, w * 0.52);
-  }
-  for (const [x, z, h] of [
-    [-2.76, 13.78, 0.98],
-    [-3.57, 13.81, 0.93],
-    [-2.64, 15.77, 1.04],
-    [3.86, 13.56, 0.88],
-    [2.78, 14.42, 1.05],
-  ])
-    cask(x, z, h);
-  coil(2.79, 13.61);
-  coil(-3.54, 12.89);
-  seed = savedSeed;
-  finish('Quay stores');
   const tools = {
     box,
     bar,
@@ -291,9 +306,12 @@ export function port(
     brass,
     rand,
   };
-  wharf(tools);
-  finish('Freight pier');
-  seed = savedSeed;
+  if (!region) {
+    const savedSeed = seed;
+    wharf(tools);
+    finish('Freight pier');
+    seed = savedSeed;
+  }
   const boats = [];
   function vessel(x, z, L, W, angle, big, canvas) {
     const N = canvas ? 22 : big ? 32 : 18,
@@ -632,6 +650,10 @@ export function port(
     boats.push({ boat, x, z, L, W, angle });
     return boat;
   }
+  if (region) {
+    region({ ...tools, finish, vessel, cask, bucket });
+    return moveBoats;
+  }
   const merchant = vessel(13.31, 1.23, 15.3, 2.28, 0, true);
   vessel(7.72, 10.64, 4.95, 0.98, 0.18, false);
   vessel(7.73, -8.64, 4.21, 0.77, -1.27, false);
@@ -743,6 +765,10 @@ export function port(
     b = P();
   function update(t) {
     forest.update(t);
+    moveBoats(t);
+    tiesUpdate();
+  }
+  function moveBoats(t) {
     for (const { boat, x, z, L, W, angle } of boats) {
       const fx = sin(angle) * L * 0.36,
         fz = cos(angle) * L * 0.36,
@@ -756,6 +782,8 @@ export function port(
       boat.rotation.x = Math.atan2(bow - aft, 0.72 * L);
       boat.rotation.z = Math.atan2(right - left, 2 * W);
     }
+  }
+  function tiesUpdate() {
     merchant.updateMatrixWorld();
     coaster.updateMatrixWorld();
     for (const { ship, line, pier, gunwale } of ties) {

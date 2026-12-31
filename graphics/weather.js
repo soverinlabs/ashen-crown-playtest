@@ -1,7 +1,7 @@
 import * as T from 'three';
 
 // Carry the same moving cloud cover through light, reflections and surface moisture.
-export function weather(scene, sky, sun, sea, moisture) {
+export function weather(scene, sky, sun, sea, moisture, regional = false) {
   const clock = { value: 0 },
     cloud = { value: 0 };
   const dome = new T.Mesh(
@@ -78,7 +78,7 @@ export function weather(scene, sky, sun, sea, moisture) {
   );
   rain.frustumCulled = false;
   scene.add(rain);
-  const clear = new T.Color(0xe6d8c5),
+  const clear = new T.Color(regional ? 0x798ba3 : 0xe6d8c5),
     storm = new T.Color(0x929fac);
   return (t, cam) => {
     clock.value = t;

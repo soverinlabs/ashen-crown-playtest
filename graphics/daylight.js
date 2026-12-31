@@ -59,6 +59,21 @@ export function shadeStreet(scene, baked, road, moisture) {
           #include <lights_physical_fragment>`,
           );
       }
+      if (baked.region) {
+        shader.uniforms.localShade = { value: baked.region };
+        shader.fragmentShader =
+          'uniform sampler2D localShade;\n' +
+          shader.fragmentShader.replace(
+            '#include <aomap_fragment>',
+            `
+       #include <aomap_fragment>
+       vec3 site=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
+       float cover=texture2D(localShade,site.xz/300.+.5).r*(1.-smoothstep(.2,7.,site.y));
+       reflectedLight.indirectDiffuse*=1.-.55*cover;
+       reflectedLight.indirectSpecular*=1.-.66*cover;`,
+          );
+        return;
+      }
       shader.uniforms.daylightGrid = { value: floor ? baked.pavement : baked.sky };
       shader.fragmentShader =
         (floor ? 'uniform sampler2D daylightGrid;\n' : 'uniform highp sampler3D daylightGrid;\n') +

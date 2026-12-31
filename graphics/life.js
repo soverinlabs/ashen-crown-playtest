@@ -71,8 +71,8 @@ function errand(m, r, time, [x, z, length, walk, wait, offset, yaw, face]) {
   m.root.rotation.y = face + (outbound ? 1 : -1) * (yaw - face) * turn;
   r.attention = t < -1 ? 3.5 * ease((t + wait - 0.15) / (wait - 1.2)) : 0;
   r.side = outbound ? 1 : -1;
-  r.style = m.person.id === 10 ? 'carry' : 'walk';
-  if (r.style === 'carry') {
+  r.style = m.errandMode ?? (m.person.id === 10 ? 'carry' : 'walk');
+  if (r.style === 'carry' && m.person.id === 10) {
     // The two trestles belong to the pier. Release the crate only when it is on one.
     if (!m.platforms) {
       m.platforms = m.motion.stands.clone();
@@ -185,7 +185,8 @@ export function place(m, x, z, yaw, mode, time, player, cast, open) {
   r.time = time;
   r.attention = 0;
   r.strideWeight = 1;
-  if (errands[person.id]) errand(m, r, time, errands[person.id]);
+  const trip = m.errand ?? errands[person.id];
+  if (trip) errand(m, r, time, trip);
   else if (mode === 'walk' || mode === 'carry') rounds(m, r, x, z, time);
   else if (shifts[person.id]) restock(m, r, x, z, yaw, time, shifts[person.id]);
   else {

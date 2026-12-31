@@ -27,7 +27,7 @@ const followUp = {
   62: ['Did the cup make it back?', 'Yes, thanks. We’re using it at the infirmary.'],
 };
 
-export function dialogue(seed) {
+export function dialogue(seed, district) {
   const last = new Map(),
     memory = new Map();
   return (id, event, t, weather) => {
@@ -61,9 +61,10 @@ export function dialogue(seed) {
             ]),
       ];
     }
+    const stevedore = district && (id === 3 || id === 4);
     if (event === 'sell' || event === 'donate' || event === 'credit') {
-      memory.set(id, followUp[id]);
-      if (event === 'sell') return sold[id];
+      memory.set(id, followUp[stevedore ? 9 : id]);
+      if (event === 'sell') return sold[stevedore ? 9 : id];
       return [
         'Could you use this cup?',
         event === 'credit'
@@ -76,9 +77,13 @@ export function dialogue(seed) {
       memory.delete(id);
       return exchange;
     }
+    if (district && ![7, 9, 10, 11, 62].includes(id)) {
+      const [, question, ...answers] = district[stevedore ? 3 : Math.floor(id / 3)];
+      return [question, pick(answers)];
+    }
     const voice = voices[id];
     const specific = voice[weather];
-    if (weather !== 'day' && previous !== specific) {
+    if (specific && weather !== 'day' && previous !== specific) {
       last.set(key, specific);
       return [voice.question, specific];
     }

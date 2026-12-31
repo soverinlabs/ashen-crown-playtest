@@ -40,7 +40,7 @@ test('waterfront starts, walks, releases controls and leaves saves alone', async
       };
     });
   });
-  await page.goto('/graphics/');
+  await page.goto('/graphics/?walk=harbour');
   await expect(page.locator('#hint')).toBeVisible({ timeout: 30000 });
   expect([...required]).toEqual([]);
   const z = () => page.evaluate(() => (window as Window & { walkZ: number }).walkZ);
@@ -191,5 +191,22 @@ test('waterfront starts, walks, releases controls and leaves saves alone', async
     await expect(site).toBeHidden();
     await expect(site).toBeVisible();
   }
+  expect(errors).toEqual([]);
+});
+
+test('district walk offers five leads and directions to Customs', async ({ page }) => {
+  test.setTimeout(90000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/graphics');
+  await page.locator('#hint').waitFor({ state: 'visible', timeout: 75000 });
+  await expect(page.getByLabel('Restart walk as').locator('option')).toHaveCount(5);
+  await page.keyboard.press('Tab');
+  await page
+    .locator('#district-menu nav button')
+    .filter({ hasText: /Customs/i })
+    .first()
+    .click();
+  await expect(page.locator('#district-controls [title="Clear route"]')).toBeVisible();
   expect(errors).toEqual([]);
 });

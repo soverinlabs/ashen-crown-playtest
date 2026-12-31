@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-export async function loadCargo(scene) {
+export async function loadCargo(scene, capacity = 32) {
   const loader = new GLTFLoader();
   const [barrel, crate, bucket] = await Promise.all(
     ['barrel', 'crate', 'bucket'].map(async (name) => {
@@ -11,7 +11,7 @@ export async function loadCargo(scene) {
       const size = g.boundingBox.getSize(new T.Vector3());
       const center = g.boundingBox.getCenter(new T.Vector3());
       g.translate(-center.x, -g.boundingBox.min.y, -center.z);
-      const batch = new T.InstancedMesh(g, material, 32);
+      const batch = new T.InstancedMesh(g, material, capacity);
       batch.name = name;
       batch.count = 0;
       batch.castShadow = batch.receiveShadow = true;
