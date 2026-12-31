@@ -150,6 +150,9 @@ export function districtMenu(layout, player, cam) {
     28: 'Potter',
     34: 'Grain stall',
     32: 'Jug seller',
+    107: 'Quay fruit stand',
+    115: 'Dock bakery',
+    102: 'Aulon grain stall',
   };
   const counters = stalls.map(({ id, x, z, side }) => ({ x: x + side * 2, z, name: sellers[id] }));
   const nav = navigation(layout);

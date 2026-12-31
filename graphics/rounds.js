@@ -6,6 +6,9 @@ export const stalls = [
   [28, 9, 48, -39.8, -1, 3.1],
   [34, 11, -64.5, 80.2, 1, 3.65],
   [32, 19, -58, 86.68, -1, 4.04],
+  [107, 10, -47.2, 74, 1, 3.8],
+  [115, 12, -39, 78, -1, 3.3],
+  [102, 11, 48, -48, -1, 3.65],
 ].map(([id, job, x, z, side, width]) => ({ id, job, x, z, side, width }));
 
 export const tethers = [
@@ -96,6 +99,18 @@ export const paths = [
   [97, -112, 84.6, -98, 84.6, -1, 'carry'],
   [117, -60, 67, -76, 67, 1],
   [90, -90, 100, -107, 113, -1],
+  // Fresh produce, flour and cargo between the quayside counters and pier.
+  [84, -41.4, 73, -41.4, 82, 1, 'carry'],
+  [87, -37.1, 72, -37.1, 82, -1],
+  [101, -46.4, 70.8, -46.4, 61, 1],
+  [89, -46.2, 81.6, -61, 81.6, -1, 'carry'],
+  // The uphill lane and the return trip along the water.
+  [113, -15, 40, -24.5, 49.5, 1, 'carry'],
+  [91, -36, 57.4, -24, 51.8, -1],
+  // Aulon market buyers and the grain run from the hall.
+  [104, 40, -40, 40, -51, 1],
+  [116, 44.5, -54, 44.5, -47, -1, 'carry'],
+  [133, 49.8, -40, 49.8, -50, 1],
 ];
 
 // These east–west routes end beside matching loading stands to the south.

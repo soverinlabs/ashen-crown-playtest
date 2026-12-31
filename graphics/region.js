@@ -149,6 +149,40 @@ export function region() {
     [-58, 114, W],
   ])
     lot(x, z, yaw, k);
+
+  // Aulon’s north row backs onto the edge of town. The inner lane links
+  // both ends to the church road without cutting through the grain fields.
+  road(3, [12, -86], [12, -99.5], [79, -99.5], [83, -94], [84, -87]);
+  road(3, [67, -92], [67, -99.5]);
+  row([6, 15, 24, 33, 51, 61, 71], -105, S);
+  road(3, [-29, -72], [-29, -99.5], [12, -99.5]);
+  row([-32, -22, -13, -4], -105, S);
+  // The west market has two parallel lanes with a shared rear court.
+  road(4, [-16, -44], [-16, -72], [2, -72], [2, -68]);
+  road(3, [-3.5, -72], [-3.5, -44]);
+  road(3, [-29, -47], [-29, -72], [-16, -72]);
+  for (const z of [-65, -56]) lot(-22, z, E, 'store');
+  lot(-34, -73, E);
+  lot(7, -13, S, 'store');
+
+  // The freight road continues beyond Customs to a second yard and a
+  // narrower lane behind the warehouses. The shore road stays open.
+  road(4, [-119, 72], [-111, 68], [-78, 68]);
+  road(4, [-111, 68], [-111, 84], [-111, 98], [-103, 109]);
+  road(3, [-96, 68], [-96, 84]);
+  road(4, [-96, 68], [-96, 51], [-78, 44], [-74, 44]);
+  row([-111, -102], 61, S);
+  lot(-118, 91, E);
+  road(3, [-118, 71], [-118, 55], [-96, 55]);
+  lot(-111, 47, S);
+  lot(-120, 46, S);
+  lot(-95, 40, S);
+  road(3, [-90, 99], [-89, 111], [-67, 111], [-67, 99]);
+  row([-94, -84, -75, -66], 117, N);
+  lot(-118, 101, E);
+  road(3, [-54, 52], [-50, 46], [-36, 46], [-26, 51]);
+  lot(-50, 40, S);
+  lot(-42, 40, S);
   function land(x, z) {
     return (
       x >= -125 &&

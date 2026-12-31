@@ -45,6 +45,13 @@ export function visits(player, cast, horses, touch, talk, transfer, seed, distri
     32: 'The dockworker needs a water jug.',
   };
   if (district) uses[30] = uses[34] = 'Feed a horse in Aulon or at South Docks.';
+  // Keep receipts and stock separate for sellers who offer the same goods.
+  const counterparts = district ? { 107: 30, 115: 31, 102: 34 } : {};
+  for (const [seller, original] of Object.entries(counterparts)) {
+    stock.set(Number(seller), stock.get(original));
+    stalls[seller] = stalls[original];
+    uses[seller] = uses[original];
+  }
   const guide = document.querySelector('#guide');
   let order;
   function clearOrder() {
@@ -76,7 +83,12 @@ export function visits(player, cast, horses, touch, talk, transfer, seed, distri
   let panel,
     credit = false;
   function say(event, receipt = '', model, item) {
-    const [question, answer] = line(target.id, event, time, weather);
+    const [question, answer] = line(
+      event === 'buy' ? (counterparts[target.id] ?? target.id) : target.id,
+      event,
+      time,
+      weather,
+    );
     until = talk.begin(
       target.m,
       time,
@@ -110,12 +122,12 @@ export function visits(player, cast, horses, touch, talk, transfer, seed, distri
     const item = stock.get(id);
     const choices = [];
     if (item) {
-      const free = credit && id === 31;
+      const free = credit && item === 'a loaf';
       const cost = free ? 0 : 1;
       choices.push({
         label: free ? 'Collect a loaf for helping' : 'Buy ' + item + ' for 1 gold',
-        detail: coins < cost ? 'Need 1 gold' : uses[id],
-        disabled: coins < cost,
+        detail: pack.has(item) ? 'Already in your bag.' : coins < cost ? 'Need 1 gold' : uses[id],
+        disabled: pack.has(item) || coins < cost,
         confirm: () =>
           transfer.start(
             m,
@@ -142,7 +154,9 @@ export function visits(player, cast, horses, touch, talk, transfer, seed, distri
         const missing = !pack.has(need);
         const supplier = actors.find((a) => stock.get(a.id) === need);
         const soldOut = missing && served.has(supplier.id);
-        const gift = aid && !served.has(31);
+        const gift =
+          aid &&
+          [...stock].some(([seller, product]) => product === 'a loaf' && !served.has(seller));
         choices.push({
           label: aid ? 'Give a cup to the infirmary' : 'Sell ' + need + ' for 2 gold',
           disabled: missing,
@@ -259,7 +273,7 @@ export function visits(player, cast, horses, touch, talk, transfer, seed, distri
     const label = target.update
       ? (pack.has('an apple') || pack.has('oats') ? 'Feed ' : 'Pet ') + target.name
       : item
-        ? credit && target.id === 31
+        ? credit && item === 'a loaf'
           ? 'Collect a loaf'
           : 'Buy ' + item + ' · 1 gold'
         : wants.has(target.id)

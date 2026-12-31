@@ -550,13 +550,22 @@ export function market(scene, materials, cargo, locations) {
       }
   }
   let index = 0;
-  for (const [s, z, w, h, col, alt, style, stock] of [
+  const counters = [
     [1, 5.2, 3.8, 3.15, 0x9a3520, 0xd4b88f, 0, 0],
     [1, -1.65, 3.3, 3.43, 0x35595a, 0xd9bd89, 1, 1],
     [1, -7.2, 3.1, 0, 0, 0, 0, 2],
     [1, -12.45, 3.65, 3.1, 0xb07c35, 0x93432a, 2, 3],
     [-1, -17.8, 4.04, 3.29, 0x853e3b, 0xcc9963, 1, 2],
-  ]) {
+  ];
+  if (locations) {
+    counters.push(
+      [1, 0, 3.8, 3.22, 0x425e51, 0xd8b574, 2, 0],
+      [1, 0, 3.3, 3.34, 0x90442c, 0xe1c293, 0, 1],
+      [1, 0, 3.65, 3.17, 0x374e69, 0xc2965b, 1, 3],
+    );
+    if (locations.length !== counters.length) throw new Error('Missing market counter or seller');
+  }
+  for (const [s, z, w, h, col, alt, style, stock] of counters) {
     const site = locations?.[index++];
     side = site?.side ?? s;
     center = site?.z ?? z;
