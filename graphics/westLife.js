@@ -5,6 +5,11 @@ import { identity } from './residents/people.mjs';
 // prices and handoffs, but give each trader a distinct identity and memory.
 const trades = {
   olive: {
+    // Leave the southwest approach free for carts carrying fruit.
+    court: [
+      [-4.1, -7.8, -3.1, 9],
+      [5, -5.7, 5.1, 5.4],
+    ],
     cargo: [
       'Small jars of oil from the press.',
       'Fresh olives. The buyers want a look at this year’s crop.',
@@ -33,6 +38,11 @@ const trades = {
     ],
   },
   grain: {
+    // The grain and bread stands frame the short walk north to the counting hall.
+    court: [
+      [-3.5, -6.1, -5, 7.9],
+      [3.8, -7.7, 4.2, 5.6],
+    ],
     cargo: ['Flour samples for the baker.', 'Loaves made with the first grain of the season.'],
     stock: [34, 31],
     jobs: [11, 18],
@@ -58,6 +68,11 @@ const trades = {
     ],
   },
   potters: {
+    // Keep the packing bench beside the cups and the trader across from the jars.
+    court: [
+      [-4.5, -5.7, -4.7, 7.1],
+      [5, 7.3, 4.5, -6.3],
+    ],
     cargo: [
       'Cups from the kiln. There’s straw wrapped around every one.',
       'Clay jugs. We’re checking the handles before we pack them.',
@@ -86,6 +101,11 @@ const trades = {
     ],
   },
   tarentum: {
+    // Spread the counters around the port road so the loading crew has the south yard.
+    court: [
+      [-5.1, -7.6, -4.5, 5.1],
+      [4.4, -5.3, 5, 8.4],
+    ],
     cargo: ['Cups for the wine merchants.', 'Wine from the vineyards outside Tarentum.'],
     stock: [31, 28],
     jobs: [4, 8],
@@ -111,6 +131,11 @@ const trades = {
     ],
   },
   crossing: {
+    // Keep the eastern cart entrance clear and face the repair bench toward the northern stand.
+    court: [
+      [-3.7, 6.1, -4.6, -7.8],
+      [5, -7.2, 4.1, 6.5],
+    ],
     cargo: ['Cloth for the weaver.', 'Canvas patches for the carts.'],
     stock: [31, 30],
     jobs: [23, 15],
@@ -136,6 +161,11 @@ const trades = {
     ],
   },
   inlet: {
+    // Keep heavy loads on the south side of the fork and leave the boat crews to the north.
+    court: [
+      [-5, 5.5, -5.1, -8.6],
+      [3.5, 7.8, -0.8, -8.3],
+    ],
     cargo: ['Supplies for the boat crews.', 'Cups bound for South Docks.'],
     stock: [30, 28],
     jobs: [5, 3],
@@ -185,29 +215,14 @@ export function openMarkets(stalls, workstations) {
     while (identity(next).base === 8) next++;
     return next++;
   }
-  for (const { x, z, stock, jobs, village } of westernMarkets) {
+  // Offsets in metres from the survey pin, west then east. Each row places
+  // a counter and a worker independently of the direction they face.
+  for (const { x, z, court, stock, jobs, village } of westernMarkets) {
     for (const [i, side] of [1, -1].entries()) {
-      // Leave the through roads open, including the two diagonal junctions.
-      const row = village === 'inlet' || village === 'tarentum' ? 1 : -1;
+      const [sx, sz, wx, wz] = court[i];
       const counter = stalls.find((s) => s.id === stock[i]);
-      stalls.push({
-        ...counter,
-        id: resident(),
-        x: x - side * 4.6,
-        z: z + row * 6.8,
-        side,
-        village,
-      });
-      const offset =
-        (village === 'olive' && side === 1) || (village === 'inlet' && side === -1) ? 9 : 6.5;
-      workstations.push([
-        resident(),
-        x - side * 4.85,
-        z - row * offset,
-        side * 0.25,
-        jobs[i],
-        village,
-      ]);
+      stalls.push({ ...counter, id: resident(), x: x + sx, z: z + sz, side, village });
+      workstations.push([resident(), x + wx, z + wz, side * 0.25, jobs[i], village]);
     }
   }
 }

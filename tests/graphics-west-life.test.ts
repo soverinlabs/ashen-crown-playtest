@@ -28,6 +28,7 @@ test('all western markets have grounded traders, local requests and separate rec
     for (const { x, z, side } of shops) {
       expect(elevation(x, z)).toBe(0);
       expect(layout.open(x + 2 * side, z)).toBe(true);
+      expect(layout.blocked(x, z, 4)).toBe(true);
     }
     const senders = doors.filter((door) => door.village === market.village && door.localWork);
     const goals = new Map();

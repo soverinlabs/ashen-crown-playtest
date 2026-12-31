@@ -1,3 +1,5 @@
+import { shelter, shelters } from './marketRoofs.js';
+import { tradeProps } from './tradeProps.js';
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -266,10 +268,11 @@ export function market(scene, materials, cargo, locations) {
     }
     band(2.01, end + 0.26, z, 0.064, 0.012, 0x825d39);
   }
-  function canopy(w, h, c, alt, style) {
+  function canopy(w, h, c, alt, style, produce = true) {
     for (const sign of [-1, 1]) {
       drape(1.095, h + 0.046, (sign * (w + 0.14)) / 2, 2.03, 0.31, c, alt, true);
       const z = sign * (w * 0.5 - 0.32);
+      if (!produce) continue;
       bundle(z, h - 0.72, style !== 2);
       if (style !== 0) bundle(z - sign * 0.28, h - 0.72, false);
     }
@@ -586,11 +589,74 @@ export function market(scene, materials, cargo, locations) {
     side = site?.side ?? s;
     center = site?.z ?? z;
     origin = site ? site.x + side * 4.12 : 0;
-    if (site && !h) canopy(w, 3.15, 0x485e70, 0xd4b88f, 1);
-    if (h) canopy(w, h, col, alt, style);
+    const village = site?.village;
+    const wing = side === 1 ? 0 : 1;
+    if (village) {
+      shelter(village, wing, w, { board, place, wood, fabric, canopy, bar, V, band });
+    } else if (site && !h) canopy(w, 3.15, 0x485e70, 0xd4b88f, 1);
+    else if (h) canopy(w, h, col, alt, style);
     table(w - 0.23);
     const front = 2.046;
-    if (stock === 1) {
+    if (village) {
+      const [, , dye, edging] = shelters[village];
+      // Leave the work surface and animated centre bench at the original height.
+      if (village === 'grain' || village === 'tarentum') {
+        const boards = Math.ceil(w / 0.22),
+          step = (w - 0.23) / boards;
+        for (let k = 0; k < boards; k++)
+          board(
+            2.006,
+            0.402,
+            (k - (boards - 1) / 2) * step,
+            0.04,
+            0.675,
+            step - 0.006,
+            village === 'grain' ? 0xc59a60 : 0x875336,
+          );
+        for (const y of [0.134, 0.693]) {
+          board(2.044, y, 0, 0.04, 0.09, w - 0.22, 0x755134);
+          for (const z of [-1, 0, 1])
+            ellipse(2.067, y, z * (w / 2 - 0.24), 0.009, 0.018, 0.018, 0x514942);
+        }
+        if (village === 'tarentum') drape(2.087, 0.88, 0, 0.87, 0.68, dye, edging);
+      } else if (village === 'crossing') {
+        for (const j of [-1, 0, 1])
+          drape(
+            front,
+            0.88,
+            j * w * 0.265,
+            w * 0.24,
+            0.65 - j * 0.09,
+            j === 0 ? edging : dye,
+            j === 0 ? dye : edging,
+          );
+      } else if (village === 'potters') {
+        for (const j of [-1, 1]) {
+          const width = w / 2 - 0.81;
+          const mid = j * (0.58 + width / 2);
+          board(1.64, 0.228, mid, 0.66, 0.06, width + 0.09);
+          for (const end of [-1, 1])
+            board(1.64, 0.1, mid + end * (width / 2 - 0.07), 0.62, 0.2, 0.075);
+          for (let k = 0; k < 3; k++) {
+            const z = mid + ((k - 1) * width) / 3;
+            pot(
+              1.8,
+              0.258,
+              z,
+              [
+                [0.054, 0],
+                [0.105, 0.124],
+                [0.11, 0.15],
+                [0.092, 0.15],
+                [0.083, 0.13],
+                [0, 0.03],
+              ],
+              [0x598387, 0xb76e43, 0xcea272][k],
+            );
+          }
+        }
+      } else drape(front, 0.88, wing ? -0.22 : 0.22, w * 0.59, 0.69, dye, edging);
+    } else if (stock === 1) {
       drape(front, 0.88, 0.37, 2.01, 0.74, 0x41676b, 0xe8b478);
       sack(1.79, -1.06, 0.48, 0.218, 0xb89e69);
       sack(1.39, -0.94, 0.5, 0.19, 0xe0c790);
@@ -609,7 +675,20 @@ export function market(scene, materials, cargo, locations) {
     else
       for (const i of [-2, -1, 1, 2])
         hamper(1.67, 0.88, Math.sign(i) * (0.815 + 0.56 * (Math.abs(i) - 1)), (i + 4 + stock) % 4);
-    if (site) {
+    if (village) {
+      tradeProps(village, wing, w, {
+        board,
+        bar,
+        V,
+        ellipse,
+        pot,
+        band,
+        contact,
+        cask,
+        sack,
+      });
+      flush();
+    } else if (site) {
       // Keep side displays inside the reserved strip, clear of the counter approach.
       const edge = w / 2 + 0.26;
       cask(0.44, edge, 0.72);

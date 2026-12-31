@@ -10,6 +10,7 @@
 - [x] Use V or scroll past the follow camera to survey the live Aulon–South Docks route. Drag or use movement keys to pan. Escape returns to the traveller. The wider island uses labelled survey imagery.
 
 - [x] Extend the live survey and walk west to Tarentum via the olive groves, grain market, pottery district and two coastal crossroads. Use West in the live view or open `/graphics?place=tarentum`.
+- [x] Give all six western markets distinct courts, structures and working equipment. Compare generated silhouettes and placements in the graphics tests.
 - [ ] Extend the same survey and field checks to the remaining island regions.
 
 ## Vera and Riverside

@@ -503,7 +503,9 @@ export function region() {
   }
   function blocked(x, z, y) {
     return (
-      nearby(x, z)?.some((o) => (o.kind || o.tree || y < 2.8) && inside(o, x, z, 0.16)) ?? false
+      nearby(x, z)?.some(
+        (o) => (o.kind || o.tree || y < (o.height ?? 2.8)) && inside(o, x, z, 0.16),
+      ) ?? false
     );
   }
   // Only the solid interior of a building can hide a walker. Leave room

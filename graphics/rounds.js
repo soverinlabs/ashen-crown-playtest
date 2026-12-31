@@ -381,9 +381,10 @@ const reserved = new WeakSet();
 export function reserve(layout) {
   if (reserved.has(layout)) return;
   reserved.add(layout);
-  const solid = (x, z, w, d, yaw = 0) => layout.obstacles.push({ x, z, w, d, yaw });
-  for (const { x, z, width, side } of stalls)
-    solid(x + side * 0.2, z + side * 0.26, 2.12, width + 0.58);
+  const solid = (x, z, w, d, yaw = 0, height = 2.8) =>
+    layout.obstacles.push({ x, z, w, d, yaw, height });
+  for (const { x, z, width, side, village } of stalls)
+    solid(x + side * 0.2, z + side * 0.26, 2.12, width + 0.58, 0, village ? 4.1 : 3.6);
   for (const [x, z, w, box] of landings) solid(x, z, w * 0.7, box ? w : w * 0.69);
   for (const [x, z] of tethers) solid(x, z, 0.92, 2.47);
   for (const [, x, z, turn, job] of workstations) {
