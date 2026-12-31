@@ -180,6 +180,7 @@ for p in scene['plots']:
     roof(quad(*project(p['x'],p['z']),p['w']*scale*6,p['d']*scale*6,p['yaw']))
 assert len(scene['plots']) > 150 and abs(math.hypot(58,62)/scale-700)<.001
 im.save('graphics/atlas.webp',quality=88)
+im.resize((3360,1920), Image.Resampling.LANCZOS).save('graphics/atlas-flight.webp',quality=90)
 im.resize((1680,960), Image.Resampling.LANCZOS).save('graphics/atlas-preview.webp',quality=84)
 # WebGL surround uses the same footprint as the north-up camera plane.
 cx, cy = project(-1800, 300)

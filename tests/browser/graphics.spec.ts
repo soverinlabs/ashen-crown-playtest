@@ -273,7 +273,9 @@ test('district walk offers five leads and directions to Customs', async ({ page 
   await expect(survey).toBeVisible();
   await survey.locator('nav').getByText('Island').click();
   await expect.poll(async () => (await pose()).y).toBeGreaterThan(4500);
-  await expect(page.locator('svg[aria-label="Ardea"]')).toBeVisible();
+  const island = page.locator('svg[aria-label="Ardea"]');
+  await expect(island).toBeVisible();
+  await expect(island.locator('image').last()).toHaveAttribute('href', /atlas-flight/);
   expect((await pose()).actor).toEqual(initial.actor);
   await survey.locator('nav').getByText('West').click();
   for (const name of ['Tarentum', 'Olive Groves', 'Grain Exchange', 'Potters’ Quarter']) {

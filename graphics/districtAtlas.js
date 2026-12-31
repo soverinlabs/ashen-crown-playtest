@@ -1,5 +1,6 @@
 import hinterland from './hinterland.webp';
 import preview from './atlas-preview.webp';
+import flight from './atlas-flight.webp';
 import relief from './atlas.webp';
 import { scale, zMin, zMax, west } from './corridor.js';
 import { westBounds } from './westGeo.js';
@@ -250,7 +251,8 @@ export function horizon(visit) {
       return;
     }
     if (!detail.hasAttribute('href')) {
-      detail.setAttribute('href', relief);
+      // Avoid decoding the full 26 MP street sheet during camera flight.
+      detail.setAttribute('href', flight);
     }
     layer.style.display = 'block';
     layer.style.opacity = String(opacity);
