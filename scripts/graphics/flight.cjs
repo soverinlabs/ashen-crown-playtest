@@ -30,6 +30,10 @@ require('node:fs').mkdirSync(output);
             window.cam = c;
             window.world = s;
             window.traveller = s.getObjectByName('Traveller');
+            if (window.walkFrames) {
+              const { x, z } = traveller.position;
+              walkFrames.set(document.timeline.currentTime, [x, z]);
+            }
           }
         };
       });
@@ -161,13 +165,19 @@ require('node:fs').mkdirSync(output);
         const origin = await p.evaluate(() => traveller.position.toArray());
         await p.keyboard.down('w');
         const pacing = await p.evaluate(async () => {
-          const times = [];
-          for (let i = 0; i <= 60; i++) times.push(await new Promise(requestAnimationFrame));
+          window.walkFrames = new Map();
+          for (let i = 0; i <= 60; i++) await new Promise(requestAnimationFrame);
+          const times = [...walkFrames.keys()];
+          const steps = [...walkFrames.values()];
+          delete window.walkFrames;
+          if (times.length !== 61) throw Error('Missing scene render during walk');
           const gaps = times
             .slice(1)
             .map((t, i) => t - times[i])
             .sort((a, b) => a - b);
           return {
+            frozen: steps.slice(1).filter(([x, z], i) => x === steps[i][0] && z === steps[i][1])
+              .length,
             fps: Math.round(60000 / (times[60] - times[0])),
             p95: Math.round(gaps[56]),
             worst: Math.round(gaps[59]),
@@ -176,6 +186,8 @@ require('node:fs').mkdirSync(output);
         await p.keyboard.up('w');
         const end = await p.evaluate(() => traveller.position.toArray());
         console.log('walk', id, end, pacing);
+        if (pacing.frozen || pacing.p95 > 34 || pacing.worst > 50)
+          throw Error('Uneven movement in ' + name);
         if (Math.hypot(end[0] - origin[0], end[2] - origin[2]) < 0.5)
           throw Error('Blocked walk in ' + name);
         await snap(id + '-walk');

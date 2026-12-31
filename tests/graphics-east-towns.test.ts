@@ -47,3 +47,15 @@ test.each(eastRoad)(
     }
   },
 );
+
+test.each(eastRoad)('$id keeps a busy centre at its own settlement scale', ({ id, x, z }) => {
+  const plots = towns.plots.filter((p) => p.village === id);
+  const distance = (p: { x: number; z: number }) => Math.hypot(p.x - x, p.z - z);
+  expect(plots.filter((p) => distance(p) < 50).length).toBeGreaterThanOrEqual(40);
+  if (id === 'epidaurus') {
+    expect(plots.filter((p) => distance(p) > 80).length).toBeGreaterThan(100);
+  } else {
+    expect(plots.length).toBeGreaterThanOrEqual(70);
+    expect(plots.every((p) => distance(p) < 80)).toBe(true);
+  }
+});
