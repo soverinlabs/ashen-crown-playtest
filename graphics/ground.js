@@ -62,7 +62,7 @@ function sheet(layout, shade, western) {
         g.fillRect(...move(x, z), w, d);
   }
   for (const p of shade ? layout.obstacles : layout.plots) {
-    if (!!p.western !== western || p.tree || (western && p.w < 2)) continue;
+    if (p.island || !!p.western !== western || p.tree || (western && p.w < 2)) continue;
     g.save();
     g.translate(p.x, p.z);
     g.rotate(-p.yaw);
@@ -160,6 +160,7 @@ export async function ground(scene, mats, layout, moisture, relief) {
     }),
   );
   const m = mats.street;
+  m.soilScans = maps;
 
   m.onBeforeCompile = (s) => {
     for (const [name, value] of Object.entries({
@@ -298,8 +299,8 @@ export async function ground(scene, mats, layout, moisture, relief) {
   scene.add(plane);
   // Cull land by tile, with identical samples on both sides of each edge.
   // The extra eastern strip sits just under the original port paving.
-  for (let x = -2944; x < 0; x += 128)
-    for (let z = -768; z < 896; z += 128) {
+  for (let x = -2816; x < 0; x += 128)
+    for (let z = -640; z < 768; z += 128) {
       const tile = new T.PlaneGeometry(128, 128, 32, 32).rotateX(-Math.PI / 2);
       const { position, uv } = tile.attributes;
       let high = -Infinity;
@@ -308,7 +309,8 @@ export async function ground(scene, mats, layout, moisture, relief) {
           b = z + 64 + position.getZ(i);
         const gap = west(b) - a;
         const y =
-          westHeight(a, b) -
+          westHeight(a, b) *
+            (1 - T.MathUtils.smoothstep(-a, 2660, 2752) * T.MathUtils.smoothstep(-b, 608, 640)) -
           0.035 * (1 - T.MathUtils.smoothstep(gap, 20, 60)) -
           7 * T.MathUtils.smoothstep(-gap, 0, 16);
         position.setXYZ(i, a, y, b);

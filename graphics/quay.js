@@ -1,3 +1,4 @@
+import { sites as islandSites } from './islandSites.js';
 import { westSites } from './westGeo.js';
 import { survey } from './survey.js';
 import { move, clusters, axis as roadX } from './corridor.js';
@@ -395,7 +396,8 @@ if (layout) {
   const site = westSites.find(
     ([name]) => name.toLowerCase().split(' ')[0].replace('’', '') === params.get('place'),
   );
-  player.root.position.set(site?.[1] ?? 42, 0, site?.[2] ?? -37);
+  const town = islandSites.find(({ id }) => id === params.get('place'));
+  player.root.position.set(town?.x ?? site?.[1] ?? 42, 0, town?.z ?? site?.[2] ?? -37);
   player.root.rotation.y = Math.PI;
   cam.rotation.set(streetPitch, 0, 0, 'YXZ');
   follow(0.016, 0, 0, 0);
@@ -478,7 +480,7 @@ function loop(now) {
     stop();
     if (!area) transfer.frame(dt);
     else time += dt;
-    draw(time, true);
+    if (!cam.userData.fullAtlas) draw(time, true);
     requestAnimationFrame(loop);
     return;
   }

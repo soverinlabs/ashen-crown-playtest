@@ -555,7 +555,8 @@ export function region() {
   plots.push(...towns.plots);
   obstacles.push(...towns.plots);
   function land(x, z) {
-    if (x < west(z)) return westLand(x, z);
+    if (layout.outer?.(x, z)) return layout.height(x, z) > -0.36;
+    if (x < west(z)) return layout.height ? layout.height(x, z) > -0.36 : westLand(x, z);
     return (
       x >= west(z) &&
       z >= zMin &&
@@ -583,9 +584,14 @@ export function region() {
   const nearby = (x, z) =>
     cells ? cells.get(Math.floor(x / 8) * 1000 + Math.floor(z / 8)) : obstacles;
   function open(x, z) {
-    return land(x, z) && !nearby(x, z)?.some((o) => inside(o, x, z, o.kind ? 0.56 : 0.31));
+    return (
+      land(x, z) &&
+      !layout.forestBlocked?.(x, z) &&
+      !nearby(x, z)?.some((o) => inside(o, x, z, o.kind ? 0.56 : 0.31))
+    );
   }
   function blocked(x, z, y) {
+    if (layout.forestBlocked?.(x, z, y)) return true;
     return (
       nearby(x, z)?.some(
         (o) => (o.kind || o.tree || y < (o.height ?? 2.8)) && inside(o, x, z, 0.16),
@@ -603,5 +609,6 @@ export function region() {
     }
     return false;
   }
-  return { hiddenByWall, plots, roads, obstacles, open, coast, land, blocked, index };
+  const layout = { hiddenByWall, plots, roads, obstacles, open, coast, land, blocked, index };
+  return layout;
 }

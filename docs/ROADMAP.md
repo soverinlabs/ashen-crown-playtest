@@ -7,11 +7,12 @@
 - [x] Retain the waterfront study at `/graphics?walk=harbour`.
 - [x] Extend baked sky lighting, wet stone relief, staffed storefronts and planted side streets across the connected district.
 
-- [x] Use V or scroll past the follow camera to survey the live Aulon–South Docks route. Drag or use movement keys to pan. Escape returns to the traveller. The wider island uses labelled survey imagery.
+- [x] Use V or scroll past the follow camera to survey the live Aulon–South Docks route. Drag or use movement keys to pan. Escape returns to the traveller. At island scale, choose a label or zoom toward a point to inspect the streets below. Walk here moves the traveller to open ground.
 
 - [x] Extend the live survey and walk west to Tarentum via the olive groves, grain market, pottery district and two coastal crossroads. Use West in the live view or open `/graphics?place=tarentum`.
 - [x] Give all six western markets distinct courts, structures and working equipment. Compare generated silhouettes and placements in the graphics tests.
-- [ ] Extend the same survey and field checks to the remaining island regions.
+- [x] Connect 19 more markets and roadside housing to the live survey with graded roads, a timber crossing and local workers.
+- [ ] Review each settlement for bespoke architecture, trades and local landmarks.
 
 ## Vera and Riverside
 

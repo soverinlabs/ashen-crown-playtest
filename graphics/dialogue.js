@@ -1,3 +1,4 @@
+import { islandResident } from './islandLife.js';
 import { localMarket } from './westLife.js';
 import { start, end, clusters } from './corridor.js';
 import { wetWork, farmVoices } from './districtVoices.js';
@@ -93,9 +94,10 @@ export function dialogue(seed, district) {
     }
     const western = district && id >= 800 && context.x !== undefined;
     if (western) {
-      const town = localMarket(context);
+      const island = islandResident(id);
+      const town = island ?? localMarket(context);
       if (context.mode === 'carry') return ['What’s in the crate?', pick(town.cargo)];
-      if (context.mode === 'work' || previous === undefined || context.job === 0)
+      if (island || context.mode === 'work' || previous === undefined || context.job === 0)
         return ['What keeps you busy around ' + town.name + '?', pick(town.news)];
     }
     const rural = district && !western && context.z > start && context.z < end;

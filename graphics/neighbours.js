@@ -5,7 +5,7 @@ import { identity } from './residents/people.mjs';
 
 // Divide the quieter stretches between existing trips into errands. Keep the
 // centre free for the player, and face the houses during each stop.
-export function neighbours(layout, paths, market) {
+export function neighbours(layout, paths, market, limit = Infinity) {
   const candidates = [];
   for (const road of layout.roads) {
     if (market ? road.village !== market.village : road.western) continue;
@@ -79,6 +79,7 @@ export function neighbours(layout, paths, market) {
     if (!clear) continue;
     if (market) {
       added.push(route);
+      if (added.length === limit) break;
       continue;
     }
     // The preview ships all resident rigs except R08.

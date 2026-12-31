@@ -277,6 +277,11 @@ test('district walk offers five leads and directions to Customs', async ({ page 
   await expect(island).toBeVisible();
   await expect(island.locator('image').last()).toHaveAttribute('href', /atlas-flight/);
   expect((await pose()).actor).toEqual(initial.actor);
+  await island.getByText('Orestis').click();
+  await expect.poll(async () => (await pose()).z).toBeLessThan(-2100);
+  await expect.poll(async () => (await pose()).y).toBeLessThan(35);
+  await expect(survey.getByText('Walk here')).toBeVisible();
+  expect((await pose()).actor).toEqual(initial.actor);
   await survey.locator('nav').getByText('West').click();
   for (const name of ['Tarentum', 'Olive Groves', 'Grain Exchange', 'Potters’ Quarter']) {
     await expect(survey.locator('.live-pin').getByText(name)).toBeInViewport();
@@ -307,5 +312,15 @@ test('district walk offers five leads and directions to Customs', async ({ page 
   expect(restored.actor).toEqual(initial.actor);
   expect(restored.z).toBeCloseTo(initial.z, 1);
   expect(restored.y).toBeCloseTo(initial.y, 1);
+  await page.keyboard.press('v');
+  await survey.locator('nav').getByText('Island').click();
+  await island.getByText('Epidaurus').click();
+  await survey.getByText('Walk here').click();
+  await expect(survey).toBeHidden();
+  const landed = await pose();
+  expect(landed.actor[0]).toBeGreaterThan(1800);
+  await page.keyboard.down('w');
+  await expect.poll(async () => (await pose()).actor[1]).toBeLessThan(landed.actor[1] - 0.6);
+  await page.keyboard.up('w');
   expect(errors).toEqual([]);
 });

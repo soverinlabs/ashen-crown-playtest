@@ -187,12 +187,13 @@ const details = {
   press: ['garden', 'shade', undefined],
 };
 
-export function westTowns(arteries) {
+// Both surveys use the same roof clearance, doorway checks and fitted frontage.
+export function streetPlanner(arteries, land) {
   const plots = [],
     roads = [],
     trunks = segments(arteries);
-  function build({ village, at, radius, streets = [], frontage, landmarks = [] }) {
-    const [x, z] = surveyPoint(...at);
+  function build({ village, at, radius, streets = [], frontage, landmarks = [], island = false }) {
+    const [x, z] = island ? at : surveyPoint(...at);
     const lanes = streets.map(([width, ...points]) => ({
       western: true,
       village,
@@ -203,7 +204,7 @@ export function westTowns(arteries) {
       lanes.push({
         western: true,
         village,
-        width: 12,
+        width: island ? 16 : 12,
         points: [
           [x, z - 5],
           [x, z + 5],
@@ -214,7 +215,7 @@ export function westTowns(arteries) {
     const country = trunks.filter((t) => Math.hypot(x - t.x, z - t.z) <= radius + t.w / 2 + t.d);
     const clear = [...local, ...country],
       lots = [];
-    if (lanes.length) clear.push(rectangle(x, z, 12, 20, 0));
+    if (lanes.length) clear.push(rectangle(x, z, island ? 16 : 12, island ? 24 : 20, 0));
     function place(type, u, v, yaw, w, d, detail) {
       if (Math.hypot(u - x, v - z) + Math.hypot(w, d) / 2 > radius) return false;
       const box = rectangle(u, v, w, d, yaw);
@@ -225,7 +226,7 @@ export function westTowns(arteries) {
         return false;
       for (const a of [-w / 2, 0, w / 2])
         for (const b of [-d / 2, 0, d / 2 + 1.5])
-          if (!westLand(u + box.c * a + box.s * b, v - box.s * a + box.c * b)) return false;
+          if (!land(u + box.c * a + box.s * b, v - box.s * a + box.c * b)) return false;
       lots.push(box);
       const cottage = cottages[type] && type;
       plots.push({
@@ -242,8 +243,10 @@ export function westTowns(arteries) {
       });
       return true;
     }
-    for (const [type, u, v, yaw] of landmarks) place(type, x + u, z + v, yaw, 14, 12);
-    let i = Math.round(at[0] + at[1]);
+    for (const [type, u, v, yaw] of landmarks) {
+      if (place(type, x + u, z + v, yaw, 14, 12) && island) break;
+    }
+    let i = Math.abs(Math.round(at[0] + at[1]));
     for (const t of [...local, ...country]) {
       const mid = (x - t.x) * t.c - (z - t.z) * t.s;
       const startCount = lots.length;
@@ -252,7 +255,7 @@ export function westTowns(arteries) {
         const end = Math.min(t.w / 2, mid + radius);
         while (run + 5.6 <= end) {
           if (village === 'hamlet') {
-            const capacity = 3 + (Math.floor(at[0]) % 4);
+            const capacity = 3 + (Math.abs(Math.floor(at[0])) % 4);
             if (lots.length >= capacity) return;
             if (lots.length - startCount >= capacity / 2 && side === -1) break;
           }
@@ -276,12 +279,20 @@ export function westTowns(arteries) {
           const detail = cottage && details[type][i % details[type].length];
           const fitted = run + w <= end && place(type, u, v, yaw, w, d, detail);
           // Break up the outer rows with garden courts and woodland.
-          const court = village === 'tarentum' && Math.hypot(u - x, v - z) > 90 && i % 3 === 0;
+          const court =
+            (village === 'tarentum' || (island && village !== 'hamlet')) &&
+            Math.hypot(u - x, v - z) > (island ? radius * 0.36 : 90) &&
+            i % 3 === 0;
           run += fitted ? w + 1.55 + (i % 4) * 0.21 + (court ? 13 : 0) : 1.5;
         }
       }
     }
   }
+  return { plots, roads, trunks, build };
+}
+
+export function westTowns(arteries) {
+  const { plots, roads, trunks, build } = streetPlanner(arteries, westLand);
   for (const town of towns) build(town);
   // Small farms and inns along the mapped through roads share the same
   // setbacks and building kits as the larger markets.

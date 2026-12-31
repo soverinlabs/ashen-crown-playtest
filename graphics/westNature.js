@@ -1,3 +1,4 @@
+import { islandNature, canopy } from './islandNature.js';
 import { localStyle } from './localStyle.js';
 import * as T from 'three';
 import { tuftMaterial } from './landscape.js';
@@ -113,7 +114,7 @@ function terrain() {
 
 // Each patch reuses a GPU buffer as the camera travels. Never allocate
 // blades over the full island. Keep the same tuft, wind and foot response.
-function meadow(scene, time, clear, surface) {
+function meadow(scene, time, clear, surface, layout) {
   const slope = { x: 0, z: 0 };
   const walker = { value: new T.Vector3() },
     mat = tuftMaterial(time, walker);
@@ -133,14 +134,15 @@ function meadow(scene, time, clear, surface) {
       const z = (v + (i + rand()) / n) * size;
       for (let j = 0; j < n; j++) {
         const x = (u + (j + rand()) / n) * size;
-        if (!westLand(x, z)) continue;
+        const outside = layout.outer?.(x, z);
+        if (outside ? layout.height(x, z) < 0 : !westLand(x, z)) continue;
         const gap = clear(x, z);
         if (gap < 0.12) continue;
-        const crop = gap > 0.75 && harvest(x, z);
+        const crop = !outside && gap > 0.75 && harvest(x, z);
         const patch =
           sin(x * 0.5 + z * 0.21) + cos(z * 0.81 - x * 0.12) + 0.63 * sin(z * 1.7 + x * 0.91);
         if (!crop && patch < rand() * 2 - 1.35) continue;
-        const y = surface(x, z, slope),
+        const y = outside ? layout.height(x, z) : surface(x, z, slope),
           h = crop
             ? 0.76 + rand() * 0.24
             : 0.13 + (0.12 + 0.33 * rand()) * min(1, gap) + 0.04 * patch;
@@ -151,8 +153,8 @@ function meadow(scene, time, clear, surface) {
             : rand() < 0.35
               ? 1
               : 0;
-        const dx = slope.x,
-          dz = slope.z;
+        const dx = outside ? layout.height(x + 1, z) - y : slope.x,
+          dz = outside ? layout.height(x, z + 1) - y : slope.z;
         const angle = rand() * PI;
         color.setRGB((kind + 0.5) / 8, 0.62 + 0.36 * rand(), 0);
         scale.set(0.98 + 0.5 * rand(), h, 1);
@@ -176,7 +178,11 @@ function meadow(scene, time, clear, surface) {
   return (p, feet) => {
     if (feet) walker.value.copy(feet);
     for (const m of patches) if (m) m.visible = false;
-    if (p.y > 70 || p.x > west(p.z) + 145) return;
+    if (
+      p.y > 70 + (layout.height?.(p.x, p.z) ?? 0) ||
+      (!layout.outer?.(p.x, p.z) && p.x > west(p.z) + 145)
+    )
+      return;
     const u = floor(p.x / size),
       v = floor(p.z / size);
     for (let i = u - 2; i <= u + 2; i++)
@@ -206,9 +212,12 @@ function meadow(scene, time, clear, surface) {
 
 export function westNature(scene, layout, nursery, kit, sets) {
   const rand = stream(60308),
-    clear = clearances(layout);
+    clear = clearances({
+      roads: [...layout.roads, ...(layout.islandRoads ?? [])],
+      obstacles: layout.obstacles,
+    });
   const surface = terrain();
-  const grass = meadow(scene, nursery.time, clear, surface);
+  const grass = meadow(scene, nursery.time, clear, surface, layout);
   const cells = new Map(),
     trees = sets.slice(0, 4).map(() => new Map());
   const sources = sets.map((s) => s.group);
@@ -294,6 +303,7 @@ export function westNature(scene, layout, nursery, kit, sets) {
     color = new T.Color();
   // Clip entire crowns rather than shrinking them as the camera moves to
   // detailed branches. One metre of overlap covers the near batch refresh.
+  const crowns = [];
   for (const [i, stands] of trees.entries()) {
     const source = sets[i].far,
       mat = source.material.clone();
@@ -307,6 +317,7 @@ export function westNature(scene, layout, nursery, kit, sets) {
           if(distance(cameraPosition,instanceMatrix[3].xyz)<37.) gl_Position=vec4(2.,2.,2.,1.);`,
       );
     };
+    crowns.push({ geometry: source.geometry, material: mat });
     for (const stand of stands.values()) {
       const cards = new T.InstancedMesh(source.geometry, mat, stand.length);
       cards.name = 'Western canopies';
@@ -342,16 +353,21 @@ export function westNature(scene, layout, nursery, kit, sets) {
         return mesh;
       }),
   );
+  const tile = layout.islandRoads ? islandNature(layout, clear) : null;
+  const treesAround = tile && canopy(scene, crowns, tile);
   const last = new T.Vector3(Infinity, 0, 0);
   return (p, feet) => {
     grass(p, feet);
+    treesAround?.(p);
     if (last.distanceToSquared(p) < 1) return;
     last.copy(p);
     for (const group of batches) for (const m of group) m.count = 0;
-    if (p.y < 135) {
+    if (p.y < 250) {
       for (let i = floor((p.x - 108) / 48); i <= floor((p.x + 108) / 48); i++)
         for (let j = floor((p.z - 108) / 48); j <= floor((p.z + 108) / 48); j++) {
-          const items = cells.get(key(i, j));
+          const original = cells.get(key(i, j));
+          const added = tile?.(i, j);
+          const items = original && added?.length ? original.concat(added) : (original ?? added);
           if (!items) continue;
           for (const { x, y, z, h, kind, angle, shade } of items) {
             const dist = (p.x - x) ** 2 + (p.z - z) ** 2 + (p.y - y) ** 2;

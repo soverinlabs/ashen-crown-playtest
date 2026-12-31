@@ -1,0 +1,197 @@
+import survey from '../docs/island-routes.json' with { type: 'json' };
+import { surveyPoint } from './westGeo.js';
+import { sites as surveySites } from './islandSites.js';
+import { streetPlanner } from './westTowns.js';
+
+// Keep rural yards outside existing districts and clear of town foundations.
+export const hamlets = [];
+for (const point of survey.hamlets) {
+  const [x, z] = surveyPoint(...point);
+  if (x >= -2800 && x <= 250 && z >= -810 && z <= 760) continue;
+  if (surveySites.some((s) => Math.hypot(x - s.x, z - s.z) < (s.major ? 200 : 125))) continue;
+  if (hamlets.some(([u, v]) => Math.hypot(x - u, z - v) < 80)) continue;
+  hamlets.push([x, z]);
+}
+
+// All frontages use the fitted building kit. A street is [width, ...local metres].
+// Keep two clear aisles across the market court for shoppers and through traffic.
+const quay = ['warehouse', 'store', 'home', 'cellar', 'warehouse', 'inn', 'timber'];
+const grain = ['loft', 'warehouse', 'store', 'fruit', 'home', 'inn', 'loft'];
+const pasture = ['timber', 'loft', 'inn', 'home', 'store', 'saw', 'home'];
+const gardens = ['fruit', 'cellar', 'home', 'press', 'store', 'loft', 'inn'];
+const ridge = ['saw', 'inn', 'home', 'timber', 'cellar', 'store', 'home'];
+const exchange = ['store', 'store', 'inn', 'home', 'warehouse', 'cellar', 'home'];
+const abbey = ['loft', 'home', 'timber', 'cellar', 'fruit', 'home', 'inn'];
+
+// Leave a long apron along the western beach. The warehouses face the north
+// road and the houses climb inland on shorter lanes behind them.
+const fishing = [
+  [6, [-49, 0], [42, 0], [83, -16], [124, -14]],
+  [6, [-10, -116], [0, -49], [0, 36], [9, 119]],
+  [4, [-44, -102], [-47, -31], [-49, 0], [-46, 46], [-32, 103]],
+  [4, [-47, -31], [34, -31], [71, -58], [111, -68]],
+  [3.6, [-46, 46], [0, 36], [49, 35], [107, 15]],
+  [4, [-38, 78], [48, 70], [90, 80]],
+  [3.6, [34, -31], [42, 0], [49, 35], [48, 70], [31, 112]],
+  [3.5, [71, -58], [83, -16], [86, 23], [90, 80]],
+  [3.8, [34, -31], [24, -83], [-10, -116]],
+  [3.4, [-45, -78], [24, -83], [85, -93]],
+];
+
+// Mining streets follow switchbacks. Short cuts link the weigh house to the yards.
+const mining = [
+  [5.5, [-124, -28], [-42, 0], [36, 0], [98, -34]],
+  [6, [-49, -97], [-11, -58], [0, -22], [0, 27], [31, 74], [76, 96]],
+  [4.6, [-124, -28], [-104, -61], [-11, -58], [41, -76], [73, -109]],
+  [3.5, [-42, 0], [-60, -61]],
+  [4.2, [41, -76], [36, 0], [64, 30], [119, 38]],
+  [3.7, [-112, 49], [-56, 36], [0, 27], [64, 30], [98, -34]],
+  [3.1, [-42, 0], [-56, 36], [-49, 81], [-78, 99]],
+  [4, [119, 38], [93, 70], [31, 74], [-49, 81]],
+  [3.1, [-104, -61], [-49, -97], [10, -115], [41, -76]],
+  [3.8, [-49, 81], [2, 122], [31, 74]],
+];
+
+// The press sits between orchards. Split cart traffic around the long garden plots.
+const orchard = [
+  [6, [-122, 17], [-54, 0], [40, 0], [119, 35]],
+  [6, [-39, -111], [0, -37], [0, 49], [-46, 113]],
+  [4, [-54, 0], [-55, -44], [0, -37], [40, -34], [82, -52], [105, -74]],
+  [3.4, [-122, 17], [-98, -38], [-69, -76], [-19, -74], [18, -94]],
+  [3.7, [40, 0], [40, -34], [18, -94], [54, -114]],
+  [3.5, [82, -52], [73, 15], [57, 66], [84, 94]],
+  [4, [-83, 7], [-79, 57], [-37, 46], [0, 49], [57, 66], [119, 35]],
+  [3.6, [40, 0], [29, 57], [32, 119]],
+  [3, [-37, 46], [-54, 0]],
+];
+
+// The caravan terminus has two wide freight lanes joined by loading courts.
+// Lodging and workshops sit in narrower alleys off those courts.
+const caravan = [
+  [7, [-125, -7], [-67, 0], [60, 0], [121, -31]],
+  [6, [13, -121], [0, -45], [0, 52], [44, 117]],
+  [6.5, [-99, -68], [-67, -46], [0, -45], [66, -43], [121, -31]],
+  [5, [-67, -46], [-67, 0], [-54, 46], [0, 52], [64, 46], [114, 36]],
+  [4.6, [66, -43], [60, 0], [64, 46], [87, 85]],
+  [3.5, [-54, 46], [-44, 91], [30, 96], [87, 85]],
+  [3.2, [-67, -46], [-39, -99], [9, -92], [85, -84]],
+  [3.3, [-54, 46], [-104, 45], [-125, -7]],
+  [3.2, [114, 36], [91, -16], [85, -84]],
+  [3.4, [-104, 45], [-44, 91]],
+];
+
+const ports = [
+  [4.7, [-47, 0], [-47, -35], [0, -39], [42, -35], [47, 0]],
+  [3.5, [-47, 0], [-39, 37], [0, 39], [41, 35], [47, 0]],
+  [4, [21, -37], [22, 0], [22, 37]],
+];
+const slope = [
+  [3.6, [-47, 0], [-32, 38], [0, 39], [39, 25], [47, 0]],
+  [4, [-30, 0], [-47, -28], [0, -39], [29, -56]],
+  [3.1, [26, 0], [41, -31], [29, -56]],
+];
+const farm = [
+  [3.8, [0, 39], [32, 47], [47, 0], [39, -39], [0, -39]],
+  [3.4, [-47, 0], [-29, -42], [0, -39]],
+  [3.1, [-47, 0], [-54, 25], [-19, 46], [0, 39]],
+];
+const courts = [
+  [4, [-47, 0], [-51, -35], [0, -39], [34, -45], [47, 0]],
+  [3.2, [-47, 0], [-29, 32], [0, 39], [46, 30], [47, 0]],
+  [3.2, [-29, 32], [-23, 0], [-25, -37]],
+];
+const profiles = {
+  Naupactos: [quay, fishing, 'hall'],
+  Orestis: [ridge, mining, 'hall'],
+  Epidaurus: [gardens, orchard, 'church'],
+  Sabratha: [exchange, caravan, 'hall'],
+  'Salt pans': [quay, farm],
+  'Grain market': [grain, courts, 'hall'],
+  'North pass': [ridge, slope],
+  'Beacon hill': [ridge, courts, 'church'],
+  'West landing': [quay, ports],
+  'Hill church': [abbey, slope, 'church'],
+  'Parish farms': [gardens, farm],
+  'Cloth market': [exchange, courts],
+  Shipyards: [['timber', 'warehouse', 'saw', 'store', 'inn'], ports],
+  'Horse market': [
+    pasture,
+    [
+      [5, [-47, 0], [-49, 32], [0, 39], [46, 30], [47, 0]],
+      [4, [-47, 0], [-23, -51], [0, -39], [21, -47], [47, 0]],
+      [3.6, [21, -47], [25, 0], [25, 33]],
+    ],
+  ],
+  'Ferry port': [quay, ports, 'hall'],
+  'Riverside church': [
+    abbey,
+    [
+      [4, [-47, 0], [-53, -28], [-20, -43], [0, -39], [49, -21]],
+      [3.4, [-47, 0], [-21, 28], [0, 39], [37, 47], [47, 0], [49, -21]],
+      [3.2, [-20, -43], [-21, 28]],
+    ],
+    'church',
+  ],
+  'Sheep market': [pasture, slope],
+  'Salt warehouses': [
+    quay,
+    [
+      [5, [-47, 0], [-52, 34], [0, 39], [46, 41], [47, 0]],
+      [5, [-47, 0], [-34, -32], [0, -39], [42, -39], [47, 0]],
+      [4, [42, -39], [24, 0], [24, 40]],
+    ],
+  ],
+  'Abbey fields': [abbey, farm, 'church'],
+};
+
+export function islandTowns(sites, height, arteries = []) {
+  const { plots, roads, build } = streetPlanner(arteries, (x, z) => Math.abs(height(x, z)) < 0.08);
+  const markets = [];
+  for (const site of sites) {
+    const { x, z, name, id, major } = site;
+    const [frontage, lanes, landmark] = profiles[name] ?? [exchange, courts];
+    const streets = major
+      ? lanes
+      : [
+          [6, [-47, 0], [47, 0]],
+          [6, [0, -39], [0, 39]],
+          ...lanes.map(([width, ...points]) => [
+            width,
+            ...points.map(([a, b]) => [
+              (Math.round(x) % 2 ? -1 : 1) * a,
+              (Math.round(z) % 2 ? -1 : 1) * b,
+            ]),
+          ]),
+        ];
+    build({
+      village: id,
+      at: [x, z],
+      radius: major ? 151 : 80,
+      island: true,
+      streets,
+      frontage,
+      // Prefer the market frontage, then the opposite bank if a trunk road cuts through.
+      landmarks: landmark
+        ? [18, 28, 41].flatMap((offset) => [
+            [landmark, -offset, -11, 0],
+            [landmark, offset, 11, Math.PI],
+            [landmark, -offset, 11, Math.PI],
+            [landmark, offset, -11, 0],
+          ])
+        : [],
+    });
+    markets.push({ x, z, name, site });
+  }
+  for (const at of hamlets) {
+    if (Math.abs(height(...at)) > 0.08) continue;
+    build({
+      at,
+      village: 'hamlet',
+      radius: 33,
+      island: true,
+      frontage: ['loft', 'saw', 'inn', 'fruit', 'timber', 'press', 'cellar'],
+    });
+  }
+  for (const row of [...plots, ...roads]) row.island = true;
+  return { plots, roads, markets };
+}

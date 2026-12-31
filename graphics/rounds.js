@@ -1,3 +1,4 @@
+import { islandCounters } from './islandLife.js';
 import { openMarkets } from './westLife.js';
 import { countryRoads, move } from './corridor.js';
 
@@ -381,13 +382,16 @@ const reserved = new WeakSet();
 export function reserve(layout) {
   if (reserved.has(layout)) return;
   reserved.add(layout);
+  const extra = islandCounters(layout.markets ?? [], stalls);
+  layout.stalls = stalls.concat(extra.stalls);
+  layout.workstations = workstations.concat(extra.workstations);
   const solid = (x, z, w, d, yaw = 0, height = 2.8) =>
     layout.obstacles.push({ x, z, w, d, yaw, height });
-  for (const { x, z, width, side, village } of stalls)
+  for (const { x, z, width, side, village } of layout.stalls)
     solid(x + side * 0.2, z + side * 0.26, 2.12, width + 0.58, 0, village ? 4.1 : 3.6);
   for (const [x, z, w, box] of landings) solid(x, z, w * 0.7, box ? w : w * 0.69);
   for (const [x, z] of tethers) solid(x, z, 0.92, 2.47);
-  for (const [, x, z, turn, job] of workstations) {
+  for (const [, x, z, turn, job] of layout.workstations) {
     const yaw = turn * Math.PI * 2;
     // Cart horses face down the shaft, while stable hands brush the horse broadside.
     const forward = job === 13 ? 1.22 : 0.33;

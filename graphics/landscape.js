@@ -876,7 +876,7 @@ function townGarden(scene, mats, world, south) {
     z0 = south ? dz : 0;
   const belongs = (z) => (south ? z >= start : z <= start);
   const local = (p) => ({ ...p, x: p.x - x0, z: p.z - z0 });
-  const selected = (p) => !p.western && belongs(p.z - z0);
+  const selected = (p) => !p.island && !p.western && belongs(p.z - z0);
   const layout = {
     paths: paths.map(([id, a, b, c, d]) => [id, a - x0, b - z0, c - x0, d - z0]),
     belongs,

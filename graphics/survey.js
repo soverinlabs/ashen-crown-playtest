@@ -1,16 +1,9 @@
-import {
-  MathUtils as M,
-  Vector3,
-  Mesh,
-  MeshBasicMaterial,
-  PlaneGeometry,
-  CanvasTexture,
-  SRGBColorSpace,
-} from 'three';
+import { MathUtils as M, Vector3 } from 'three';
+import { sites } from './islandSites.js';
 import { axis, clusters, scale, dx, dz } from './corridor.js';
-import { horizon, project, surroundings } from './districtAtlas.js';
+import { horizon, project } from './districtAtlas.js';
 
-import { westSites, westBounds, elevation } from './westGeo.js';
+import { westSites, surveyPoint } from './westGeo.js';
 const [u, v] = project(0, 0);
 const island = [(560 - u) / scale, (320 - v) / scale];
 const places = [
@@ -20,24 +13,13 @@ const places = [
   ['Vineyard Rise', axis(clusters[2]), clusters[2]],
   ['South Docks', dx - 44, dz + 84],
   ...westSites,
+  ...sites.map(({ name, x, z }) => [name, x, z]),
 ];
-const limit = (x, z, layout) => {
-  z = M.clamp(z, westBounds.top, westBounds.bottom);
-  return [M.clamp(x, westBounds.left, layout.coast(Math.max(-110, z)) + 29), z];
-};
+const [left, top] = surveyPoint(0, 0),
+  [rightEdge, bottom] = surveyPoint(1120, 640);
 export async function survey(scene, cam, layout, player, follow, area, canvas, stop) {
-  const texture = new CanvasTexture(await surroundings(layout));
-  texture.colorSpace = SRGBColorSpace;
-  const border = new Mesh(
-    new PlaneGeometry(8192, 4096),
-    new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, depthTest:false, fog: false }),
-  );
-  border.rotation.x = -Math.PI / 2;
-  border.position.set(-1800, 0.01, 300);
-  border.renderOrder = 100;
-  border.visible = false;
-  scene.add(border);
-  const sheet = horizon((i) => pins[i].click()),
+  const plots = [...layout.plots, ...layout.islandPlots];
+  const sheet = horizon((i) => pins[i].click(), places),
     pos = player.root.position;
   const saved = new Vector3(),
     focus = new Vector3(),
@@ -51,14 +33,14 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
   hud.id = 'survey';
   hud.hidden = true;
   hud.innerHTML =
-    '<nav aria-label="Live camera"><button>Return</button><button aria-label="Move farther away">−</button><button aria-label="Move closer">+</button><button>Aulon</button><button>South Docks</button><button>Region</button><button>Island</button><button>West</button></nav><small>Drag to pan · Scroll or pinch to zoom · Esc to return</small>';
+    '<nav aria-label="Live camera"><button>Return</button><button aria-label="Move farther away">−</button><button aria-label="Move closer">+</button><button>Aulon</button><button>South Docks</button><button>Region</button><button>Island</button><button>West</button><button hidden>Walk here</button></nav><small>Drag to pan · Scroll or pinch to zoom · Esc to return</small>';
   document.body.append(hud);
-  const [back, out, into, city, docks, region, all, western] = hud.querySelectorAll('button');
+  const [back, out, into, city, docks, region, all, western, walk] = hud.querySelectorAll('button');
   const pins = places.map(([name, x, z], i) => {
     const b = document.createElement('button');
     b.textContent = name;
     b.className = 'live-pin';
-    b.onclick = () => fly(x, z, i === 0 || i === 4 ? 95 : 53);
+    b.onclick = () => fly(x, z, i === 0 || i === 4 ? 95 : i >= 11 ? 32 : 53);
     hud.append(b);
     return b;
   });
@@ -102,8 +84,9 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
     cam.near = 0.25;
     cam.far = 360;
     cam.updateProjectionMatrix();
-    border.visible = false;
+
     cam.userData.survey = false;
+    cam.userData.fullAtlas = false;
     sheet(x, z, 1, 0);
     hud.hidden = true;
     document.body.classList.remove('surveying');
@@ -144,19 +127,12 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
     }
     returning = false;
   }
-  let originX = (dx - 2) / 2,
-    originZ = (dz + 50) / 2;
   function constrain() {
-    const blend = M.smoothstep(goal, overview(), maximum());
-    if (goal > overview()) {
-      tx = M.lerp(originX, island[0], blend);
-      tz = M.lerp(originZ, island[1], blend);
-      return;
-    }
-    const margin = Math.max(0, goal - 80) * 0.32;
-    const [a, b] = limit(tx, tz, layout);
-    tx = M.clamp(tx, a - margin, a + margin);
-    tz = M.clamp(tz, b - margin, b + margin);
+    const half = (goal * span) / 2;
+    const radiusX = Math.max(0, (rightEdge - left) / 2 - half * cam.aspect);
+    const radiusZ = Math.max(0, (bottom - top) / 2 - half);
+    tx = M.clamp(tx, island[0] - radiusX, island[0] + radiusX);
+    tz = M.clamp(tz, island[1] - radiusZ, island[1] + radiusZ);
   }
   function zoom(factor, cx = innerWidth / 2, cy = innerHeight / 2) {
     if (!start()) return;
@@ -165,15 +141,10 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
     if (next < 5 && goal <= 8 && factor < 1 && Math.hypot(tx - pos.x, tz - pos.z) < 1)
       return leave();
     // Scale around the cursor in the north-up projection.
-    const delta =
-      ((Math.min(goal, overview()) - Math.min(Math.max(next, 5), overview())) * span) / innerHeight;
+    const delta = ((goal - Math.max(next, 5)) * span) / innerHeight;
     if (goal >= 40) {
       tx += (cx - innerWidth / 2) * delta;
       tz += (cy - innerHeight / 2) * delta;
-    }
-    if (goal <= overview()) {
-      originX = tx;
-      originZ = tz;
     }
     goal = Math.max(5, next);
     constrain();
@@ -181,13 +152,41 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
   function pan(a, b) {
     manual();
     goal = Math.max(8, goal);
-    if (goal > overview()) return;
+
     tx += a;
     tz += b;
     constrain();
   }
   document.querySelector('#fly').onclick = () => fly(pos.x, pos.z, 80);
   back.onclick = leave;
+  function landing() {
+    if (flight || returning || h > 100) return;
+    for (let r = 0; r <= 6; r += 1)
+      for (let i = 0; i < Math.max(1, 6 * r); i++) {
+        const a = x + r * Math.cos(i / Math.max(1, r)),
+          b = z + r * Math.sin(i / Math.max(1, r));
+        if (!layout.open(a, b)) continue;
+        const y = layout.height(a, b);
+        if (
+          [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+          ].every(([u, v]) => Math.abs(layout.height(a + u, b + v) - y) < 0.55)
+        )
+          return [a, y, b];
+      }
+  }
+  walk.onclick = () => {
+    const point = landing();
+    if (!point) return;
+    pos.set(...point);
+    cam.rotation.set(pitch, yaw, 0, 'YXZ');
+    follow(0.016, 0, 0, 0);
+    saved.copy(cam.position);
+    leave();
+  };
   out.onclick = () => zoom(1.65);
   into.onclick = () => zoom(1 / 1.65);
   city.onclick = () => pins[0].click();
@@ -322,13 +321,13 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
       M.smoothstep(y, 0, 16),
       M.smoothstep(Math.hypot(x - pos.x, z - pos.z), 0, 5),
     );
-    const tilt = 0.65 * (1 - M.smoothstep(y, 8, 115));
+    const tilt = 0.65 * (1 - M.smoothstep(y, 8, 115)) + 0.38 * (1 - M.smoothstep(y, 5, 27));
     const offset = y * Math.tan(tilt);
-    const ground = elevation(x, z) * (1 - M.smoothstep(y, 10, 50));
+    const ground = Math.max(0, layout.height(x, z)) * (1 - M.smoothstep(y, 250, 900));
     focus.set(x, ground + y + 1.25, z + offset);
     // Raise the lens over solid roofs when inspecting a lane at low altitude.
     if (y < 24) {
-      for (const p of layout.plots) {
+      for (const p of plots) {
         const dx = x - p.x,
           dz = focus.z - p.z;
         if (Math.abs(dx) + Math.abs(dz) > p.w + p.d + 10) continue;
@@ -353,8 +352,8 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     const alpha = M.smoothstep(h, overview(), Math.max(1750, overview() + 470));
-    border.visible = y > 135 && alpha < 1;
-    border.material.opacity = M.smoothstep(y, 135, 235);
+    cam.userData.fullAtlas = alpha === 1;
+    walk.hidden = !landing();
     sheet(x, z, (h + 1.25) * span, alpha);
     places.forEach(([, a, b], i) => {
       const el = pins[i];

@@ -205,7 +205,8 @@ function createWork() {
 // Route to a walkable spot within speaking distance, never to a workbench.
 export function workplaces(layout) {
   const stops = [];
-  for (const [id, x, z, , job = Math.floor(id / 3) % jobs.length, village] of workstations) {
+  for (const [id, x, z, , job = Math.floor(id / 3) % jobs.length, village] of layout.workstations ??
+    workstations) {
     const spots = [];
     for (let u = Math.ceil(x - 2); u <= x + 2; u++)
       for (let v = Math.ceil(z - 2); v <= z + 2; v++)

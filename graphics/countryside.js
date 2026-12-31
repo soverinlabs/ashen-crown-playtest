@@ -42,7 +42,8 @@ function clearances(layout) {
         (kind ? 2.6 : 0.35),
     );
   }
-  for (const o of layout.obstacles) if (!o.western || o.x > axis(o.z) - 150) reserve(o);
+  for (const o of layout.obstacles)
+    if (!o.island && (!o.western || o.x > axis(o.z) - 150)) reserve(o);
   function clear(x, z) {
     let gap = min(z - start - 4, end - 4 - z, coastX(z) - x - 1, 5);
     if (gap <= 0) return gap;

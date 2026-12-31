@@ -1,3 +1,4 @@
+import { islandMarket, islandResident, nearestIslandMarket } from './islandLife.js';
 import { neighbours, lane } from './neighbours.js';
 import { westernMarkets, localMarket } from './westLife.js';
 import { westRoads } from './westGeo.js';
@@ -29,16 +30,21 @@ export function assignTrip(c, trip) {
 
 // Walk the actual surveyed bends. Cut the route at obstacles and only use
 // stretches with room to walk, pass a cart and turn around at both ends.
-export function countryRounds(layout) {
+export function countryRounds(layout, roads = westRoads) {
   const trips = [];
-  for (const { points } of westRoads) {
+  for (const { points } of roads) {
     for (const side of [-1, 1]) {
       const route = lane(points, side * 1.05);
       let segment = [];
       const p = {};
       for (let i = 0; i <= Math.ceil(route.length); i++) {
         route.at(Math.min(i, route.length), p);
-        if (i < route.length && layout.open(p.x, p.z)) {
+        if (
+          i < route.length &&
+          layout.open(p.x, p.z) &&
+          layout.open(p.x + 0.15, p.z) &&
+          layout.open(p.x - 0.15, p.z)
+        ) {
           segment.push([p.x, p.z]);
           if (segment.length < 82) continue;
         }
@@ -81,16 +87,43 @@ export function westPool(layout, cast, trips) {
   const routes = westernMarkets
     .flatMap((m) => neighbours(layout, [], m))
     .concat(countryRounds(layout));
+  const streets = { roads: layout.islandRoads, open: layout.open };
+  for (const { site } of layout.markets ?? []) {
+    const market = islandMarket(site);
+    const trips = neighbours(streets, [], market, site.major ? 132 : 78);
+    for (const [i, trip] of trips.entries()) {
+      trip[0] = market.start + 16 + i;
+      routes.push(trip);
+    }
+  }
+  // Travellers head along the surveyed arterial bends, with local news
+  // from the nearest market. Leave the centre to the shorter town errands.
+  const passages = new Map();
+  const arteries = layout.islandRoads?.filter((road) => !road.village) ?? [];
+  for (const trip of countryRounds(layout, arteries)) {
+    const route = midpoint(trip);
+    const market = nearestIslandMarket(route);
+    if (Math.hypot(route.x - market.x, route.z - market.z) < route.radius + 50) continue;
+    const n = passages.get(market) ?? 0;
+    trip[0] = market.start + 256 + n;
+    passages.set(market, n + 1);
+    routes.push(trip);
+  }
   let id = 1000;
   for (const trip of routes) {
-    trip[0] = id++;
+    trip[0] ||= id++;
     const route = midpoint(trip);
-    const jobs = occupations[localMarket(route).village];
+    const town = islandResident(trip[0]);
+    const jobs = town?.errands ?? occupations[localMarket(route).village];
     let chosen,
       best = -Infinity;
     for (const slot of pool) {
       const trade = slot.c.m.job;
-      if ([4, 7].includes(trade) && !jobs.includes(trade)) continue;
+      if (
+        (trade === 4 || trade === 7 || (town && trade >= 3 && trade <= 6)) &&
+        !jobs.includes(trade)
+      )
+        continue;
       let space = Infinity;
       for (const other of slot.routes) {
         space = Math.min(
@@ -101,7 +134,9 @@ export function westPool(layout, cast, trips) {
         );
       }
       const score =
-        Math.min(space, 155) + (jobs.includes(trade) ? 9 : 0) - slot.routes.length * 1.5;
+        Math.min(space, 155) +
+        (jobs.includes(trade) ? (town ? 35 : 9) : 0) -
+        slot.routes.length * 1.5;
       if (space > 110 && score > best) {
         best = score;
         chosen = slot;

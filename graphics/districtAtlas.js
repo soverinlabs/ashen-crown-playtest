@@ -1,9 +1,7 @@
-import hinterland from './hinterland.webp';
 import preview from './atlas-preview.webp';
 import flight from './atlas-flight.webp';
 import relief from './atlas.webp';
-import { scale, zMin, zMax, west } from './corridor.js';
-import { westBounds } from './westGeo.js';
+import { scale } from './corridor.js';
 
 // Same published survey as src/frontier/flow/island.ts. Copy the coordinates
 // here to keep the campaign WebGPU renderer out of the graphics preview.
@@ -200,7 +198,7 @@ export function bindAtlas(panel, pos) {
 
 // The outer camera uses the same north-up survey as Tab, but places labels in
 // screen pixels so their size stays constant during continuous travel.
-export function horizon(visit) {
+export function horizon(visit, livePlaces) {
   const layer = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   layer.style.cssText =
     'position:fixed;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;background:#061d2d;display:none';
@@ -216,17 +214,7 @@ export function horizon(visit) {
   // Reserve space for playable locations before surrounding towns.
   const places = [...new Set([aulon, docks, ...seats, ...districts])].map((entry) => {
     const [x, y, name] = entry;
-    const index = [
-      aulon,
-      null,
-      null,
-      null,
-      docks,
-      districts[5],
-      districts[7],
-      districts[6],
-      seats[5],
-    ].indexOf(entry);
+    const index = livePlaces.findIndex(([title]) => title.toLowerCase() === name.toLowerCase());
     const local = index >= 0;
     const size = local ? 18 : seats.includes(entry) ? 16 : 14;
     const pin = document.createElementNS(layer.namespaceURI, 'g');
@@ -290,33 +278,4 @@ export function horizon(visit) {
       }
     }
   };
-}
-
-// Carry the neighbouring coastline into the outer edge of the live view.
-// Cut the playable route out along its real banks, including both ports.
-export async function surroundings(layout) {
-  const image = new Image();
-  image.src = hinterland;
-  await image.decode();
-  const canvas = document.createElement('canvas');
-  canvas.width = 4096;
-  canvas.height = 2048;
-  const g = canvas.getContext('2d');
-  g.drawImage(image, 0, 0, 4096, 2048);
-  g.setTransform(0.5, 0, 0, 0.5, 2948, 874);
-  g.globalCompositeOperation = 'destination-out';
-  g.beginPath();
-  const { left, top, bottom } = westBounds;
-  g.moveTo(left + 40, top + 40);
-  g.lineTo(west(zMin) - 75, top + 40);
-  g.lineTo(west(zMin) - 60, zMin - 75);
-  for (let z = zMin - 50; z <= zMax + 50; z += 2)
-    g.lineTo(layout.coast(Math.max(zMin, Math.min(zMax, z))) + 77, z);
-  g.lineTo(west(zMax) - 30, zMax + 48);
-  g.lineTo(west(zMax) - 215, bottom - 70);
-  g.lineTo(left + 40, bottom - 70);
-  g.closePath();
-  g.filter = 'blur(23px)';
-  g.fill();
-  return canvas;
 }

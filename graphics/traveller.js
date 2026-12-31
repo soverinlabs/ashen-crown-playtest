@@ -1,4 +1,4 @@
-import { elevation } from './westGeo.js';
+import { elevation as westElevation } from './westGeo.js';
 import { boarding } from './boarding.js';
 import { districtBoom, distance as streetDistance, clearance, eyeHeight } from './boom.js';
 import sprint from './motion/veyra.json';
@@ -9,6 +9,7 @@ import { open as streetOpen } from './terrain.js';
 export { streetOpen as open };
 
 export async function traveller(m, cast, cam, contacts, region) {
+  const elevation = (x, z) => (region?.height ?? westElevation)(x, z);
   const p = m.root.position;
   const open = region
     ? (x, z) => {

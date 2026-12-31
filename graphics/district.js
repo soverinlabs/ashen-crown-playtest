@@ -1,3 +1,6 @@
+import { sites, arteries } from './islandSites.js';
+import { islandTowns } from './islandTowns.js';
+import { height, outer, woodland, islandGround } from './islandGround.js';
 import { workFor } from './districtWork.js';
 import { clotheslines } from './lines.js';
 import { reserve } from './rounds.js';
@@ -20,16 +23,29 @@ export async function district(
   cam,
   baked,
 ) {
+  const towns = islandTowns(sites, height, arteries);
+  Object.assign(layout, {
+    height,
+    outer,
+    woodland,
+    islandPlots: towns.plots,
+    islandRoads: [...arteries, ...towns.roads],
+    markets: towns.markets,
+  });
+  layout.obstacles.push(...towns.plots);
+  layout.index();
   reserve(layout);
+  const terrain = islandGround(scene, mats, layout.islandRoads, moisture, towns.plots);
   const surface = ground(scene, mats, layout, moisture, baked.relief);
   const ships = port(scene, mats, cargo, wave, quays(layout, workFor(player.root)));
-  const city = blocks(scene, mats, cargo, layout.plots);
+  const city = blocks(scene, mats, cargo, [...layout.plots, ...towns.plots]);
   const breeze = clotheslines(scene, layout.plots);
   layout.index();
   const trees = landscape(scene, mats, cargo, layout);
   layout.index();
   const crowd = await citizens(scene, pad, layout, player, cam, mats, cargo);
   cargo.groundContacts(pad);
+  const landscapeFrame = await terrain;
   await surface;
   const menu = districtMenu(layout, player, cam);
   shadeStreet(scene, { ...baked, region: plan(layout, true) }, mats.street, moisture);
@@ -39,6 +55,7 @@ export async function district(
     menu,
     frame(t, conditions) {
       city(cam, t);
+      landscapeFrame(cam, t);
       breeze(t);
       trees(cam, t, player.root.position);
       ships?.(t);

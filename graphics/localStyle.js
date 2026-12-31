@@ -1,3 +1,4 @@
+import { sites } from './islandSites.js';
 import { clusters, end, start, west } from './corridor.js';
 import { westSites, westernNames } from './westGeo.js';
 
@@ -20,7 +21,11 @@ const styles = {
 for (const [name, [trim, tree]] of Object.entries(styles))
   styles[name] = Object.freeze({ name, trim, tree });
 
+for (const { id, trim, tree } of sites) styles[id] = Object.freeze({ name: id, trim, tree });
 export function localStyle(x, z) {
+  for (const site of sites)
+    if ((x - site.x) ** 2 + (z - site.z) ** 2 < (site.major ? 185 : 100) ** 2)
+      return styles[site.id];
   if (x > west(z)) {
     if (z <= start) return styles.aulon;
     if (z >= end) return styles.docks;

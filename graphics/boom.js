@@ -16,8 +16,8 @@ export async function districtBoom(region) {
   const pixels = ctx.getImageData(0, 0, 2048, 2048).data;
   canvas.width = canvas.height = 1;
   return (x, y, z) => {
-    if (x < west(z) || (z > start && z < end))
-      return region.blocked(x, z, y) || y < elevation(x, z) + 0.25;
+    if (region.outer?.(x, z) || x < west(z) || (z > start && z < end))
+      return region.blocked(x, z, y) || y < (region.height ?? elevation)(x, z) + 0.25;
     const u = x,
       v = z;
     if (z >= end) {

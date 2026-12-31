@@ -1,6 +1,6 @@
 import { localStyle } from './localStyle.js';
 import { westPool, assignTrip } from './westRounds.js';
-import { elevation } from './westGeo.js';
+import { elevation as westernElevation } from './westGeo.js';
 import * as T from 'three';
 import { identity, people } from './residents/people.mjs';
 import { make } from './residents/model.js';
@@ -13,11 +13,13 @@ import { place } from './life.js';
 import { visits } from './visits.js';
 import { exchange } from './exchange.js';
 import { handoff } from './handoff.js';
-import { reserve, stalls, landings, tethers, paths, deliveries, workstations } from './rounds.js';
+import { reserve, landings, tethers, paths, deliveries } from './rounds.js';
 import { district } from './districtVoices.js';
 
 export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
   reserve(layout);
+  const elevation = layout.height ?? westernElevation;
+  const { stalls, workstations } = layout;
   const awnings = market(scene, mats, cargo, stalls);
   for (const [x, z, w, box] of landings) {
     if (box) {

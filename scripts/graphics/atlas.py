@@ -1,4 +1,4 @@
-"""Build the island and its live survey surround in the same projection."""
+"""Build map mip levels from the live island streets and fitted buildings."""
 import base64
 import gzip
 import json
@@ -13,9 +13,16 @@ from scipy import ndimage as nd
 scene = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', """
 import {region,coast,piers} from './graphics/region.js';
 import {scale,zMin,zMax,west} from './graphics/corridor.js';
+import {sites,arteries} from './graphics/islandSites.js';
+import {islandTowns,hamlets} from './graphics/islandTowns.js';
+import {height} from './graphics/islandGround.js';
 const {roads,plots}=region(), bank=[];
+const towns=islandTowns(sites,height,arteries);
+roads.push(...arteries,...towns.roads);
+plots.push(...towns.plots);
+if(!sites.every(s=>towns.plots.some(p=>p.village===s.id))) throw Error('Incomplete island foundations');
 for(let z=zMin;z<=zMax;z++)bank.push([coast(z),z,west(z)]);
-console.log(JSON.stringify({roads,plots,scale,bank,piers}));
+console.log(JSON.stringify({roads,plots,scale,bank,piers,sites,hamlets}));
 """]))
 scale = scene['scale']
 with open('docs/island-routes.json') as f:
@@ -54,6 +61,17 @@ for j in range(round(bank[0, 1])-19, round(bank[-1, 1])+20):
     width = int(68*(1-(taper/20)**2)**.5)
     h[j, u-width:u] = np.maximum(3, h[j, u-width:u])
     h[j, u:u+width] = -2
+# Draw the reclaimed coastal pads under the real market streets. The old
+# height survey predates these level terraces, especially by the three ports.
+pads = Image.new('L', h.shape[::-1])
+pad_pen = ImageDraw.Draw(pads)
+for x, z, radius in ([(s['x'],s['z'],155 if s['major'] else 84) for s in scene['sites']]
+                     + [(x,z,36) for x,z in scene['hamlets']]):
+    u,v = project(x,z)
+    r = (radius+12)*scale*3
+    pad_pen.ellipse((u/2-r,v/2-r,u/2+r,v/2+r),255)
+pads = np.array(pads)>0
+h[pads] = np.maximum(h[pads], 1)
 land = h > 0
 shore = nd.distance_transform_edt(~land).astype('f')
 h = np.maximum(h, 0)
@@ -69,6 +87,7 @@ west = woods[1050:1650,750:1830]
 j,i = np.ogrid[:600,:1080]
 blend = clamp(np.minimum(np.minimum(i,1079-i),np.minimum(j,599-j))/42)
 west += (nd.zoom(field[:,:,1].astype('f'),1.5,order=1)/255-west)*blend
+woods[pads] *= .2
 base = mix([91, 127, 77], [183, 165, 92], clamp(.42+n*.53))
 base = mix(base, [36, 81, 59], woods)
 base = mix(base, [218, 167, 100], dry)
@@ -136,10 +155,6 @@ def road(points, width):
 
 
 before_roads = im.copy()
-live = {p['id'] for p in scene['roads'] if 'id' in p}
-for i,lane in enumerate(routes['roads']):
-    if i not in live and i != 22:
-        road([(6*u,6*v) for u,v in lane], 3)
 for lane in scene['roads']:
     road([project(*pt) for pt in lane['points']], max(1,round(lane['width']*scale*6)))
 
@@ -159,21 +174,7 @@ def roof(poly):
     pen.line([a,b],(246,206,152,171))
 
 
-# Only unmapped settlements get schematic roofs. Live plots use their true rotation.
-for group,size in [('centers',6),('hamlets',3)]:
-    for a,b in routes[group]:
-        if 267 < a < 616 and 352 < b < 513:
-            continue
-        angle = rand.uniform(-1,1)
-        for row in range(-size,size+1):
-            for col in range(-size,size+1):
-                if not row or not col or math.hypot(row,col)>size*rand.uniform(.75,1.2):
-                    continue
-                u = 6*a+10*col*math.cos(angle)+11*row*math.sin(angle)
-                v = 6*b-10*col*math.sin(angle)+11*row*math.cos(angle)
-                p = quad(u+rand.uniform(-1,1),v+rand.uniform(-1,1),rand.uniform(5,9),rand.uniform(5,8),angle+.05*row)
-                if dry_land(p):
-                    roof(p)
+# All roofs use the dimensions and heading of the actual building.
 for x,z,w,d in scene['piers']:
     pen.polygon(quad(*project(x,z),w*scale*6,d*scale*6,0),(160,123,86))
 for p in scene['plots']:
@@ -182,10 +183,3 @@ assert len(scene['plots']) > 150 and abs(math.hypot(58,62)/scale-700)<.001
 im.save('graphics/atlas.webp',quality=88)
 im.resize((3360,1920), Image.Resampling.LANCZOS).save('graphics/atlas-flight.webp',quality=90)
 im.resize((1680,960), Image.Resampling.LANCZOS).save('graphics/atlas-preview.webp',quality=84)
-# WebGL surround uses the same footprint as the north-up camera plane.
-cx, cy = project(-1800, 300)
-r = 2048 * scale * 6
-box = tuple(round(v) for v in (cx-2*r, cy-r, cx+2*r, cy+r))
-surround = Image.new('RGB',(box[2]-box[0],box[3]-box[1]),(6,29,45))
-surround.paste(im,(-box[0],-box[1]))
-surround.resize((4096,2048),Image.Resampling.LANCZOS).save('graphics/hinterland.webp',quality=86)

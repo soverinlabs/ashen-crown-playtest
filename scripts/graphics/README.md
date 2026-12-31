@@ -55,7 +55,7 @@ Inspect every frontage at walking height, then compare the rooflines from each R
 
 ## Western survey
 
-Run `python3 scripts/graphics/west.py` before `python3 scripts/graphics/atlas.py` from the project root with Pillow, NumPy and SciPy installed. Only west.py samples the older island art for shore distance and canopy cover. The atlas uses island.bin, the route survey, westField.json and the live layout. Check the coastline against the original after changing the artwork. Blue rooftops can be mistaken for ponds.
+Run `python3 scripts/graphics/west.py`, then `python3 scripts/graphics/islandGround.py` before `python3 scripts/graphics/atlas.py` from the project root with Pillow, NumPy and SciPy installed. Only west.py samples the older island art for shore distance and canopy cover. The atlas uses island.bin, the route survey, westField.json and the live layout. Check the coastline against the original after changing the artwork. Blue rooftops can be mistaken for ponds.
 
 Use `surveyPoint` in `graphics/westGeo.js` for map coordinates. 700 metres separate Aulon and South Docks. The survey fixes the coast, woodland distribution and roads. Heights between sites, individual trees, buildings and work routes are reconstructions. The western port approach meets the existing South Docks street grid. Keep real foundations level, reject blocked entrances and reserve space for workers before placing plants.
 
@@ -78,7 +78,7 @@ Use the site's trade to choose its street pattern, yards, crop rows, shelters an
 
 Keep the market keys in westGeo.js aligned with the sites. Register each key in westLife.js and localStyle.js. Use the latter to choose an existing crown mesh and a local cloth dye. Western trees combine this preference with the canopy field and seeded stands. Coastal plantings follow their own terrain rules. A resident takes the dye when first dressed. Their fitted layers, occupation, face, motion and skin stay intact when the camera moves. Reuse the dressed model for lower detail. Inspect close clothing, moving hems and shadow contact before adding a new cut.
 
-Run the ground and camera bakes after changing buildings. Regenerate the atlas after moving plots, routes or banks. The outer view shares one north-up image across the preview, full island and surround. Beyond the live survey, roofs and fields are illustrative. Replace those marks with real plots as each region opens. Keep ferry legs out of the road texture.
+Run the ground and camera bakes after changing buildings. Regenerate the atlas after moving plots, routes or banks. At island scale, draw the overview from the same plots and routes used on the ground. Keep the lighter flight image for zoom transitions. Keep ferry legs out of the road texture.
 
 ### Repeatable visual checks
 
@@ -93,3 +93,12 @@ node scripts/graphics/views.cjs http://127.0.0.1:5180/graphics/ ../district-revi
 Start the local server separately for the last command. The capture script moves the inspection camera and traveller directly. The browser tests exercise player controls and check that survey travel leaves the traveller in place.
 
 Compare the captures at native resolution. Check the three successive heights over Aulon for collapsing crowns, abrupt forest walls, a second coastline or paint across water. Compare Region and West with Island at the same landmarks. Inspect all four image edges for rectangular cuts. Check that tree shadows and roof ridges agree on sun direction. At the quay, compare dry and wet stone, hull reflections, the sheltered waterline and breaking crests offshore. Reject water through decks or repetitive motion across deep water and the sheltered berth. Keep a separate timing run without screenshots. Report moving and settled frames separately, including the longest stall. Save the first failing frame, fix the source and rerun the affected view.
+
+
+### From island view to a street
+
+Place a market once in `graphics/islandSites.js`. Use the survey coordinates for roads, labels and the landing point. Define the street pattern and frontage in `islandTowns.js`. Leave the court and delivery approaches clear. Match local work and props in `islandLife.js`. Workers use a nearby pool, so test them while the traveller is in another town.
+
+Bake terrain before baking the atlas. Use the same triangle heights for the camera, walking and tree placement. Keep tree seeds tied to world tiles. Exclude island plots from the original district contact sheet. Rasterize the separate island road mask on the CPU to avoid queuing thousands of blurred shadows on the GPU at startup.
+
+Run `node_modules/.bin/vitest run tests/graphics*.test.ts` and `node_modules/.bin/playwright test tests/browser/graphics.spec.ts`. Run `node scripts/graphics/flight.cjs http://localhost:5180/graphics/ /tmp/ardea-flight` with the correct server port and a fresh output directory. Repeat against production after publishing. Inspect the island, each market and both descents. Compare road bends and roofs across zoom levels. Check moving workers, feet, water and shadows at street height. Reject missing terrain, context loss or a camera flight that moves the traveller before Walk here.

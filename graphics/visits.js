@@ -1,3 +1,4 @@
+import { islandResident } from './islandLife.js';
 import { workFor, senderKind } from './districtWork.js';
 import { dialogue } from './dialogue.js';
 import { browse } from '../src/frontier/flow/counter.ts';
@@ -211,10 +212,28 @@ export function visits(
           },
         });
       }
-      const kind = district && target.mode === 'work' && senderKind(m.job, m.root.position.z);
+      const local = islandResident(id);
+      const kind =
+        district &&
+        target.mode === 'work' &&
+        (local ? m.job === 6 && 'fisher' : senderKind(m.job, m.root.position.z));
       if (kind) {
+        if (local)
+          target.localWork = [
+            [
+              7,
+              'a jug',
+              'Take fresh water to the shipwright working across the square.',
+              'Good. Tell the fisher I’ve finished the repairs.',
+            ],
+          ];
         const offer = work.offer(
-          Object.assign(target, { kind, x: m.root.position.x, z: m.root.position.z }),
+          Object.assign(target, {
+            kind,
+            village: local?.id,
+            x: m.root.position.x,
+            z: m.root.position.z,
+          }),
         );
         if (offer)
           choices.push({
