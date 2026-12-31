@@ -9,7 +9,8 @@ export function market(scene, materials, cargo, locations) {
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const V = (...a) => new T.Vector3(...a),
     color = (c) => new T.Color(c);
-  const wood = [],
+  const displays = [],
+    wood = [],
     items = [],
     wind = [],
     fabric = [],
@@ -558,11 +559,26 @@ export function market(scene, materials, cargo, locations) {
     [-1, -17.8, 4.04, 3.29, 0x853e3b, 0xcc9963, 1, 2],
   ];
   if (locations) {
-    counters.push(
-      [1, 0, 3.8, 3.22, 0x425e51, 0xd8b574, 2, 0],
-      [1, 0, 3.3, 3.34, 0x90442c, 0xe1c293, 0, 1],
-      [1, 0, 3.65, 3.17, 0x374e69, 0xc2965b, 1, 3],
-    );
+    const palettes = [
+      [0x425e51, 0xd8b574],
+      [0x90442c, 0xe1c293],
+      [0x374e69, 0xc2965b],
+      [0xb78243, 0x783424],
+      [0x5b3843, 0xbf9262],
+    ];
+    for (const { width, stock } of locations.slice(counters.length)) {
+      const j = counters.length - 5;
+      const product = { 30: 0, 31: 1, 28: 2, 32: 2, 34: 3 }[stock];
+      counters.push([
+        1,
+        0,
+        width,
+        3.15 + 0.085 * (j % 4),
+        ...palettes[j % palettes.length],
+        (j + 2) % 3,
+        product,
+      ]);
+    }
     if (locations.length !== counters.length) throw new Error('Missing market counter or seller');
   }
   for (const [s, z, w, h, col, alt, style, stock] of counters) {
@@ -593,7 +609,11 @@ export function market(scene, materials, cargo, locations) {
     else
       for (const i of [-2, -1, 1, 2])
         hamper(1.67, 0.88, Math.sign(i) * (0.815 + 0.56 * (Math.abs(i) - 1)), (i + 4 + stock) % 4);
-    if (site) cask(0.44, w / 2 + 0.29, 0.72);
+    if (site) {
+      cask(0.44, w / 2 + 0.29, 0.72);
+      // Cull detailed displays independently across the two markets.
+      flush();
+    }
   }
   if (!locations) {
     side = 1;
@@ -623,19 +643,35 @@ export function market(scene, materials, cargo, locations) {
     cask(0.84, 20.59, 0.78);
     herbs(1.43, 21.42);
   }
-  for (const [parts, mat] of [
-    [wood, timber],
-    [items, goods],
-    [fabric, cloth],
-    [shade, new T.MeshBasicMaterial({ transparent: true, depthWrite: false, vertexColors: true })],
-  ]) {
-    const mesh = new T.Mesh(mergeGeometries(parts), mat);
-    mesh.name = 'Market stall';
-    mesh.castShadow = mesh.receiveShadow = parts !== shade;
-    scene.add(mesh);
-    for (const p of parts) p.dispose();
+  if (!locations) flush();
+  function flush() {
+    for (const [parts, mat] of [
+      [wood, timber],
+      [items, goods],
+      [fabric, cloth],
+      [
+        shade,
+        new T.MeshBasicMaterial({ transparent: true, depthWrite: false, vertexColors: true }),
+      ],
+    ]) {
+      if (!parts.length) continue;
+      const mesh = new T.Mesh(mergeGeometries(parts), mat);
+      mesh.name = 'Market stall';
+      if (locations && parts === items) {
+        mesh.geometry.computeBoundingSphere();
+        displays.push(mesh);
+      }
+      mesh.castShadow = mesh.receiveShadow = parts !== shade;
+      scene.add(mesh);
+      for (const p of parts) p.dispose();
+      parts.length = 0;
+    }
   }
-  return (t) => {
+  return (t, eye) => {
+    for (const mesh of displays) {
+      const center = mesh.geometry.boundingSphere.center;
+      mesh.visible = !eye || center.distanceToSquared(eye) < (mesh.visible ? 38 : 35) ** 2;
+    }
     for (const flap of wind) flap(t);
   };
 }

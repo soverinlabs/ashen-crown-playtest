@@ -198,7 +198,7 @@ test('district walk offers five leads and directions to Customs', async ({ page 
   test.setTimeout(90000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/graphics');
+  await page.goto('/graphics/');
   await page.locator('#hint').waitFor({ state: 'visible', timeout: 75000 });
   await expect(page.getByLabel('Restart walk as').locator('option')).toHaveCount(5);
   await page.keyboard.press('g');
@@ -208,6 +208,14 @@ test('district walk offers five leads and directions to Customs', async ({ page 
   await expect(page.locator('#moves button span').first()).toHaveText('Actions');
   await page.keyboard.up('w');
   await page.keyboard.press('Tab');
+  const scale = page.locator('#atlas-tools small');
+  await expect(scale).toHaveText('Island scale');
+  await expect(page.locator('#atlas .places .pin')).toHaveCount(25);
+  await page.getByRole('button', { name: 'Streets', exact: true }).click();
+  await expect(scale).toHaveText('Street scale');
+  await expect(page.locator('#street-sheet')).toBeVisible();
+  await page.getByRole('button', { name: 'Find me', exact: true }).click();
+  await expect(page.locator('#district-you')).toBeVisible();
   await page
     .locator('#district-menu nav button')
     .filter({ hasText: /Customs/i })

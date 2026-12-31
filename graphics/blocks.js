@@ -140,12 +140,14 @@ function farmhouse(k, id, w, d) {
     }
   }
 }
-function dwelling(k, id, w, d) {
+function dwelling(k, id, w, d, kind) {
   if (id >= 10) return farmhouse(k, id, w, d);
   const { place, box, beam, span, windowBay, ivy, flowerbox, dressed } = k;
-  const levels = [0, 3, 6].includes(id) ? 1 : 2,
+  // Alternate low eaves, merchant houses and tall granaries within the shared kit.
+  const levels =
+      kind === 'warehouse' || (id === 1 && kind !== 'inn') ? 3 : [0, 3, 6].includes(id) ? 1 : 2,
     h = 3.05 + levels * 2.55,
-    peak = 3.25 + 0.31 * (id % 5);
+    peak = [3.25, 4.8, 4.12, 4.95, 4.49, 5, 3.56, 3.9, 5.65, 5.28][id];
   const tint = paint[id];
   k.house(w, d, levels, peak, id, tint, lime[id]);
   place(0, -d / 2, Math.PI);
@@ -174,7 +176,8 @@ function dwelling(k, id, w, d) {
     for (const x of [-d * 0.32, d * 0.32]) {
       windowBay(x, 1.69, 0, 1.01, 1.2, tint, true);
       dressed('stone', 0xc3b7a1, x, 0.99, 0.08, 1.34, 0.16, 0.29);
-      if (levels === 2) windowBay(x, 6.84, 0.021, 0.94, 1.19, tint, false);
+      for (let j = 1; j < levels; j++)
+        windowBay(x, 4.29 + j * 2.55, 0.021, 0.94, 1.19, tint, false);
     }
     if (d === 9) {
       box('wood', 0x372720, 0, 1.43, 0.018, 3, 2.86, 0.1);
@@ -467,12 +470,12 @@ function landmark(k, kind) {
   if (kind === 'gate') {
     place(0, 1.2, 0);
     k.arch();
-    for (const s of [-1, 1]) k.tower(s * 5.09, -1.23, 11.53, 4.53, 5.6);
+    for (const s of [-1, 1]) k.tower(s * 5.09, -1.23, 15.8, 4.53, 7.9);
     return;
   }
   const church = kind === 'church',
     customs = kind === 'customs';
-  const h = church ? 11 : customs ? 6.25 : 8.54,
+  const h = church ? 13 : customs ? 9.25 : 10.54,
     rise = church ? 6.7 : customs ? 3.5 : 4.4;
   const stone = customs ? 0xb8a28a : 0xd5c9b5,
     heraldry = customs ? 0x396164 : church ? 0x355775 : 0x8e3c2c;
@@ -601,20 +604,28 @@ function landmark(k, kind) {
   place(0, 0, 0);
   if (church) {
     const spire = new T.ConeGeometry(0.5, 1, 8);
-    box('stone', 0xd0c2ad, 0, 16, -2.12, 4.91, 9, 4.91);
-    for (const y of [17.66, 20.54]) box('stone', 0xe0d3bc, 0, y, -2.12, 5.39, 0.34, 5.39);
-    draw(spire, 'roof', 0x4c5b66, 0, 25.4, -2.12, 7.67, 9.6, 7.67, 0, Math.PI / 8);
-    draw(pole, 'iron', 0xe1b269, 0, 30.64, -2.12, 0.17, 2.37, 0.17);
-    box('iron', 0xe1b269, 0, 30.98, -2.12, 1.29, 0.14, 0.18);
+    box('stone', 0xd0c2ad, 0, 19, -2.12, 4.91, 13, 4.91);
+    for (const y of [19.66, 25.54]) box('stone', 0xe0d3bc, 0, y, -2.12, 5.39, 0.34, 5.39);
+    draw(spire, 'roof', 0x4c5b66, 0, 32.9, -2.12, 7.67, 14.6, 7.67, 0, Math.PI / 8);
+    draw(pole, 'iron', 0xe1b269, 0, 40.64, -2.12, 0.17, 2.37, 0.17);
+    box('iron', 0xe1b269, 0, 40.98, -2.12, 1.29, 0.14, 0.18);
     for (let i = 0; i < 4; i++) {
       const a = (i * Math.PI) / 2;
       place(2.455 * Math.sin(a), -2.12 + 2.455 * Math.cos(a), a);
-      for (const x of [-1.37, 0, 1.37]) lancet(k, x, 18.06, 0.73, 1.58);
+      for (const x of [-1.37, 0, 1.37]) lancet(k, x, 20.06, 0.73, 4.58);
     }
   } else if (customs) {
-    k.tower(-4.94, -3.74, 12.8, 4.13, 0);
-    k.tower(4.94, -3.74, 12.8, 4.13, 0);
-  } else for (const s of [-1, 1]) k.tower(s * 5.38, 4.46, 13.47, 3.38, 5.4);
+    k.tower(-4.94, -3.74, 16.6, 4.13, 0);
+    // A copper-capped signal lantern distinguishes the harbour from the civic spires.
+    k.tower(4.94, -3.74, 23, 4.13, 0);
+    draw(pole, 'fire', 0xffcc73, 4.94, 24.4, -3.74, 2.32, 2.8, 2.32);
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      beam(4.94 + 1.2 * Math.sin(a), 24.4, -3.74 + 1.2 * Math.cos(a), 0.15, 2.8, 0.15);
+    }
+    draw(pole, 'iron', 0x385653, 4.94, 25.8, -3.74, 3.48, 0.26, 3.48);
+    draw(new T.ConeGeometry(0.5, 1, 12), 'roof', 0x46766c, 4.94, 26.9, -3.74, 3.48, 2.2, 3.48);
+  } else for (const s of [-1, 1]) k.tower(s * 5.38, 4.46, 19.6, 3.38, 7.6);
 }
 
 // Keep the large faces of the actual model for distant streets. Copy only
@@ -707,7 +718,7 @@ export function blocks(scene, mats, cargo, plots) {
     let template = templates.get(style);
     if (!template) {
       if (domestic) {
-        dwelling(k, key, w, d);
+        dwelling(k, key, w, d, p.kind);
         shopfront(k, key, w, d, p.kind);
       } else landmark(k, key);
       k.finish(String(key));
@@ -734,7 +745,7 @@ export function blocks(scene, mats, cargo, plots) {
     building.add(near, far);
     group.add(building);
     near.visible = false;
-    rows.push({ p, near, far, building, limit: domestic ? 30 : 48 });
+    rows.push({ p, near, far, building, limit: domestic ? 26 : 42 });
   }
   weather(k.surfaces, streetReflection(Array.from(templates.values(), (t) => t.far)));
   return function update(cam, t = 0) {

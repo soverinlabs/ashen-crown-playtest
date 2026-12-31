@@ -247,6 +247,14 @@ export function grove({ quad, bar, box, finish, flat, wood, stone, roof }, nurse
     });
     m.onBeforeCompile = (shader) => {
       breeze(shader);
+      // Clear the sightline through low branches. Keep their full depth in the sun pass.
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <alphatest_fragment>',
+        `float depthToLeaf = max(.01, vViewPosition.z);
+        float edge = length((vViewPosition.xy / depthToLeaf - vec2(0., .10)) * vec2(1., .71));
+        diffuseColor.a *= max(smoothstep(3.9, 5.5, depthToLeaf), smoothstep(.21, .44, edge));
+        #include <alphatest_fragment>`,
+      );
       // Thin leaves pass a fraction of light through the back of the blade.
       // The same shadowed direct light already drives the front in Three.
       shader.fragmentShader = shader.fragmentShader.replace(

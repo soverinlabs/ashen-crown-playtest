@@ -101,7 +101,8 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
     transfer,
     seed,
     // Dialogue looks up each group of three by its resident IDs.
-    district.concat(district),
+    district,
+    stalls,
   );
   const action = document.querySelector('#action');
   const busy = () => !!(visit.paused() || talk.active);
@@ -119,7 +120,7 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
       root.visible = root.matrixWorldAutoUpdate =
         d < 6 || (d < 64 && point.dot(dir) > d * 0.36 - 3);
     }
-    awnings(t);
+    awnings(t, cam.position);
     for (const c of cast) {
       const { m, x, z, yaw, mode, contacts, low } = c;
       // Only the rig is culled. Routes, deliveries and tracked buyers keep moving.
@@ -136,7 +137,9 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
       );
       const dist = point.copy(m.root.position).sub(cam.position).length();
       const visible =
-        dist < 5 || m.motion.conversation || (dist < 51 && point.dot(dir) > dist * 0.42 - 2);
+        dist < 5 || m.motion.conversation || (dist < 51 &&
+          point.dot(dir) > dist * 0.42 - 2 &&
+          (dist < 10 || !layout.hiddenByWall(cam.position, m.root.position, dist)));
       if (!visible) {
         if (m.root.visible) for (const { mark } of contacts) mark.visible = false;
         m.root.visible = m.root.matrixWorldAutoUpdate = false;

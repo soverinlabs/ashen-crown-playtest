@@ -42,9 +42,9 @@ function margins({ coast, roads, obstacles }) {
   // Paving is uninterrupted through the two central squares and along the quay.
   // Keep the collars of earth behind the houses free for grasses.
   for (const [x, z, w, d] of [
-    [1, -96, 85, 73],
+    [-34, -102, 120, 79],
     [74, -73, 19, 42],
-    [-95, 68, 59, 34],
+    [-116, 60, 80, 42],
     [0, -90, 91, 59],
     [26, -48, 32, 23],
     [-89, 78, 53, 13],
@@ -327,8 +327,8 @@ function fields(scene, margin, time, walker) {
   for (let a = -125; a < 111; a += 25)
     for (let b = -110; b < 122; b += 25) {
       const bunch = [];
-      for (let x = a; x < min(a + 25, 110); x += 0.7)
-        for (let z = b; z < min(b + 25, 121.3); z += 0.7) {
+      for (let x = a; x < min(a + 25, 110); x += 0.59)
+        for (let z = b; z < min(b + 25, 121.3); z += 0.59) {
           const u = x + 0.68 * rnd(),
             v = z + 0.68 * rnd(),
             d = margin(u, v);
@@ -412,7 +412,7 @@ function forest(scene, layout, margin, nursery, stands) {
     const p = { x, z, h, matrix, card, crownTint, range: (33 + rng() * 7) ** 2 };
     stands.push(p);
     sets[species].trees.push(p);
-    layout.obstacles.push({ x, z, w: 0.56 * scale, d: 0.56 * scale, yaw: 0 });
+    layout.obstacles.push({ tree: true, x, z, w: 0.56 * scale, d: 0.56 * scale, yaw: 0 });
   }
   // Orchard trees are grown in rows. Wild stands follow the patch boundary.
   for (let x = -110; x < -77; x += 5.5)

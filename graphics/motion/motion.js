@@ -1,3 +1,4 @@
+import sprint from './veyra.json';
 import { Vector3, Quaternion, Matrix4 } from 'three';
 import { makeCargo } from './cargo.js?r=5';
 
@@ -308,6 +309,15 @@ export async function createMotion(actor, name = 'Iria', resident) {
     const endHeight = floor && demo && load ? floor(-0.56, 3.6 - distance) : 0;
     const tableDelta = t < 4 ? startHeight : endHeight;
     const u = phase - Math.floor(phase);
+    const sampleTime = u * sprint.frames.length;
+    const frame = Math.floor(sampleTime);
+    const race =
+      run > 0.001
+        ? sprint.frames[frame].map(
+            (v, i) =>
+              v + (sprint.frames[(frame + 1) % sprint.frames.length][i] - v) * (sampleTime - frame),
+          )
+        : null;
     const idle = sample(library['idle-subtle'], (t / 2.54 + cfg.blink) % 1);
     const clip = load ? 'walk-carry' : name === 'Dock' ? 'walk' : cfg.clip;
     const step = sample(library[clip], u);
@@ -412,6 +422,7 @@ export async function createMotion(actor, name = 'Iria', resident) {
         drop * (0.5 + 0.5 * Math.cos(2 * cycle + 0.09)) -
         run * (0.033 - 0.036 * Math.cos(2 * cycle + 0.72));
       pelvis.y += drive * (level + 0.028 - bob * (style?.bob ?? 1));
+      if (race) pelvis.y += run * (P.Hips.y + (race[0] - 0.94) - pelvis.y);
     }
     pelvis.y -= 0.009 * preparation;
     pelvis.z +=
@@ -477,6 +488,27 @@ export async function createMotion(actor, name = 'Iria', resident) {
         z += rollZ;
         h =
           0.049 * heel + rollY + power * ((0.048 + 0.089 * run) * clearance + 0.01 * reach * reach);
+      }
+      if (race) {
+        // Rebuild the captured pose at this lead's limb lengths. Preserve a fixed
+        // ground contact through stance and use the clip's ankle arc in flight.
+        const j = 1 + i * 14;
+        const legOffset = V()
+          .fromArray(race, j + 6)
+          .multiplyScalar(thigh)
+          .addScaledVector(V().fromArray(race, j + 9), shin);
+        const angle = race[j + 12];
+        const radius = P[foot].y - bottom;
+        const roll =
+          (angle > 0 ? gait.toe : -gait.heel) * sin(angle) + radius * (Math.cos(angle) - 1);
+        const support =
+          smooth(-0.08, 0.04, f > 0.8 ? f - 1 : f) * smooth(0.27, 0.17, f > 0.8 ? f - 1 : f);
+        const stance = (0.11 - f) * stepLength + radius * sin(angle);
+        const flight = max(roll, ((race[j + 13] - 0.17) * (thigh + shin)) / 0.8);
+        h += run * (flight + (roll - flight) * support - h);
+        z += run * (legOffset.z + (stance - legOffset.z) * support - z);
+        lateral += run * (s * (P[hip].x + legOffset.x) - lateral);
+        pitch += run * (angle - pitch);
       }
       // End the stride in a planted stance while the breathing and eye clocks keep running.
       if (loop && walking < 1) {
@@ -582,6 +614,12 @@ export async function createMotion(actor, name = 'Iria', resident) {
           drive * 0.84,
         ).normalize();
         tip.lerp(V(0.04 * s, -Math.cos(wristAngle), sin(wristAngle)), drive * 0.9).normalize();
+      }
+      if (race) {
+        const j = 1 + i * 14;
+        d.lerp(V().fromArray(race, j), drive * run).normalize();
+        e.lerp(V().fromArray(race, j + 3), drive * run).normalize();
+        tip.lerp(e, drive * run).normalize();
       }
       const desired = start.clone().addScaledVector(d, upper).addScaledVector(e, fore);
       // Relax the hand along the forearm as the weight transfers to the lead leg.

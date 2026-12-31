@@ -39,7 +39,7 @@ export async function loadCargo(scene, capacity = 32) {
       footprints.forEach(([x, z, w, d, yaw], i) => {
         pose.rotation.set(-Math.PI / 2, yaw, 0, 'YXZ');
         pose.position.set(x, 0.007, z);
-        pose.scale.set((w + 0.69) / width, (d + 0.69) / height, 1);
+        pose.scale.set((1.18 * w + 0.69) / width, (1.18 * d + 0.69) / height, 1);
         pose.updateMatrix();
         marks.setMatrixAt(i, pose.matrix);
       });

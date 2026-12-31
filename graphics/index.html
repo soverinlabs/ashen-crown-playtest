@@ -107,7 +107,16 @@
         cursor: pointer;
       }
       #guide:not([hidden]),
-      #moves select {color:#fff1d4;background:#141b1cf2;border:1px solid #cba875aa;font:16px Georgia;border-radius:24px;padding:8px;margin-right:6px;min-height:44px}
+      #moves select {
+        color: #fff1d4;
+        background: #141b1cf2;
+        border: 1px solid #cba875aa;
+        font: 16px Georgia;
+        border-radius: 24px;
+        padding: 8px;
+        margin-right: 6px;
+        min-height: 44px;
+      }
       #moves button {
         font: 16px Georgia;
         color: #fff1d4;
@@ -152,6 +161,90 @@
       @media (pointer: coarse) {
         #moves kbd {
           display: none;
+        }
+      }
+      #atlas-wrap {
+        width: min(68vw, 110dvh, 1070px);
+        min-width: 0;
+      }
+      #atlas {
+        display: block;
+        width: 100%;
+        aspect-ratio: 1120/640;
+        background: #081f30;
+        border: 1px solid #8d754c;
+        touch-action: none;
+        cursor: grab;
+      }
+      #atlas:active {
+        cursor: grabbing;
+      }
+      #atlas .pin {
+        transform: scale(var(--pin-size, 1));
+      }
+      #atlas .places text {
+        fill: #fff3d2;
+        text-anchor: middle;
+        font: 600 20px Georgia;
+        paint-order: stroke;
+        stroke: #112226;
+        stroke-width: 4;
+        stroke-linejoin: round;
+      }
+      #atlas .detail,
+      #atlas .districts text {
+        font-size: 17px;
+      }
+      #atlas .waters text {
+        fill: #a1c2c7;
+        text-anchor: middle;
+        letter-spacing: 4px;
+        font: 15px Georgia;
+        stroke: none;
+      }
+      #atlas:not(.close) .detail,
+      #atlas:not(.district-view) .districts,
+      #atlas.close .waters,
+      #atlas:not(.street-view) #street-sheet,
+      #atlas.street-view .local-pin,
+      #atlas.street-view #atlas-player,
+      #atlas.unlabelled .places,
+      #atlas.unlabelled .waters,
+      #atlas.unlabelled #street-sheet text {
+        display: none;
+      }
+      #atlas-tools {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        align-items: center;
+        margin: 8px 0;
+      }
+      #district-menu #atlas-tools button {
+        padding: 5px 10px;
+        min-width: 42px;
+      }
+      #atlas-tools button:disabled {
+        opacity: 0.5;
+      }
+      #district-menu #atlas-tools button[aria-pressed='true'] {
+        background: #664321;
+      }
+      #atlas-tools span {
+        margin: 0 4px;
+        border: solid #392817;
+        border-width: 0 1px 2px;
+        text-align: center;
+        white-space: nowrap;
+        font-size: 13px;
+      }
+      @media (max-width: 700px) {
+        #atlas-wrap {
+          width: 100%;
+        }
+        #district-menu #atlas-tools button {
+          font-size: 14px;
+          padding: 4px 6px;
         }
       }
     </style>

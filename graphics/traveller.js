@@ -1,3 +1,5 @@
+import { districtBoom, distance as streetDistance, clearance, eyeHeight } from './boom.js';
+import sprint from './motion/veyra.json';
 import { actionMenu } from './menu.js';
 import * as T from 'three';
 
@@ -19,7 +21,8 @@ export async function traveller(m, cast, cam, contacts, region) {
     speed = 0,
     turn = 0,
     pace = 0,
-    arm = 3.65;
+    arm = region ? streetDistance : 3.65;
+  const obstruction = region && (await districtBoom(region));
   // Static obstacles sampled from the same triangle export as the daylight bake.
   let voxels;
   if (!region) {
@@ -39,7 +42,7 @@ export async function traveller(m, cast, cam, contacts, region) {
     canvas.width = canvas.height = 1;
   }
   function blocked(x, y, z) {
-    if (region) return region.blocked(x, z, y);
+    if (region) return obstruction(x, y, z);
     const ix = Math.floor((x + 8) * 10),
       iz = Math.floor((z + 50) * 10),
       iy = Math.floor((y - 1) * 10);
@@ -99,10 +102,18 @@ export async function traveller(m, cast, cam, contacts, region) {
     }
     const velocity = distance / Math.max(dt, 0.001);
     turn = T.MathUtils.damp(turn, steering, 14, dt);
-    pace = T.MathUtils.damp(pace, T.MathUtils.smoothstep(velocity, 1.57, 2.12), 8, dt);
+    pace = T.MathUtils.damp(pace, T.MathUtils.smoothstep(velocity, 1.57, 3.65), 14, dt);
     // Set the player's cadence from leg scale. The resident profile was
     // authored for a much slower job route (it produced 198 steps/min here).
-    const stride = m.person.height * (0.89 + 0.16 * pace) * (1 - 0.18 * Math.abs(turn));
+    // Match Veyra's cycle duration at top speed and shorten steps around corners.
+    const runningStride = (velocity * sprint.period) / m.root.scale.z;
+    const stride =
+      T.MathUtils.lerp(
+        m.person.height * 0.89,
+        Math.max(m.person.height * 0.89, runningStride),
+        pace,
+      ) *
+      (1 - 0.18 * Math.abs(turn));
     if (rest > 0.35) gait = m.motion.period * 0.25;
     rest = distance > 0.0001 ? 0 : rest + dt;
     gait += (distance * m.motion.period) / (stride * m.root.scale.z);
@@ -126,15 +137,23 @@ export async function traveller(m, cast, cam, contacts, region) {
       c = Math.cos(yaw);
     cam.rotation.x = T.MathUtils.clamp(cam.rotation.x, -0.93, 0.18);
     const rise = Math.max(0.14, -Math.tan(cam.rotation.x));
+    const underCover =
+      region &&
+      (blocked(p.x, eyeHeight(0, rise), p.z) ||
+        blocked(p.x + 0.12 * s, eyeHeight(0.12, rise), p.z + 0.12 * c));
     let reach = 3.65;
-    for (let i = 0.24; i < reach; i += 0.06) {
-      if (blocked(p.x + i * s, 1.22 + i * rise, p.z + i * c)) reach = i - 0.08;
-    }
-    arm = Math.min(reach, arm + dt * 4);
+    if (region) reach = clearance(blocked, p.x, p.z, s, c, rise, cam.aspect, underCover);
+    else
+      for (let i = 0.24; i < reach; i += 0.06) {
+        if (blocked(p.x + i * s, 1.22 + i * rise, p.z + i * c)) reach = i - 0.08;
+      }
+    arm = Math.min(reach, region ? T.MathUtils.damp(arm, reach, 5, dt) : arm + dt * 4);
     m.root.visible = true;
     cam.position.set(
       p.x + arm * s,
-      1.22 + arm * rise + Math.max(0, 1.65 - arm) * 0.59,
+      region
+        ? eyeHeight(arm, rise, underCover)
+        : 1.22 + arm * rise + Math.max(0, 1.65 - arm) * 0.59,
       p.z + arm * c,
     );
     for (const { b, mark } of contacts) {

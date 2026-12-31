@@ -1,3 +1,4 @@
+import { clotheslines } from './lines.js';
 import { reserve } from './rounds.js';
 import { citizens } from './citizens.js';
 import { blocks } from './blocks.js';
@@ -22,6 +23,7 @@ export async function district(
   const surface = ground(scene, mats, layout, moisture, baked.relief);
   const ships = port(scene, mats, cargo, wave, quays(layout));
   const city = blocks(scene, mats, cargo, layout.plots);
+  const breeze = clotheslines(scene, layout.plots);
   const trees = landscape(scene, mats, cargo, layout);
   layout.index();
   const crowd = await citizens(scene, pad, layout, player, cam, mats, cargo);
@@ -35,6 +37,7 @@ export async function district(
     menu,
     frame(t, conditions) {
       city(cam, t);
+      breeze(t);
       trees(cam, t, player.root.position);
       ships?.(t);
       crowd.update(t, Math.max(0, Math.min(0.05, t - previous)), conditions);

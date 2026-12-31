@@ -78,7 +78,7 @@ export function harbourShadows(scene, sun, roaming = false) {
     close.shadow.needsUpdate = true;
     sun.shadow.autoUpdate = false;
     sun.shadow.needsUpdate = refresh || frame % 2 === 0;
-    coast.shadow.needsUpdate = refresh || frame % 4 === 0;
+    coast.shadow.needsUpdate = refresh || frame % 4 === (roaming ? 1 : 0) || frame === 0;
     frame++;
   };
 }

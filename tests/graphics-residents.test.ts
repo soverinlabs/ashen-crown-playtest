@@ -2,6 +2,8 @@ import { existsSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { identity } from '../graphics/residents/people.mjs';
 import { paths, stalls, workstations, reserve } from '../graphics/rounds.js';
+import { dialogue } from '../graphics/dialogue.js';
+import { district } from '../graphics/districtVoices.js';
 import { region } from '../graphics/region.js';
 
 test('every district resident has a distinct ID and a shipped rig', () => {
@@ -29,5 +31,39 @@ test('market counters and district delivery paths remain accessible', () => {
       if (!layout.open(x + (u - x) * f, z + (v - z) * f))
         throw new Error('Blocked route for resident ' + id);
     }
+  }
+});
+
+test('every seller has matching goods and every walker can answer', () => {
+  const talk = dialogue(22, district);
+  for (const { job, stock } of stalls) {
+    expect(stalls.find((seller) => seller.id === stock)?.job).toBe(job);
+    expect(talk(stock, 'buy', 15, 'day')[1]).toContain('One gold');
+  }
+  for (const [id] of paths) {
+    const exchange = talk(Number(id), 'talk', 90, 'rain');
+    expect(exchange.every((line: string) => line?.length > 0)).toBe(true);
+  }
+});
+
+test('a solid gate tower can hide a walker but the arch stays open', () => {
+  const layout = region();
+  layout.index();
+  const blocked = (x: number) => layout.hiddenByWall({ x, y: 2, z: -34 }, { x, z: -20 }, 14);
+  expect(blocked(42)).toBe(false);
+  expect(blocked(47)).toBe(true);
+});
+
+test('district dialogue follows the visible task and keeps each seller’s own history', () => {
+  const talk = dialogue(22, district);
+  const porter = { mode: 'carry', z: 84 };
+  expect(talk(97, 'ask', 4, 'day', { ...porter, grip: 0 })[0]).toBe('Why stop here?');
+  expect(talk(97, 'ask', 5, 'day', { ...porter, grip: 1 })[0]).toContain('hand');
+  expect(talk(4, 'ask', 6, 'rain', { job: 3 })[0]).toContain('unloading');
+  for (const { id, stock } of stalls) {
+    const line = talk(id, 'buy', 6, 'day', { stock });
+    expect(line).toEqual(dialogue(22, district)(id, 'buy', 6, 'day', { stock }));
+    expect(line[1]).toContain('One gold');
+    expect(talk(id, 'buy', 6, 'day', { stock })[1]).not.toBe(line[1]);
   }
 });

@@ -128,3 +128,32 @@ export const district = [
     'I keep them clear of the wagons until the market shuts.',
   ],
 ].map((lines, i) => [jobs[i][0], ...lines]);
+
+// A different question for each trade when rain changes the work.
+export const wetWork = [
+  ['Can you still sell the grain?', 'Once it dries. The miller checks the bottom of every sack.'],
+  ['Can the riders get through?', 'One at a time. The horses slip on the turn.'],
+  ['Where can I get dry?', 'The church is open. Leave your wet coat by the door.'],
+  ['Are you still unloading?', 'Only the barrels. The sacks can wait until it clears.'],
+  ['How do you hold a wet rope?', 'Wrap a cloth round your palm or you’ll lose the skin.'],
+  ['Can you sail in this?', 'I can sail in rain. It’s the wind that worries me.'],
+  ['What happens to the nets?', 'We hang them up or the knots start to rot.'],
+  ['Can you mend a wet hull?', 'I can fit the board today. Sealing it will have to wait.'],
+  ['Are the stores dry?', 'So far. I’ve moved the grain away from the door.'],
+  ['Does rain hurt trade?', 'I sell twice as many covers for the carts.'],
+  ['Will the fruit keep?', 'If I dry it before I pack it away.'],
+  ['How do you protect the flour?', 'Two bags, one inside the other.'],
+  ['How do I keep the bread dry?', 'Tuck it under your coat with the crust facing out.'],
+  ['Which way is safe in this?', 'Keep to the stones. A wheel can sink in the mud.'],
+  ['What do you check after a wet ride?', 'The saddle. A wet strap can rub a sore in minutes.'],
+  ['Where should I walk?', 'Close to the walls. Give the carts room to stop.'],
+  ['Is the watch still on?', 'All night. The next shift owes me a dry cloak.'],
+  ['Is the letter safe?', 'It’s wrapped in oiled cloth inside my bag.'],
+  ['How do you keep the ink from running?', 'I keep the book shut until I’m under cover.'],
+  ['Do you weigh wet cargo?', 'Only after it dries. Nobody wants to pay for water.'],
+  ['What do you need in this weather?', 'Dry cloth. Wet bandages do more harm than good.'],
+  ['Can you work wet wood?', 'I leave it a little wide. It shrinks as it dries.'],
+  ['Does the rain slow you down?', 'I spend half my time wiping rust off the tools.'],
+  ['How do you keep the thread dry?', 'I wrap the whole bundle in waxed linen.'],
+  ['Where do the sheep go in the rain?', 'Up the slope. Water collects in the low field.'],
+];

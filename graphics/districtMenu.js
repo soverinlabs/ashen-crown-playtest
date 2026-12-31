@@ -1,3 +1,4 @@
+import { atlas, bindAtlas } from './districtAtlas.js';
 import { stalls } from './rounds.js';
 import { doorOffset } from './blocks.js';
 import { piers, shore } from './region.js';
@@ -121,22 +122,24 @@ function navigation(layout) {
 function chart(layout) {
   const text = (x, z, name, size = 5, angle = 0) =>
     `<text transform="translate(${x} ${z}) rotate(${angle})" font-size="${size}" paint-order="stroke" stroke="#ecd6a8" stroke-width="1.4" text-anchor="middle" fill="#392817">${name}</text>`;
-  return `<svg viewBox="-127 -112 248 237" role="img" aria-label="Street plan with your position in blue and selected route in red">
- <rect x="-127" y="-112" width="248" height="237" fill="#7ea5a5"/>
+  return `<svg x="-127" y="-112" width="248" height="237" viewBox="-127 -112 248 237" role="img" aria-label="Street plan with your position in blue and selected route in red">
+ <rect x="-127" y="-112" width="248" height="237" fill="#356071"/>
+ ${[23, 12, 5].map((width, i) => `<polyline points="${shore.map(([z, x]) => [x, z]).join(' ')}" fill="none" stroke="#95c6b5" stroke-width="${width}" stroke-linejoin="round" opacity=".3"/>`).join('')}
  <path d="M-127 -160 ${shore.map(([z, x]) => x + ' ' + z).join(' ')} -127 145Z" fill="#c9ba8c" stroke="#7d6240"/>
  ${piers.map(([x, z, w, d]) => `<rect x="${x - 1}" y="${z - d / 2}" width="${w + 1}" height="${d}" fill="#8b633e"/>`).join('')}
  ${layout.roads.map(({ width, points }) => `<polyline points="${points.join(' ')}" stroke="#f5e2b8" stroke-width="${width}" stroke-linejoin="round" fill="none"/>`).join('')}
- ${layout.plots.map(({ x, z, w, d, yaw, kind }) => `<rect x="${x - w / 2}" y="${z - d / 2}" width="${w}" height="${d}" transform="rotate(${(-yaw * 180) / Math.PI} ${x} ${z})" fill="${['hall', 'church', 'gate'].includes(kind) ? '#7e3624' : '#9b7352'}" stroke="#65462d" stroke-width=".47"/>`).join('')}
+ ${layout.plots.map(({ x, z, w, d, yaw, kind }) => `<rect x="${x - w / 2}" y="${z - d / 2}" width="${w}" height="${d}" transform="rotate(${(-yaw * 180) / Math.PI} ${x} ${z})" fill="${['hall', 'church', 'gate'].includes(kind) ? '#7e3624' : kind === 'warehouse' ? '#565b60' : '#9b7352'}" stroke="#65462d" stroke-width=".47"/>`).join('')}
+ ${stalls.map(({ x, z }) => `<circle cx="${x}" cy="${z}" r="1.6" fill="#f8bf40" stroke="#432719" stroke-width=".65"/>`).join('')}
  <polyline id="district-trace" fill="none" stroke="#ab361b" stroke-width="1.6" stroke-linejoin="round"/>
  ${text(34, -101, 'AULON', 8)}${text(-69, 118, 'SOUTH DOCKS', 7)}
  ${text(55, -75, 'Church')}${text(31, -57, 'Hall')}${text(44, -25, 'Gate')}
- ${text(-87, 77, 'Customs')}${text(55, -42, 'Market Street', 4)}
+ ${text(-87, 77, 'Customs')}${text(62, -42, 'Market Street', 4)}
  ${text(5, 24, 'Coast Road', 4, -50)}${text(-35, 3, 'West Road', 4, -17)}
  ${text(-67, 86, 'Freight Road', 4)}${text(99, -50, 'Piers')}${text(-20, 86, 'Deep pier')}
  ${text(-114, -99, 'N', 7)}<path d="M-114 -96l-3 10 3 -2 3 2Z" fill="#3e3623"/>
  <circle id="district-goal" r="3.4" fill="#af301a" stroke="#fff4c8"/>
  <path id="district-you" d="M0 -5 L3.7 4 0 2.5 -3.7 4Z" fill="#004e83" stroke="white" stroke-width=".9"/>
- </svg>`;
+ <rect x="-127" y="-112" width="248" height="237" fill="none" stroke="#72552c" stroke-width="2"/></svg>`;
 }
 
 export function districtMenu(layout, player, cam) {
@@ -154,7 +157,11 @@ export function districtMenu(layout, player, cam) {
     115: 'Dock bakery',
     102: 'Aulon grain stall',
   };
-  const counters = stalls.map(({ id, x, z, side }) => ({ x: x + side * 2, z, name: sellers[id] }));
+  const counters = stalls.map(({ id, stock, x, z, side }) => ({
+    x: x + side * 2,
+    z,
+    name: sellers[id] ?? sellers[stock],
+  }));
   const nav = navigation(layout);
   const button = document.querySelector('#site'),
     npcGuide = document.querySelector('#guide');
@@ -165,26 +172,27 @@ export function districtMenu(layout, player, cam) {
  #district-controls button,#district-menu button{cursor:pointer;font:16px Georgia;color:#fff1d4;background:#141b1cf2;border:1px solid #cba875aa;min-height:44px;padding:8px 14px}
  #district-controls button{border-radius:24px}
  #district-controls span{display:inline-block}
- #district-menu{border:1px solid #a7814d;outline:1px solid #c1a56f;outline-offset:-6px;max-width:min(91vw,850px);max-height:90dvh;box-sizing:border-box;padding:24px;background:linear-gradient(122deg,#f2dcb1,#dac292);color:#2f2114}
+ #district-menu{border:1px solid #a7814d;outline:1px solid #c1a56f;outline-offset:-6px;max-width:min(96vw,1450px);max-height:90dvh;box-sizing:border-box;padding:24px;background:linear-gradient(122deg,#f2dcb1,#dac292);color:#2f2114}
  #district-menu::backdrop {background:#11181699}
  #district-menu h2{font-weight:400;margin:0 0 14px;font-size:26px}
  #district-menu header{display:flex;justify-content:space-between;align-items:start;gap:20px}
  #district-menu header button{min-height:36px}
  #district-menu section{display:flex;gap:18px;align-items:start}
- #district-menu svg{width:min(56vw,62dvh);border:1px solid #8d754c}
+
  #district-menu aside{max-width:300px}
  #district-menu p{margin:0 0 14px;line-height:1.35}
  #district-menu nav{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:10px 0 16px}
  #district-controls button:hover,#district-menu button:hover,#district-menu button:focus-visible{background:#7c3e25}
- @media(max-width:700px){#district-menu section{display:block}#district-menu svg{width:100%;margin-bottom:12px}#district-menu aside{max-width:100%}#district-menu{padding:16px}}
+ @media(max-width:700px){#district-menu section{display:block}#district-menu aside{max-width:100%}#district-menu{padding:16px}}
  </style>
  <section id="district-controls"><button>Map${matchMedia('(pointer:coarse)').matches ? '' : ' · Tab'}</button><button hidden title="Clear route"></button></section>
- <dialog id="district-menu" aria-labelledby="district-title"><header><h2 id="district-title"></h2><button autofocus>Close</button></header><section><div>${chart(layout)}</div><aside><p></p><b>Walking directions</b><nav></nav><a href="?walk=harbour">Waterfront study</a></aside></section></dialog>`,
+ <dialog id="district-menu" aria-labelledby="district-title"><header><h2 id="district-title"></h2><button autofocus>Close</button></header><section><div id="atlas-wrap">${atlas(chart(layout))}</div><aside><p></p><b>Walking directions</b><nav></nav><a href="?walk=harbour">Waterfront study</a></aside></section></dialog>`,
   );
   const panel = document.querySelector('#district-menu');
   const controls = document.querySelector('#district-controls');
   const [mapButton, guide] = controls.children;
   const query = (s) => panel.querySelector(s);
+  const openAtlas = bindAtlas(panel, pos);
   let target, goal;
   function stop() {
     goal = null;
@@ -196,7 +204,7 @@ export function districtMenu(layout, player, cam) {
     query('h2').textContent = door?.name || 'Aulon & South Docks';
     query('section div').hidden = !map;
     query('p').textContent = map
-      ? 'The blue arrow marks your position. Choose a destination to follow the streets on foot.'
+      ? 'Choose Streets to see Aulon and South Docks. Blue marks your position. Gold marks traders. Only this district is open for walking.'
       : notes[door.kind];
     const list = query('nav');
     list.replaceChildren();
@@ -256,6 +264,7 @@ export function districtMenu(layout, player, cam) {
       );
     }
     if (!panel.open) panel.showModal();
+    if (map) openAtlas();
   }
   mapButton.onclick = () => show(null);
   guide.onclick = stop;

@@ -1,7 +1,7 @@
 import { dialogue } from './dialogue.js';
 import { browse } from '../src/frontier/flow/counter.ts';
 // Preview trades last for this walk only. One purchase per counter.
-export function visits(player, cast, horses, touch, talk, transfer, seed, district) {
+export function visits(player, cast, horses, touch, talk, transfer, seed, district, sellers = []) {
   const action = document.querySelector('#action'),
     note = document.querySelector('#reply');
   const stock = new Map([
@@ -46,7 +46,7 @@ export function visits(player, cast, horses, touch, talk, transfer, seed, distri
   };
   if (district) uses[30] = uses[34] = 'Feed a horse in Aulon or at South Docks.';
   // Keep receipts and stock separate for sellers who offer the same goods.
-  const counterparts = district ? { 107: 30, 115: 31, 102: 34 } : {};
+  const counterparts = Object.fromEntries(sellers.map((s) => [s.id, s.stock]));
   for (const [seller, original] of Object.entries(counterparts)) {
     stock.set(Number(seller), stock.get(original));
     stalls[seller] = stalls[original];
@@ -83,12 +83,13 @@ export function visits(player, cast, horses, touch, talk, transfer, seed, distri
   let panel,
     credit = false;
   function say(event, receipt = '', model, item) {
-    const [question, answer] = line(
-      event === 'buy' ? (counterparts[target.id] ?? target.id) : target.id,
-      event,
-      time,
-      weather,
-    );
+    const [question, answer] = line(target.id, event, time, weather, {
+      stock: counterparts[target.id],
+      job: target.m.job,
+      mode: target.mode,
+      grip: target.m.motion.route?.grip,
+      z: target.root.position.z,
+    });
     until = talk.begin(
       target.m,
       time,

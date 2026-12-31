@@ -1,3 +1,4 @@
+import { pitch as streetPitch } from './boom.js';
 import { lead } from './leads.js';
 import { region } from './region.js';
 import { sites } from './sites.js';
@@ -41,7 +42,7 @@ function resize() {
 resize();
 document.body.appendChild(r.domElement);
 const scene = new T.Scene(),
-  cam = new T.PerspectiveCamera(53, innerWidth / innerHeight, layout ? 0.45 : 0.045, 360);
+  cam = new T.PerspectiveCamera(53, innerWidth / innerHeight, layout ? 0.25 : 0.045, 360);
 const skyLoader = new HDRLoader();
 scene.fog = new T.FogExp2(0xcbd4d9, 0.012);
 const sun = new T.DirectionalLight(0xffd6a1, 5.95);
@@ -382,7 +383,7 @@ if (layout) {
   }
   player.root.position.set(42, 0, -37);
   player.root.rotation.y = Math.PI;
-  cam.rotation.set(-0.18, 0, 0, 'YXZ');
+  cam.rotation.set(streetPitch, 0, 0, 'YXZ');
   follow(0.016, 0, 0, 0);
   draw(0, true);
 } else player.root.visible = false;
@@ -391,7 +392,7 @@ document.querySelector('#load').remove();
 const hint = document.querySelector('#hint');
 hint.textContent = touch
   ? 'Slide left thumb to walk · Drag right to look'
-  : 'WASD to walk · Drag or use arrow keys to look · Shift to hurry';
+  : 'WASD to walk · Drag or use arrow keys to look · Shift to run';
 hint.hidden = false;
 document.querySelector('#moves').hidden = false;
 
@@ -469,7 +470,9 @@ function loop(now) {
     dz = axis('KeyS', 'KeyW') + axis('ArrowDown', 'ArrowUp') + travelZ,
     c = Math.cos(cam.rotation.y),
     s = Math.sin(cam.rotation.y);
-  const step = (dt * (keys.has('ShiftLeft') ? 2.22 : 1.47)) / Math.max(1, Math.hypot(dx, dz));
+  const step =
+    (dt * (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1.47 * (5.6 / 2.15) : 1.47)) /
+    Math.max(1, Math.hypot(dx, dz));
   const approach = area
     ? area.crowd.approach(dt, dx || dz)
     : (talk.approach(dt, dx || dz) ?? site.approach(dt, dx || dz));

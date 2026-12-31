@@ -651,7 +651,31 @@ export function port(
     return boat;
   }
   if (region) {
-    region({ ...tools, finish, vessel, cask, bucket });
+    // Only the long, narrow boards at walking height in ground.js receive wear.
+    // Keep the vessel and cargo random sequence independent of deck detail.
+    let wearSeed = 573;
+    const wear = () => (wearSeed = (Math.imul(wearSeed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    function quayBox(x, y, z, w, h, d, col, m = wood) {
+      if (m !== wood || w !== 0.241 || y + h / 2 !== 0 || d < 2)
+        return box(x, y, z, w, h, d, col, m);
+
+      const timber = new T.Color(col).lerp(new T.Color(0xd3c9ae), 0.08 + wear() ** 2 * 0.51);
+      box(x, y, z, w, h, d, timber, m);
+      // Tapered end splits and pale scrapes share the existing iron/rope batch.
+      for (let j = 0; j < 7; j++) {
+        const end = wear() < 0.5 ? -1 : 1,
+          split = j < 2,
+          length = 0.065 + wear() ** 2 * 0.69,
+          start = z + end * (d / 2 - (split ? 0 : wear() * (d - length))),
+          across = x + (wear() - 0.5) * (w - 0.045),
+          width = end * (0.003 + wear() * 0.006),
+          a = [across - width, 0.002, start],
+          b = [across + width, 0.002, start],
+          tip = [across + (wear() - 0.5) * 0.03, 0.002, start - end * length];
+        quad(flat, split ? 0x503b2d : wear() < 0.55 ? 0x775c45 : 0xcbb394, a, b, tip, tip);
+      }
+    }
+    region({ ...tools, box: quayBox, finish, vessel, cask, bucket });
     return moveBoats;
   }
   const merchant = vessel(13.31, 1.23, 15.3, 2.28, 0, true);

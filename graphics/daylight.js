@@ -55,7 +55,7 @@ export function shadeStreet(scene, baked, road, moisture) {
           float h = cameraPosition.y - (vec4(vViewPosition,0.) * viewMatrix).y;
           float wet = soak * (.34 + .42 * max(worldN.y,0.) + .22 * (1.-smoothstep(.1,.55,h)));
           diffuseColor.rgb *= 1.-.31*wet;
-          roughnessFactor = mix(roughnessFactor, min(.38,roughnessFactor),wet);
+          roughnessFactor = mix(roughnessFactor, min(.64,roughnessFactor),wet);
           #include <lights_physical_fragment>`,
           );
       }

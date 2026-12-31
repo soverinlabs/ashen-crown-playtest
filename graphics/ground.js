@@ -14,9 +14,11 @@ export function plan(layout, shade = false) {
   g.fillRect(-150, -150, 300, 300);
   if (!shade) {
     g.fillStyle = '#f00';
-    g.fillRect(1, -96, 85, 73);
+    g.fillRect(-34, -102, 120, 79);
     g.fillRect(74, -73, 19, 42);
-    g.fillRect(-95, 68, 59, 34);
+    g.fillRect(-116, 60, 80, 42);
+    // Keep the stone under the dirt and wheel tracks on urban roads.
+    g.globalCompositeOperation = 'lighter';
     g.lineCap = g.lineJoin = 'round';
     for (const { points, width } of layout.roads) {
       g.strokeStyle = '#0f0';
@@ -100,6 +102,12 @@ export async function ground(scene, mats, layout, moisture, relief) {
     s.uniforms.wet = moisture;
     s.fragmentShader =
       'uniform sampler2D cobbleHeight,track,earth,earthN,pasture,pastureN; uniform float wet;\n' +
+      ` float h(vec2 p){vec3 x=fract(p.xyx*.1031);x+=dot(x,x.yzx+33.33);return fract((x.x+x.y)*x.z);}
+ float n(vec2 q){
+ vec2 i=floor(q),f=fract(q); f=f*f*(3.-2.*f);
+ return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);
+ }
+` +
       s.fragmentShader
         .replace(
           '#include <map_fragment>',
@@ -133,10 +141,10 @@ export async function ground(scene, mats, layout, moisture, relief) {
           float crown = textureGrad(cobbleHeight,st,gx,gy).r;
 
  vec3 stones=textureGrad(map,st,gx,gy).rgb;
- float grit=clamp(.18+wear.r*1.1+tint*.48+bed.r*.54,0.,1.);
+ float grit=n(q*.67)*.52+n(q*3.)*.30+n(q*15.)*.18;
  float rut=smoothstep(.01,.17,lanes.b);
- float pool=smoothstep(.64,.75,grit+wet*.135+rut*.09-crown*.095)*max(paved,path*.4);
- float damp=smoothstep(.33,.7,grit+wet*.15+rut*.15);
+ float pool=wet*smoothstep(.64,.75,grit+wet*.135+rut*.09-crown*.095)*max(paved,path*.4);
+ float damp=(.42+.58*wet)*smoothstep(.33,.7,grit+wet*.15+rut*.15);
  stones*=mix(vec3(.30,.245,.19),vec3(.83,.86,.89),smoothstep(.09,.44,crown));
  stones*=mix(vec3(1.),vec3(.50,.57,.64),pool);
  stones*=mix(vec3(.77,.78,.76),vec3(.26,.25,.207),damp);
@@ -148,7 +156,7 @@ export async function ground(scene, mats, layout, moisture, relief) {
           '#include <roughnessmap_fragment>',
           `
  #include <roughnessmap_fragment>
- roughnessFactor=mix(mix(.89,mix(.84,.38,damp),paved),.23,max(pool,wet*.72));
+ roughnessFactor=mix(mix(.94-.12*wet,mix(.86,.49,damp),paved),.19,pool);
  `,
         )
         .replace(

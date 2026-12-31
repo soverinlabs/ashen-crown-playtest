@@ -1,3 +1,4 @@
+import { wetWork } from './districtVoices.js';
 import { voices } from './voices.js';
 
 // Dialogue is authored with blader/humanizer v5.0.2. Pick complete exchanges
@@ -30,7 +31,7 @@ const followUp = {
 export function dialogue(seed, district) {
   const last = new Map(),
     memory = new Map();
-  return (id, event, t, weather) => {
+  return (id, event, t, weather, context = {}) => {
     const key = id + '/' + event;
     const previous = last.get(key);
     // Separate streams per resident and event. Visiting the stable can't
@@ -44,7 +45,18 @@ export function dialogue(seed, district) {
       return answer;
     };
     if (event === 'buy') {
-      const [question, a, b] = counter[id];
+      const stock = context.stock ?? id;
+      const [question, a, b] = counter[stock];
+      if (district) {
+        const advice = {
+          30: 'Take the firm one if you’re saving it for a horse.',
+          28: 'I’ve smoothed the rim on that one.',
+          31: 'Break it open now and you’ll smell the grain.',
+          32: 'Leave a little space at the top so it won’t spill.',
+          34: 'Rub a few between your fingers. See how dry they are?',
+        };
+        return [question, pick([a, b, advice[stock]]) + ' One gold, please.'];
+      }
       return [question, pick([a, b]) + ' One gold, please.'];
     }
     if (event === 'collect')
@@ -77,8 +89,39 @@ export function dialogue(seed, district) {
       memory.delete(id);
       return exchange;
     }
+    if (district && context.mode === 'carry') {
+      if (context.grip === 0)
+        return [
+          'Why stop here?',
+          pick([
+            'I’ve set the crate down to get a better hold.',
+            'I need a moment to rest my hands before I lift it again.',
+          ]),
+        ];
+      const route =
+        context.z > 42
+          ? 'I keep to the warehouse side. There’s less traffic there.'
+          : context.z < -18
+            ? 'I take the side streets to avoid the market crowd.'
+            : 'I keep to the road. It’s hard to see my feet with this box.';
+      return [
+        'Need a hand with that?',
+        pick([
+          route,
+          weather === 'rain'
+            ? 'Just give me room. The wood’s slippery.'
+            : 'Could you clear a path for me?',
+          'I’ve got it. Just watch your toes when I turn.',
+        ]),
+      ];
+    }
     if (district && ![7, 9, 10, 11, 62].includes(id)) {
-      const [, question, ...answers] = district[stevedore ? 3 : Math.floor(id / 3)];
+      const job = context.job ?? (stevedore ? 3 : Math.floor(id / 3) % district.length);
+      if (weather === 'rain' && previous !== wetWork[job][1]) {
+        last.set(key, wetWork[job][1]);
+        return wetWork[job];
+      }
+      const [, question, ...answers] = district[job];
       return [question, pick(answers)];
     }
     const voice = voices[id];
