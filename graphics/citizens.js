@@ -38,6 +38,7 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
     m.actor.traverse((b) => {
       if (b.isBone && /(Left|Right)Foot$/.test(b.name)) {
         const mark = pad.clone();
+        mark.scale.set(1.25, 1.14, 1);
         mark.visible = false;
         contacts.push({ b, mark });
         scene.add(mark);

@@ -25,6 +25,7 @@ export async function district(
   const trees = landscape(scene, mats, cargo, layout);
   layout.index();
   const crowd = await citizens(scene, pad, layout, player, cam, mats, cargo);
+  cargo.groundContacts(pad);
   await surface;
   const menu = districtMenu(layout, player, cam);
   shadeStreet(scene, { ...baked, region: plan(layout, true) }, mats.street, moisture);

@@ -797,11 +797,11 @@ export function landscape(scene, mats, cargo, layout) {
   const rnd = stream(6201);
   function outcrop(x, z, r) {
     if (margin(x, z) < r + 0.6 || grain(x, z) || !layout.open(x, z)) return;
-    rubble([x, 0, z], r, 6 * rnd());
+    rubble([x, 0, z], r, 6 * rnd(), true);
     if (r > 0.66) layout.obstacles.push({ x, z, w: 1.4 * r, d: 1.4 * r, yaw: 0 });
     for (let j = 0; j < 4; j++) {
       const a = rnd() * 6.28;
-      rubble([x + r * sin(a), 0, z + r * cos(a)], r * (0.14 + rnd() * 0.32), a);
+      rubble([x + r * sin(a), 0, z + r * cos(a)], r * (0.14 + rnd() * 0.32), a, true);
     }
   }
   for (let i = 0; i < 210; i++) {

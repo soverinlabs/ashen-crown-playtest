@@ -2,6 +2,7 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export async function loadCargo(scene, capacity = 32) {
+  const footprints = [];
   const loader = new GLTFLoader();
   const [barrel, crate, bucket] = await Promise.all(
     ['barrel', 'crate', 'bucket'].map(async (name) => {
@@ -17,6 +18,7 @@ export async function loadCargo(scene, capacity = 32) {
       batch.castShadow = batch.receiveShadow = true;
       scene.add(batch);
       return (x, y, z, w, h, d, yaw) => {
+        if (y === 0) footprints.push([x, z, w, d, yaw]);
         const m = new T.Matrix4().makeRotationY(yaw);
         m.scale(new T.Vector3(w / size.x, h / size.y, d / size.z));
         const i = batch.count++;
@@ -30,6 +32,19 @@ export async function loadCargo(scene, capacity = 32) {
     }),
   );
   return {
+    groundContacts(pad) {
+      const marks = new T.InstancedMesh(pad.geometry, pad.material, footprints.length);
+      const pose = new T.Object3D();
+      const { width, height } = pad.geometry.parameters;
+      footprints.forEach(([x, z, w, d, yaw], i) => {
+        pose.rotation.set(-Math.PI / 2, yaw, 0, 'YXZ');
+        pose.position.set(x, 0.007, z);
+        pose.scale.set((w + 0.69) / width, (d + 0.69) / height, 1);
+        pose.updateMatrix();
+        marks.setMatrixAt(i, pose.matrix);
+      });
+      scene.add(marks);
+    },
     barrel: (x, z, h) => barrel(x, 0, z, 0.65 * h, h, 0.65 * h, x + z * 3),
     crate: (x, z, w, y = 0) =>
       crate(

@@ -11,13 +11,14 @@ export function weather(scene, sky, sun, sea, moisture, regional = false) {
       depthWrite: false,
       uniforms: {
         clock,
+        horizon: { value: scene.fog.color },
         cloud,
         hdr: { value: sky },
         solar: { value: sun.position.clone().sub(sun.target.position).normalize() },
       },
       vertexShader: `varying vec3 ray;
     void main(){ray=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `varying vec3 ray; uniform sampler2D hdr; uniform float clock,cloud; uniform vec3 solar;
+      fragmentShader: `varying vec3 ray; uniform sampler2D hdr; uniform float clock,cloud; uniform vec3 solar,horizon;
     void main(){
       vec3 d=normalize(ray);
       vec3 bent=normalize(d+vec3(.24*sin(.014*clock),0.,.12*cos(.014*clock))*smoothstep(.02,.3,d.y));
@@ -33,6 +34,8 @@ export function weather(scene, sky, sun, sea, moisture, regional = false) {
       vec3 storm=vec3(.62,.71,.84)*(.19+min(l,.92)*.4);
       float dusk=1.-smoothstep(0.,17.,abs(mod(clock,112.)-95.));
       sk*=mix(vec3(1.),mix(vec3(1.35,.58,.27),vec3(.27,.33,.55),smoothstep(.0,.44,d.y)),dusk);
+      // Match the low cloud deck to the air in front of the ridge.
+      ${regional ? 'storm=mix(horizon,storm,smoothstep(.09,.43,d.y));' : ''}
       sk=mix(sk,storm,cloud);
       gl_FragColor=vec4(sk,1.);
       #include <tonemapping_fragment>
@@ -93,7 +96,7 @@ export function weather(scene, sky, sun, sea, moisture, regional = false) {
     sun.intensity =
       (6.2 - 2.65 * dusk) * (1 - 0.93 * overcast) * (0.96 + 0.04 * Math.cos(t * 0.29));
     scene.environmentIntensity = 0.405 - 0.125 * overcast - 0.19 * dusk;
-    scene.fog.density = 0.0044 + 0.0181 * overcast;
+    scene.fog.density = 0.0044 + (regional ? 0.008 : 0.0181) * overcast;
     scene.fog.color
       .copy(clear)
       .lerp(storm, overcast)

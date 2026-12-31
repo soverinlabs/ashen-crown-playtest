@@ -164,13 +164,15 @@ function cutStone(random, detail) {
 export function geology({ quad, box, bar, stone, flat, roof, random }) {
   const { mat: rock, noise, joints } = outcropMaterial(random);
   const pieces = Array.from({ length: 8 }, (_, i) => cutStone(random, i % 2));
-  function rubble([x, y, z], r, angle) {
-    const stone = pieces[2 * Math.floor(random() * 4) + Number(r > 1.04)];
+  function rubble([x, y, z], r, angle, fieldstone = false) {
+    // The loose stones beside the road are close enough to see the cuts.
+    const stone = pieces[2 * Math.floor(random() * 4) + Number(r > (fieldstone ? 0.48 : 1.04))];
     const c = cos(angle),
       s = sin(angle),
       sy = 0.43 + 0.38 * random(),
       sz = 0.46 + 0.45 * random();
     const color = new T.Color([0xb0ab99, 0x827970, 0x8a8276, 0xa29a90][Math.floor(random() * 4)]);
+    if (fieldstone) color.multiplyScalar(0.38);
     function place([u, v, w]) {
       return [
         x + r * (u * c - w * s * sz),
