@@ -73,6 +73,12 @@ test('high-road crops are rooted, clear even under gust and foot bend, and repea
     const update = meadow(scene, { value: 0 }, clear, null, { height, outer, woodland });
     const farm = new T.Vector3(892, height(892, -544) + 2, -544);
     const active = () => scene.children.filter((m) => m.visible) as T.InstancedMesh[];
+    // A tile 47 m ahead must already be planted before the fade reaches it.
+    const edge = farm.clone();
+    edge.x = 889;
+    update(edge, null, false);
+    expect(active().some((m) => m.boundingSphere!.center.x > 936)).toBe(true);
+    expect(scene.children.length).toBeLessThanOrEqual(25);
     update(farm, null, false);
     const matrix = new T.Matrix4();
     let wheat = 0;

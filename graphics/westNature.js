@@ -2,7 +2,7 @@ import { eastField } from './eastFields.js';
 import { islandNature, canopy } from './islandNature.js';
 import { localStyle } from './localStyle.js';
 import * as T from 'three';
-import { tuftMaterial } from './landscape.js';
+import { grassReach, tuftMaterial } from './landscape.js';
 import {
   westBounds,
   surveyPoint,
@@ -201,7 +201,7 @@ export function meadow(scene, time, clear, surface, layout) {
         if (
           max(0, abs(p.x - (i + 0.5) * size) - size / 2) ** 2 +
             max(0, abs(p.z - (j + 0.5) * size) - size / 2) ** 2 >
-          45 ** 2
+          grassReach ** 2
         )
           continue;
         const slot = (((i % 5) + 5) % 5) * 5 + (((j % 5) + 5) % 5);

@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { crownPalette, crownGeometry } from './grove.js';
 import { clusters, axis, coastX, elevation, start, end } from './corridor.js';
-import { tuftMaterial } from './landscape.js';
+import { grassReach, tuftMaterial } from './landscape.js';
 import { westNature } from './westNature.js';
 
 const { min, max, sin, cos, abs, PI } = Math;
@@ -154,7 +154,7 @@ function pasture(scene, clear, time, rand) {
     if (walker) feet.value.copy(walker);
     for (const c of grass.children) {
       const b = c.boundingSphere;
-      c.visible = b.center.distanceToSquared(p) < (45 + b.radius) ** 2;
+      c.visible = b.center.distanceToSquared(p) < (grassReach + b.radius) ** 2;
     }
   };
 }

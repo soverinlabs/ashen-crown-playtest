@@ -259,6 +259,9 @@ function wheat(ctx, variant) {
 
 // A tuft atlas keeps the individual stems and awns without a mesh per blade.
 // The plant density and distance taper follow down-the-wall's vegetation pass.
+// Two 24 m cells on each side of the camera cover the complete fade.
+export const grassReach = 48;
+
 export function tuftMaterial(time, walker) {
   const canvas = document.createElement('canvas');
   canvas.width = 2048;
@@ -342,7 +345,7 @@ export function tuftMaterial(time, walker) {
       vec2 front=instanceMatrix[2].xz;
       transformed.x+=.47*bend*dot(right,away)/dot(right,right);
       transformed.z+=.47*bend*dot(front,away);
-      transformed.y*=(1.-.71*bend)*(1.-smoothstep(27.,45.,length(root-cameraPosition)));
+      transformed.y*=(1.-.71*bend)*(1.-smoothstep(34.,${grassReach.toFixed(1)},length(root-cameraPosition)));
     `,
         )
         .replace(
@@ -426,7 +429,7 @@ function fields(scene, margin, time, walker) {
     if (survey) return;
     for (const clump of grass.children) {
       const bounds = clump.boundingSphere;
-      clump.visible = bounds.center.distanceToSquared(p) < (45 + bounds.radius) ** 2;
+      clump.visible = bounds.center.distanceToSquared(p) < (grassReach + bounds.radius) ** 2;
     }
   };
 }
