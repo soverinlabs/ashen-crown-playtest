@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { PerspectiveCamera, WebGLRenderer } from 'three';
 
 test('waterfront starts, walks, releases controls and leaves saves alone', async ({ page }) => {
+  test.setTimeout(75000);
   const errors: string[] = [];
   const required = new Set([
     'mare.glb',
@@ -43,8 +44,41 @@ test('waterfront starts, walks, releases controls and leaves saves alone', async
   await expect(page.locator('#hint')).toBeVisible({ timeout: 30000 });
   expect([...required]).toEqual([]);
   const z = () => page.evaluate(() => (window as Window & { walkZ: number }).walkZ);
+  await expect(page.locator('#guide')).toBeHidden();
+  const menu = page.locator('#moves > button');
+  const joint = (name: string) =>
+    page.evaluate((suffix) => {
+      const player = (
+        window as Window & { waterfront: import('three').Scene }
+      ).waterfront.getObjectByName('Traveller')!;
+      player.updateMatrixWorld(true);
+      let position: number[] = [];
+      player.traverse((b) => {
+        if (b.type === 'Bone' && b.name.endsWith(suffix))
+          position = b.matrixWorld.elements.slice(12, 15);
+      });
+      return position;
+    }, name);
+  const stand = await joint('Head');
+  expect(stand).toHaveLength(3);
+  await menu.click();
+  await page.locator('[value=crouch]').click();
+  await expect.poll(async () => (await joint('Head'))[1]).toBeLessThan(stand[1] - 0.2);
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await joint('Head'))[1]).toBeGreaterThan(stand[1] - 0.08);
+  const rest = await joint('RightHand');
+  await page.keyboard.press('b');
+  await expect.poll(async () => (await joint('RightHand'))[1]).toBeGreaterThan(rest[1] + 0.23);
+  await page.keyboard.press('j');
+  await expect(menu).toContainText('Stop punch');
+  await expect(menu).toContainText('Actions');
+  await page.keyboard.press('g');
+  await expect(menu).toContainText('Stop dance');
+  await page.waitForTimeout(450);
+  expect(await z()).toBeCloseTo(9, 2);
   await page.keyboard.down('w');
   await expect.poll(z).toBeLessThan(8);
+  await expect(menu).toContainText('Actions');
   await page.keyboard.up('w');
   await page.waitForTimeout(100);
   const stopped = await z();
@@ -93,7 +127,20 @@ test('waterfront starts, walks, releases controls and leaves saves alone', async
   await face(-1.4, 5.2, Math.PI / 2);
   await expect(page.locator('#action')).toContainText('Buy an apple');
   await page.keyboard.press('e');
-  await expect(page.locator('#reply')).toContainText('4 pennies');
+  const buy = page.getByRole('button', { name: /Buy an apple for 1 gold/ });
+  await buy.click();
+  await expect(page.locator('#handoff')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#handoff')).toHaveCount(0);
+  await page.keyboard.press('e');
+  await buy.click();
+  await page.keyboard.down('e');
+  await expect(page.locator('#handoff')).toHaveCount(0);
+  await page.keyboard.up('e');
+  await expect(page.locator('#reply')).toContainText('4 gold');
+  await expect(page.locator('#reply')).toContainText('One gold, please');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#reply')).toBeHidden();
   await face(1.4, 19.65, -2.35);
   await expect(page.locator('#action')).toContainText('Feed Ash');
   await page.locator('#action').click();
@@ -102,5 +149,26 @@ test('waterfront starts, walks, releases controls and leaves saves alone', async
   expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({
     'campaign-probe': 'unchanged',
   });
+  const counter = async (x: number, z: number, label: string) => {
+    await face(x, z, -Math.PI / 2);
+    await expect(page.locator('#action')).toContainText(label);
+    await page.keyboard.press('r');
+  };
+  const drag = async (label: RegExp, receipt: string) => {
+    await page.getByRole('dialog').getByRole('button', { name: label }).click();
+    await page.locator('#handoff-item').dragTo(page.locator('#handoff-target'));
+    await expect(page.locator('#reply')).toContainText(receipt);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#reply')).toBeHidden();
+  };
+  await counter(1.5, 3, 'Talk or trade');
+  await page.getByRole('button', { name: /Mark Jug seller/ }).click();
+  await expect(page.locator('#guide')).toContainText('Jug seller');
+  await counter(1.4, -17.8, 'Buy a jug');
+  await drag(/Buy a jug/, '3 gold left');
+  await expect(page.locator('#guide')).toContainText('Dockworker');
+  await counter(1.5, 3, 'Talk or trade');
+  await drag(/Sell a jug/, '5 gold left');
+  await expect(page.locator('#guide')).toBeHidden();
   expect(errors).toEqual([]);
 });

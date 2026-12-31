@@ -36,38 +36,92 @@ export function grove({ quad, bar, box, finish, flat, wood, stone, roof }) {
         vertexColors: true,
       }),
   );
+  const time = { value: 0 };
+  // Give each distant canopy a sheltered base and a wind-exposed crown.
+  // A world-space pulse crosses both distant and near foliage.
+  const gustField = `
+    float front=position.x*.32+position.z*.18-groveTime*1.06;
+    float pulse=smoothstep(-.64,.91,sin(front)+.29*sin(front*2.83+position.z*.4));
+  `;
+  for (const canopy of crowns) {
+    canopy.onBeforeCompile = (shader) => {
+      shader.uniforms.groveTime = time;
+      shader.vertexShader =
+        'uniform float groveTime;\n' +
+        shader.vertexShader
+          .replace(
+            '#include <begin_vertex>',
+            `
+          #include <begin_vertex>
+          ${gustField}
+          transformed.xz += vec2(.069,.039)*uv.y*uv.y*pulse;
+        `,
+          )
+          .replace(
+            '#include <color_vertex>',
+            `
+          #include <color_vertex>
+          vColor.rgb *= mix(vec3(.25,.32,.36),vec3(1.26,1.16,.99),uv.y);
+        `,
+          );
+    };
+  }
   let rand = randomStream(13849);
   function ridge(x, y, z, h) {
     // Nearby scrub grows in patches. Leave the skyline uneven at larger distances.
     const density = 0.5 + 0.26 * sin(0.49 * x + 0.22 * z) + 0.24 * sin(0.55 * z - 0.33 * x);
-    h *= 0.67 + density * 0.54;
-    const w = h * (0.37 + rand() * 0.29),
+    const habit = sin(3.56 * x + z * 2.47);
+    h *= 0.55 + density * 0.73 + 0.13 * habit;
+    const w = h * (0.355 + rand() * 0.27 - 0.069 * habit),
       length = Math.hypot(x, z),
       ax = (-z * w) / length,
       az = (x * w) / length;
     const tint = new T.Color(
-      [0x839048, 0x536d44, 0x948b52, 0x7f9448, 0x566f51][Math.floor(rand() * 5)],
+      [0x788c3e, 0x254632, 0x97803a, 0x63813f, 0x33513c][Math.floor(rand() * 5)],
     );
     // Lower crowns stay in the shade. Nearby groves share a tint.
-    tint.lerp(new T.Color(sin(x * 0.21 + z * 0.13) > 0.1 ? 0x728342 : 0x50643e), 0.41);
+    tint.lerp(new T.Color(sin(x * 0.21 + z * 0.13) > 0.1 ? 0x829339 : 0x2a4831), 0.51);
     // Deciduous stands turn together, with a few holdouts amongst the amber.
     const autumn = sin(x * 0.27 + z * 0.22) + 0.71 * cos(x * 0.53 - z * 0.33) + 0.5 * sin(z * 1.79);
     const hue = sin(x * 6.21 + z * 4.6);
     tint.lerp(
-      new T.Color(hue > 0.3 ? 0xeb992c : hue < -0.4 ? 0xa64116 : 0xcb6f16),
-      0.96 * T.MathUtils.smoothstep(autumn + 0.25 * hue, 0.48, 1.37),
+      new T.Color(hue > 0.3 ? 0xe79e36 : hue < -0.4 ? 0xa53312 : 0xc35e16),
+      0.96 * T.MathUtils.smoothstep(autumn + 0.25 * hue, 0.43, 1.18),
     );
     tint.multiplyScalar((0.53 + density * 0.54) * (0.6 + 0.4 * T.MathUtils.smoothstep(y, -1, 4)));
+    const species = Math.floor(rand() * 3);
+    const lean = 0.22 * hue;
     quad(
-      crowns[Math.floor(rand() * 3)],
+      crowns[species],
       tint,
       [x + ax, y - 0.58, z + az],
       [x - ax, y - 0.58, z - az],
-      [x - ax, y + h, z - az],
-      [x + ax, y + h, z + az],
+      [x - ax * (1 - lean), y + h, z - az * (1 - lean)],
+      [x + ax * (1 + lean), y + h, z + az * (1 + lean)],
       1 / 0.48,
       1 / 0.48,
     );
+    // Short coppice grows in the same patch as the mature trees.
+    // Share the root position so steep rock faces never leave it suspended.
+    if (h > 2.4 && hue > -0.14) {
+      const spread = 0.49 + 0.21 * hue;
+      const side = habit > 0 ? 0.3 : -0.3;
+      const point = (k, dy) => [
+        x + k * ax - (0.18 * x) / length,
+        y + dy,
+        z + k * az - (0.18 * z) / length,
+      ];
+      quad(
+        crowns[(species + 1) % 3],
+        tint.multiplyScalar(0.54),
+        point(side + spread, -0.42),
+        point(side - spread, -0.42),
+        point(side - spread, h * 0.48),
+        point(side + spread, h * 0.48),
+        1 / 0.48,
+        1 / 0.48,
+      );
+    }
   }
   // Keep the low orchard behind the street roofs, clear of the open harbour.
   for (const s of [-1, 1])
@@ -118,7 +172,6 @@ export function grove({ quad, bar, box, finish, flat, wood, stone, roof }) {
   finish('Orchards', false);
   rand = randomStream(56171);
 
-  const time = { value: 0 };
   function breeze(shader) {
     shader.uniforms.groveTime = time;
     shader.vertexShader =
@@ -127,10 +180,11 @@ export function grove({ quad, bar, box, finish, flat, wood, stone, roof }) {
         '#include <begin_vertex>',
         `
    #include <begin_vertex>
+   ${gustField}
    float phase=position.x*.85+position.z*.47;
-   float gust=sin(groveTime*1.31+phase)*(.75+.25*sin(groveTime*.58+position.z*.31));
+   float gust=.88*pulse+sin(groveTime*1.31-phase)*(.16+.28*pulse);
    float bend=smoothstep(.6,4.,position.y);
-   float flutter=sin(groveTime*4.91+phase*3.1+position.y*2.8);
+   float flutter=sin(groveTime*4.91-phase*3.1+position.y*2.8)*(.42+.77*pulse);
    transformed+=uv.y*(.46+.54*bend)*vec3(.072*gust+.014*flutter,.016*flutter,.032*gust);
   `,
       );
@@ -266,7 +320,8 @@ export function grove({ quad, bar, box, finish, flat, wood, stone, roof }) {
   function offset([x, y, z], a, r, h) {
     return [x + cos(a) * r, y + h, z + sin(a) * r];
   }
-  const palette = [0x9eae57, 0xc1b965, 0x82a152, 0x94a846, 0xc6ac59, 0x7ea663];
+  const palette = [0x9daa45, 0xc8af52, 0x728d41, 0x87993f, 0xc99b41, 0x638f57];
+  const bronze = new T.Color(0xce751e);
   function tree(x, z, height, colour, spread = 1) {
     const r = height * (0.019 + rand() * 0.013),
       az = rand() * turn,
@@ -320,11 +375,26 @@ export function grove({ quad, bar, box, finish, flat, wood, stone, roof }) {
             height * (rand() * 0.15 - (j < 3 ? 0.054 : 0.028)),
           );
         bar(stem, twig, 0.094 * r, 0x664f31, wood, 4, 0.005);
-        const tint = new T.Color(palette[colour]).multiplyScalar(0.63 + rand() * 0.48 + 0.37 * u);
+        const exposed = T.MathUtils.smoothstep(
+          sin(twig[0] * 0.89 + twig[2] * 0.37) + 0.56 * u,
+          0.52,
+          1.5,
+        );
+        const tint = new T.Color(palette[colour])
+          .lerp(bronze, exposed * (colour === 1 ? 0.78 : 0.25))
+          .multiplyScalar(0.51 + rand() * 0.52 + 0.54 * u);
         const length = height * (0.071 + rand() * 0.069) * Math.sqrt(spread);
         for (let k = 0; k < 5; k++) {
           const slope = rand() * 1.55 - (k === 0 && twig[1] > 3.6 ? 0.72 : 0.13);
-          fan(twig, b + k * 2.4, length, length * (0.68 + rand() * 0.42), slope, tint);
+          const scale = k === 4 ? 0.64 : k === 3 ? 0.84 : 1.06;
+          fan(
+            twig,
+            b + k * 2.4,
+            length * scale,
+            length * scale * (0.68 + rand() * 0.42),
+            slope,
+            tint,
+          );
         }
       }
     }
@@ -332,7 +402,40 @@ export function grove({ quad, bar, box, finish, flat, wood, stone, roof }) {
   // Weathered perimeter of the quay. Keep the southern wall low enough to
   // see the opposite hillside above it from the street.
   box(-23.5, 2.58, -2.2, 0.94, 5.16, 69.3, 0x957c65, stone);
-  box(-9.52, 0.97, 32, 28.8, 2.05, 0.96, 0xac957a, stone);
+  box(-9.52, 0.97, 32, 28.8, 2.05, 0.96, 0x766954, stone);
+  // The player can walk right up to the return wall behind the bench.
+  // Bed each course into the backing with a sloping edge to catch the sun.
+  const masonry = randomStream(2187);
+  for (let j = 0; j < 5; j++) {
+    const lo = 0.43 + j * 0.303,
+      hi = lo + 0.294;
+    let left = -23.9;
+    while (left < 4.85) {
+      const end = left + 0.42 + 0.71 * masonry();
+      const right = end > 4.56 ? 4.85 : end;
+      const z = 31.486 - 0.041 * masonry();
+      const bevel = 0.012 + 0.017 * masonry();
+      const tint = new T.Color(
+        [0xc8b8a0, 0xd6bea0, 0xc6b290, 0xbcae99, 0xcbb392][Math.floor(masonry() * 5)],
+      );
+      tint.multiplyScalar((0.82 + 0.23 * masonry()) * (j === 0 ? 0.74 : 1));
+      const face = (depth, b) => [
+        [left + b, lo + b, depth],
+        [left + b, hi - b, depth],
+        [right - b, hi - b, depth],
+        [right - b, lo + b, depth],
+      ];
+      const cap = face(z, bevel),
+        inset = face(31.526, 0);
+      const width = right - left;
+      quad(stone, tint, ...cap, width, 0.294);
+      for (let k = 0; k < 4; k++) {
+        const next = (k + 1) % 4;
+        quad(stone, tint, inset[k], inset[next], cap[next], cap[k], k % 2 ? width : 0.294, 0.07);
+      }
+      left = right + 0.008;
+    }
+  }
   for (let i = 0; i < 27; i++) {
     const x = 4.36 - i * 1.068;
     box(x, 2.07, 32, 1.056, 0.21 + sin(6 * x) * 0.018, 1.21, i % 3 ? 0xccc1ad : 0xb7ac9d, stone);
@@ -344,6 +447,9 @@ export function grove({ quad, bar, box, finish, flat, wood, stone, roof }) {
     box(x, 1.14, 31.96, 0.81, 2.34, 1.36, 0xb0a58f, stone);
     box(x, 2.33, 31.96, 0.95, 0.18, 1.52, 0xcebea8, stone);
     box(x, 2.69, 31.96, 0.68, 0.55, 0.94, 0xa7997d, stone);
+    box(x, 2.99, 31.96, 0.75, 0.108, 1.02, 0xceb79a, stone);
+    box(x, 0.29, 31.96, 0.925, 0.58, 1.44, 0x988467, stone);
+    box(x, 0.59, 31.96, 0.96, 0.11, 1.47, 0xbdab8f, stone);
   }
   for (const [x, z, h, col] of [
     [3.39, 29.76, 9.54, 3],

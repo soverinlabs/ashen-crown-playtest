@@ -1,0 +1,87 @@
+import { voices } from './voices.js';
+
+// Dialogue is authored with blader/humanizer v5.0.2. Pick complete exchanges
+// locally so the speaker, price and outcome cannot drift from the transaction.
+const counter = {
+  30: ['Can I get an apple?', 'The horses like these.', 'I picked these this morning.'],
+  28: ['Could I buy that cup?', 'Mind the handle when you pack it.', 'It’s heavier than it looks.'],
+  31: [
+    'Is that loaf for sale?',
+    'You’ll want to eat it while it’s warm.',
+    'I can wrap it for you.',
+  ],
+  32: [
+    'Could I take that jug?',
+    'Hold it by the neck as well as the handle.',
+    'I’ve checked it for leaks.',
+  ],
+  34: ['Could I buy some oats?', 'A handful will do for one horse.', 'Mind you keep them dry.'],
+};
+const sold = {
+  9: ['Will this jug do?', 'It’ll do nicely. Here are your two gold pieces.'],
+  7: ['Will this cup do?', 'Yes, that’s the size we use. Here are your two gold pieces.'],
+};
+const followUp = {
+  9: ['How’s the jug holding up?', 'It hasn’t leaked a drop. Thanks for bringing it down.'],
+  7: ['Was the cup the right size?', 'Yes, it matches the ones we’ve got.'],
+  62: ['Did the cup make it back?', 'Yes, thanks. We’re using it at the infirmary.'],
+};
+
+export function dialogue(seed) {
+  const last = new Map(),
+    memory = new Map();
+  return (id, event, t, weather) => {
+    const key = id + '/' + event;
+    const previous = last.get(key);
+    // Separate streams per resident and event. Visiting the stable can't
+    // change what the dockworker will say at the same time.
+    let h = (seed ^ Math.imul(id, 2654435761)) >>> 0;
+    h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
+    const pick = (lines) => {
+      const options = lines.filter((line) => line !== previous);
+      const answer = options[((h >>> 16) + Math.floor(t / 18)) % options.length] ?? lines[0];
+      last.set(key, answer);
+      return answer;
+    };
+    if (event === 'buy') {
+      const [question, a, b] = counter[id];
+      return [question, pick([a, b]) + ' One gold, please.'];
+    }
+    if (event === 'collect')
+      return ['Did the infirmary send word?', 'They paid for your loaf. Here you are.'];
+    if (event === 'share') {
+      memory.set(id, ['Did you get a chance to eat?', 'I did. Thanks for sharing your bread.']);
+      return [
+        'Would you like some bread?',
+        weather === 'rain'
+          ? 'Thanks. I’ll tuck it away till the rain stops.'
+          : pick([
+              'Thanks, I’ve been hungry for hours.',
+              'I’d love some. My hands are clean, I promise.',
+            ]),
+      ];
+    }
+    if (event === 'sell' || event === 'donate' || event === 'credit') {
+      memory.set(id, followUp[id]);
+      if (event === 'sell') return sold[id];
+      return [
+        'Could you use this cup?',
+        event === 'credit'
+          ? 'Yes, thank you. The baker has a loaf for you.'
+          : 'Yes. We need one for the sickroom.',
+      ];
+    }
+    if (memory.has(id)) {
+      const exchange = memory.get(id);
+      memory.delete(id);
+      return exchange;
+    }
+    const voice = voices[id];
+    const specific = voice[weather];
+    if (weather !== 'day' && previous !== specific) {
+      last.set(key, specific);
+      return [voice.question, specific];
+    }
+    return [voice.question, pick(voice.day)];
+  };
+}

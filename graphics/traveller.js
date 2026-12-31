@@ -1,3 +1,4 @@
+import { actionMenu } from './menu.js';
 import * as T from 'three';
 
 // Walkable centres leave room for shoulders beside counters, moorings and walls.
@@ -14,12 +15,16 @@ export function open(x, z) {
 
 export async function traveller(m, cast, cam, contacts) {
   const p = m.root.position;
+  const act = actionMenu(m);
   p.set(0, 0, 9);
   m.root.name = 'Traveller';
   m.root.rotation.y = Math.PI - 0.49;
   const point = new T.Vector3();
   let gait = 0,
     blend = 0,
+    speed = 0,
+    turn = 0,
+    pace = 0,
     arm = 3.65;
   // Static obstacles sampled from the same triangle export as the daylight bake.
   const image = new Image();
@@ -45,6 +50,17 @@ export async function traveller(m, cast, cam, contacts) {
   function step(dt, time, dx, dz) {
     const x0 = p.x,
       z0 = p.z;
+    const requested = Math.hypot(dx, dz) / Math.max(dt, 0.001);
+    // Ease into the step. Release and focus loss still stop translation immediately.
+    speed = requested ? T.MathUtils.damp(speed, requested, 11, dt) : 0;
+    const phase = (gait * Math.PI * 2) / m.motion.period;
+    const push = 1 - 0.046 * Math.cos(2 * phase) + 0.012 * Math.sin(phase);
+    if (requested) {
+      const angle = Math.atan2(dx, dz) - m.root.rotation.y;
+      const rate = (speed * push * (0.56 + 0.44 * Math.cos(angle))) / requested;
+      dx *= rate;
+      dz *= rate;
+    }
     if (open(p.x + dx, p.z)) p.x += dx;
     if (open(p.x, p.z + dz)) p.z += dz;
     for (const { m: other } of cast) {
@@ -70,17 +86,28 @@ export async function traveller(m, cast, cam, contacts) {
       }
     }
     const distance = Math.hypot(p.x - x0, p.z - z0);
+    let steering = 0;
     if (distance > 0.0001) {
       const angle = Math.atan2(p.x - x0, p.z - z0) - m.root.rotation.y;
-      m.root.rotation.y += T.MathUtils.clamp(
-        Math.atan2(Math.sin(angle), Math.cos(angle)),
-        -dt * 10,
-        dt * 10,
-      );
+      const delta = Math.atan2(Math.sin(angle), Math.cos(angle));
+      steering = T.MathUtils.clamp(delta, -1, 1);
+      m.root.rotation.y += T.MathUtils.clamp(delta * (1 - Math.exp(-14 * dt)), -dt * 9, dt * 9);
     }
-    gait += (distance * m.motion.period) / (m.motion.stride * m.root.scale.z);
-    blend = T.MathUtils.damp(blend, Math.min(1, distance / Math.max(0.001, dt * 1.15)), 18, dt);
-    m.update(gait, 'walk', true, undefined, { strideWeight: blend, time, gait });
+    const velocity = distance / Math.max(dt, 0.001);
+    turn = T.MathUtils.damp(turn, steering, 14, dt);
+    pace = T.MathUtils.damp(pace, T.MathUtils.smoothstep(velocity, 1.57, 2.12), 8, dt);
+    const stride = m.motion.stride * (1 + 0.12 * pace - 0.16 * Math.abs(turn));
+    gait += (distance * m.motion.period) / (stride * m.root.scale.z);
+    blend = T.MathUtils.damp(blend, Math.min(1, velocity / 1.08), velocity > 0 ? 21 : 13, dt);
+    m.update(gait, 'walk', true, undefined, {
+      strideWeight: blend,
+      time,
+      gait,
+      stride,
+      turn,
+      pace,
+    });
+    act(dt, requested > 0);
     const yaw = cam.rotation.y,
       s = Math.sin(yaw),
       c = Math.cos(yaw);
@@ -103,5 +130,6 @@ export async function traveller(m, cast, cam, contacts) {
       mark.position.set(point.x, 0.009, point.z);
     }
   }
+  step.blocked = blocked;
   return step;
 }

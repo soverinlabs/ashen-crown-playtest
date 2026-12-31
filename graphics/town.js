@@ -56,7 +56,7 @@ export function town(scene, materials, cargo) {
     normal.getNormalMatrix(m);
     const tile = { wood: 1.5, plaster: 2.7, stone: 2.6, roof: 2.15 }[key] || 1;
     // Reserve negative U for glass. Pottery shares this batch.
-    const u = rand() - (g === glass ? 4 : 0),
+    const u = rand() - (g === glass ? 4 : g === leaded ? 8 : 0),
       q = rand();
     shade.set(tint).multiplyScalar(0.85 + rand() * 0.22);
     for (let j = 0; j < a.position.count; j++) {
@@ -330,7 +330,8 @@ export function town(scene, materials, cargo) {
     ],
     8,
   );
-  const glass = new T.PlaneGeometry();
+  const glass = new T.PlaneGeometry(),
+    leaded = glass.clone();
   function windowBay(x, y, z, w, h, paint, shutters, punched = false) {
     // The dormers and watch room have applied lights. On the street the wall
     // stops at the reveals and the sash sits behind the plaster.
@@ -415,7 +416,7 @@ export function town(scene, materials, cargo) {
         for (let i = 0; i < cols; i++) {
           const cxp = cx + ((i + 0.5) / cols - 0.5) * w * 0.5;
           draw(
-            glass,
+            shutters || warm ? leaded : glass,
             'pane',
             warm ? 0x846036 : 0x354040,
             cxp,
@@ -461,6 +462,20 @@ export function town(scene, materials, cargo) {
     draw(pole, 'iron', 0xad8651, x + w * 0.32, 1.149, z + 0.202, 0.049, 0.075, 0.049, Math.PI / 2);
     draw(pull, 'iron', 0xcda064, x + w * 0.32, 1.079, z + 0.228, 1, 1, 1);
     beam(x, 2.49, z + 0.14, w + 0.72, 0.23, 0.34);
+    // The drip cap overhangs the joints. A pair of projecting square pegs
+    // marks each post tenon, with a recessed painted panel between them.
+    const keep = seed;
+    dressed('wood', dark, x, 2.628, z + 0.178, w + 0.79, 0.068, 0.43);
+    box('wood', paint, x, 2.489, z + 0.316, w - 0.08, 0.154, 0.023);
+    for (const side of [-1, 1]) {
+      const at = x + side * (w / 2 + 0.09);
+      dressed('stone', 0xd1bfa1, at, 0.25, z + 0.128, 0.217, 0.24, 0.321);
+      for (const dy of [-0.047, 0.047])
+        box('wood', 0xb49872, at, 2.49 + dy, z + 0.317, 0.042, 0.042, 0.037);
+      box('wood', 0xbd965f, x + side * w * 0.226, 2.49, z + 0.33, w * 0.29, 0.017, 0.014);
+    }
+    box('iron', 0xb49057, x, 2.49, z + 0.336, 0.101, 0.101, 0.031, 0, 0, Math.PI / 4);
+    seed = keep;
     dressed('stone', 0xb9b1a1, x, 0.08, z + 0.25, w + 0.55, 0.16, 0.62);
     dressed('stone', 0xa69b85, x, 0.035, z + 0.65, w + 0.68, 0.07, 0.27);
   }
@@ -501,6 +516,55 @@ export function town(scene, materials, cargo) {
     for (const h of [1.46, 1.73]) box('stone', 0xa18e7a, x, y + h, z, 0.99, 0.12, 0.98);
     for (const t of [-0.21, 0.21])
       draw(pole, 'stone', 0x7c6352, x + t, y + 1.99, z, 0.32, 0.47, 0.32);
+  }
+  // Keep the doorstep clear and break up the join with the road. Both
+  // courses use the existing masonry batch. The highest lip is 30 mm.
+  function verge(width, door, opening) {
+    const keep = seed;
+    const end = width / 2 - 0.12;
+    const gap = opening / 2 + 0.36;
+    for (const [start, stop] of [
+      [-end, door - gap],
+      [door + gap, end],
+    ]) {
+      for (let row = 0; row < 2; row++) {
+        for (let a = start; a < stop - 0.16;) {
+          let b = a + 0.42 + 0.49 * rand();
+          if (stop - b < 0.23) b = stop;
+          const loose = row && rand() < 0.19;
+          const depth = row ? 0.245 + 0.145 * rand() : 0.431;
+          const stone = rand() > 0.5 ? 0xc2b5a3 : 0xb1a598;
+          dressed(
+            'stone',
+            stone,
+            (a + b) / 2,
+            -0.03 + rand() * 0.009 - (loose ? 0.008 : 0),
+            (row ? 0.559 : 0.112) + depth / 2,
+            b - 0.016,
+            0.102,
+            depth,
+          );
+          if (row && rand() < 0.48) {
+            const size = 0.048 + rand() * 0.118;
+            draw(
+              bud,
+              'stone',
+              stone,
+              (a + b) / 2,
+              -0.006,
+              0.99 + rand() * 0.19,
+              size,
+              size * 0.48,
+              size * 0.71,
+              0,
+              rand() * Math.PI,
+            );
+          }
+          a = b;
+        }
+      }
+    }
+    seed = keep;
   }
   function house(side, center, width, levels, peak, id, paint, wall, setback) {
     place(side * (5 + setback), center, (-side * Math.PI) / 2);
@@ -564,7 +628,9 @@ export function town(scene, materials, cargo) {
     const n = Math.floor(w / 2.15),
       step = w / n;
     const door = -w / 2 + step * (id % 2 === 0 ? 0.5 : n - 0.5);
-    entry(door, Math.min(1.56, step * 0.6), 0, paint);
+    const opening = Math.min(1.56, step * 0.6);
+    entry(door, opening, 0, paint);
+    if (id !== 7) verge(w, door, opening);
     for (let i = 0; i < n; i++) {
       const x = -w / 2 + step * (i + 0.5);
       if (Math.abs(x - door) > 0.1) {
@@ -614,6 +680,14 @@ export function town(scene, materials, cargo) {
     for (let i = 0; i <= n; i++) {
       const x = -w / 2 + step * i;
       beam(x, 1.61, 0.069, 0.195, 2.9, 0.18);
+      const keep = seed;
+      // Vary bed height a little so adjacent houses never share a cap plane.
+      const bed = 0.454 + rand() * 0.021;
+      dressed('stone', 0xb3a186, x, bed / 2, 0.096, 0.285, bed + 0.012, 0.243);
+      dressed('stone', 0xcdbea9, x, bed + 0.053, 0.1, 0.327, 0.094, 0.291);
+      dressed('wood', dark, x, b - 0.704, 0.086, 0.238, 0.094, 0.232);
+      box('wood', 0xb19670, x, b - 0.704, 0.218, 0.047, 0.047, 0.046);
+      seed = keep;
       beam(x, (b + h) / 2, off + 0.047, 0.158, h - b, 0.16);
       box('wood', timber, x, b - 0.4, 0.28, 0.148, 0.135, 0.81, -0.78);
       beam(x, b - 0.13, 0.26, 0.19, 0.23, 0.97);

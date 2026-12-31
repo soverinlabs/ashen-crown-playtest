@@ -90,6 +90,67 @@
       #reply {
         pointer-events: none;
       }
+      #moves {
+        position: fixed;
+        top: max(16px, env(safe-area-inset-top));
+        right: 16px;
+        z-index: 2;
+        text-align: right;
+      }
+      #guide {
+        position: fixed;
+        top: max(16px, env(safe-area-inset-top));
+        left: 12px;
+        max-width: 53vw;
+        cursor: pointer;
+      }
+      #guide:not([hidden]),
+      #moves button {
+        font: 16px Georgia;
+        color: #fff1d4;
+        background: #141b1cf2;
+        border: 1px solid #cba875aa;
+        min-height: 44px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 14px;
+        gap: 12px;
+        box-shadow: 0 4px 12px #0004;
+      }
+      #moves > button {
+        margin-left: auto;
+        border-radius: 24px;
+      }
+      #moves div:not([hidden]) {
+        margin-top: 8px;
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 4px;
+        max-width: calc(100vw - 32px);
+      }
+      #moves div button {
+        border-radius: 6px;
+      }
+      #moves button:hover,
+      #moves button:focus-visible,
+      #moves button[aria-pressed='true'] {
+        background: #efd3a0;
+        color: #25190e;
+      }
+      #moves kbd {
+        font: 12px system-ui;
+        opacity: 0.8;
+        border: 1px solid;
+        border-radius: 4px;
+        padding: 1px 5px;
+      }
+      @media (pointer: coarse) {
+        #moves kbd {
+          display: none;
+        }
+      }
     </style>
   </head>
   <body>
@@ -100,6 +161,20 @@
       <p id="status">Opening the harbour…</p>
       <p><a href="/graphics-art/credits.txt" target="_blank" rel="noopener">Credits</a></p>
     </div>
+    <button id="guide" title="Stop tracking" hidden>
+      <span style="display: inline-block">↑</span> <strong></strong> ×
+    </button>
+    <section id="moves" aria-label="Character actions" hidden>
+      <button aria-expanded="false" aria-controls="choices">
+        <span>Actions</span><kbd>M</kbd>
+      </button>
+      <div id="choices" hidden>
+        <button value="punch">Punch <kbd>J</kbd></button>
+        <button value="block">Block <kbd>B</kbd></button>
+        <button value="crouch">Crouch <kbd>C</kbd></button>
+        <button value="dance">Dance <kbd>G</kbd></button>
+      </div>
+    </section>
     <button id="action" hidden></button>
     <p id="reply" role="status" hidden></p>
     <p id="hint" hidden></p>

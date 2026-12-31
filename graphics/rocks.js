@@ -22,6 +22,47 @@ function field(x, z) {
   );
 }
 
+// Bake the difference between the nearest two mineral nuclei into a repeating
+// fracture field. A narrow gap is a joint. Keep the distance field in a
+// separate tile so the random stream driving the coastline stays unchanged.
+function fractureTile() {
+  const n = 256,
+    cells = 8;
+  const data = new Uint8Array(n * n);
+  const nuclei = Array.from({ length: cells * cells }, (_, i) => [
+    0.08 + 0.84 * field(i, 991),
+    0.08 + 0.84 * field(i, 173),
+  ]);
+  for (let j = 0; j < n; j++) {
+    const z = (j * cells) / n;
+    for (let i = 0; i < n; i++) {
+      const x = (i * cells) / n;
+      let near = Infinity,
+        next = Infinity;
+      for (let b = (z | 0) - 1; b <= (z | 0) + 1; b++) {
+        for (let a = (x | 0) - 1; a <= (x | 0) + 1; a++) {
+          const point = nuclei[(b & 7) * cells + (a & 7)];
+          const dx = a + point[0] - x,
+            dz = b + point[1] - z;
+          const d = dx * dx + dz * dz;
+          if (d < near) {
+            next = near;
+            near = d;
+          } else if (d < next) next = d;
+        }
+      }
+      data[j * n + i] = 255 * Math.min(1, (Math.sqrt(next) - Math.sqrt(near)) * 1.8);
+    }
+  }
+  const tile = new T.DataTexture(data, n, n, T.RedFormat);
+  tile.wrapS = tile.wrapT = T.RepeatWrapping;
+  tile.minFilter = T.LinearMipmapLinearFilter;
+  tile.magFilter = T.LinearFilter;
+  tile.generateMipmaps = true;
+  tile.needsUpdate = true;
+  return tile;
+}
+
 // Project grain onto world space, including vertical cuts. The detail mipmaps
 // away at grazing angles. The rock becomes dark and glossy at the tide line.
 function outcropMaterial(random) {
@@ -33,6 +74,7 @@ function outcropMaterial(random) {
   noise.magFilter = T.LinearFilter;
   noise.generateMipmaps = true;
   noise.needsUpdate = true;
+  const joints = fractureTile();
   const mat = new T.MeshStandardMaterial({
     vertexColors: true,
     side: T.DoubleSide,
@@ -40,8 +82,9 @@ function outcropMaterial(random) {
   });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.granite = { value: noise };
+    shader.uniforms.joints = { value: joints };
     shader.fragmentShader =
-      'uniform sampler2D granite;\n' +
+      'uniform sampler2D granite, joints;\n' +
       shader.fragmentShader
         .replace(
           '#include <color_fragment>',
@@ -58,13 +101,18 @@ function outcropMaterial(random) {
       float wet=1.-smoothstep(-1.16,-.72,bed.y+.19*(crack-.5));
       vec3 face=normalize(cross(dFdx(bed),dFdy(bed)));
       float moss=smoothstep(.62,.9,broad*.55+stain*.25+face.y*.45+.14*crack);
-      float seams = abs(fract((band+.12*stain)*2.1)-.5);
-      float cleft = 1.-smoothstep(.015,.061+fwidth(seams),seams);
-      float fault = abs(fract(p.x*.73+p.y*.21+.28*broad+.1*crack)-.5);
-      float grain = (.08+.4*broad+.29*stain+.47*schist+.31*crack+.28*sand);
-      grain *= 1.-.55*cleft*(1.-stain);
-      grain *= .47+.53*smoothstep(.01,.067+fwidth(fault),fault);
+      // Broad plates break into smaller, oblique shards on exposed cuts.
+      vec2 strata = vec2(p.x+.57*p.y,band*1.7+.34*p.y);
+      strata += .16*vec2(stain,broad)+.04*crack;
+      float slab = texture2D(joints,strata*.085).r;
+      float shard = texture2D(joints,mat2(.8,.6,-.6,.8)*strata*.248).r;
+      float grain = .06+.36*broad+.29*stain+.44*schist+.28*crack+.26*sand;
+      grain *= .66+.34*smoothstep(.014,.18,slab);
+      grain *= .79+.21*smoothstep(.02,.23,shard);
+      grain += .09*slab+.05*shard;
       diffuseColor.rgb*=grain*grain;
+      float splash = 1.-smoothstep(-.97,-.39,bed.y+.25*stain+.12*shard);
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.60,.63,.46),splash);
       diffuseColor.rgb*=mix(vec3(1.),vec3(.47,.59,.24),moss*(1.-wet));
       diffuseColor.rgb*=mix(vec3(1.),vec3(.32,.39,.34),wet);
     `,
@@ -257,14 +305,20 @@ export function geology({ quad, box, bar, stone, flat, roof, random }) {
         float elevation = summit.y/length(summit.xz);
         vec2 p = vec2(atan(summit.z, summit.x),elevation);
         float ridge = texture2D(granite,p*vec2(.18,.11)).r;
-        p.x += p.y*(ridge-.5)*.48 + sin(17.*p.y)*.006;
+        p.x += p.y*(ridge-.5)*.32 + sin(17.*p.y)*.006;
+        p.y += .014*sin(p.x*36.)+.027*ridge;
         float spur = texture2D(granite,p*vec2(.56,.39)).r;
-        float cut = texture2D(granite,p*vec2(1.8,1.31)).r;
+        float cut = texture2D(granite,mat2(.891,.454,-.454,.891)*p*vec2(1.8,1.31)).r;
         float grit = texture2D(granite,p*vec2(4.3,4.5)).r;
         float crag = ridge*.32 + spur*.33 + cut*.24 + grit*.11;
-        float edge = smoothstep(.61,.85,crag)*smoothstep(.16,.32,elevation);
-        diffuseColor.rgb *= max(.16,.09+crag*1.65);
-        diffuseColor.rgb += edge*vec3(.48,.21,.09);
+        vec3 slope = normalize(cross(dFdx(summit),dFdy(summit)));
+        float sun = smoothstep(.05,.87,dot(slope,normalize(vec3(26.,19.,-44.))));
+        float plate = smoothstep(.26,.77,.41*cut+.23*grit+.36*spur);
+        float exposure = smoothstep(.07,.29,elevation+.08*(ridge-.5));
+        float edge = smoothstep(.53,.83,crag)*exposure*sun;
+        diffuseColor.rgb *= (.29+crag*1.32)*(.78+.45*plate);
+        diffuseColor.rgb += sun*vec3(.083,.072,.049)*exposure*(.23+plate);
+        diffuseColor.rgb += edge*vec3(.31,.19,.09);
       `,
           )
           .replace(
@@ -272,7 +326,7 @@ export function geology({ quad, box, bar, stone, flat, roof, random }) {
             `
         #ifdef FOG_EXP2
           float density = fogDensity * length(summit-cameraPosition);
-          density *= mix(.91,.30,smoothstep(.02,.23,elevation+.05*(crag-.5)));
+          density *= mix(mix(.62,.17,smoothstep(.02,.23,elevation+.05*(crag-.5))),.88,smoothstep(.006,.019,fogDensity));
           gl_FragColor.rgb = mix(fogColor, gl_FragColor.rgb,exp(-density*density));
         #endif
       `,
@@ -280,10 +334,10 @@ export function geology({ quad, box, bar, stone, flat, roof, random }) {
     };
     for (const layer of [0, 1]) {
       const radius = 155 + 72 * layer;
-      const slate = new T.Color(layer ? 0x526786 : 0x384c62);
+      const slate = new T.Color(layer ? 0x455e7a : 0x273f55);
       let prev;
-      for (let i = 0; i <= 1450; i++) {
-        const a = -1.4 + i * 0.0031;
+      for (let i = 0; i <= 1040; i++) {
+        const a = -1.4 + i * (4.495 / 1040);
         const hill = field(a * 2.7, 37 + layer);
         const spur = field(a * 11.4, 91 + layer);
         const ridge =
@@ -294,11 +348,19 @@ export function geology({ quad, box, bar, stone, flat, roof, random }) {
           0.022 * field(a * 47, 8 + layer) +
           0.011 * field(a * 131, layer) +
           0.005 * field(a * 293, layer);
-        const line = [0, 1].map((t) => {
-          const r = radius * (0.89 + 0.11 * t + 0.04 * spur);
+        // Lobes of the same ridge extend down towards the water. The
+        // changing slope drives light and shadow across the folds.
+        const line = [0, 0.22, 0.46, 0.67, 0.84, 1].map((level) => {
+          const t = level + 0.48 * level * (1 - level) * (field(a * 31, level * 19 + layer) - 0.5);
+          const spurLine = field(a * 19 + t * 1.2, 1.8 * t + layer);
+          const ravine = Math.abs(field(a * 42 - t * 1.67, 2.6 * t + layer) - 0.5);
+          const r = radius * (0.78 + 0.19 * t + 0.045 * spur + 0.045 * spurLine + 0.048 * ravine);
           return [cos(a) * r, radius * ridge * t - 2, sin(a) * r];
         });
-        if (prev) quad(distant, slate, prev[0], line[0], line[1], prev[1]);
+        if (prev)
+          for (let k = 1; k < line.length; k++) {
+            quad(distant, slate, prev[k - 1], line[k - 1], line[k], prev[k]);
+          }
         prev = line;
       }
     }

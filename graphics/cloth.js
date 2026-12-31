@@ -49,6 +49,14 @@ export function cloth(actor, name) {
     const brace = short
       ? legs.map(([a, b]) => MathUtils.smoothstep(b.p.z - a.p.z, 0.115, 0.33))
       : null;
+    // Follow a wide step on the loaded side without widening a walking stride.
+    const wide =
+      name === 'Iria' &&
+      !seated &&
+      Math.max(
+        MathUtils.smoothstep(crouch, 0, 0.05),
+        MathUtils.smoothstep(Math.abs(legs[0][2].p.x - legs[1][2].p.x), 0.24, 0.275),
+      );
     const dt = t - prev;
     if (dt <= 0 || dt > 0.12) {
       speed = swing = rate = 0;
@@ -107,6 +115,23 @@ export function cloth(actor, name) {
               (0.002 + 0.002 * Math.min(3, Math.abs(rate))) *
               Math.sin(4 * t + 15 * x + 6 * y),
         );
+        if (wide) {
+          const side = Math.sign(x);
+          const [, knee, foot] = legs[side * legs[0][0].p.x > 0 ? 0 : 1];
+          const spread = Math.max(0, side * foot.p.x - 0.14, side * knee.p.x - 0.13);
+          const seam = MathUtils.smoothstep(Math.abs(x), 0.04, 0.18);
+          v.x += wide * side * spread * seam * MathUtils.smoothstep(waist - y, 0.1, 0.45) * 0.78;
+          if (crouch) {
+            const fold = crouch * MathUtils.smoothstep(waist - y, 0.03, 0.24);
+            const panel = MathUtils.smoothstep(z, -0.095, 0.06);
+            // Drape between the knees, then gather the hem against the shins.
+            const hem = MathUtils.smoothstep(waist - y, 0.32, 0.54);
+            const pleat = Math.cos(45 * x + 3 * y);
+            v.x += side * (0.085 - crouch * (0.033 + 0.06 * hem)) * fold * seam;
+            v.z += (0.078 - 0.035 * hem + 0.016 * pleat) * fold * panel;
+            v.y += fold * (0.052 + panel * (0.015 + 0.04 * seam + 0.012 * pleat) - 0.46 * lift);
+          }
+        }
         if (short && crouch) {
           const fold =
             crouch *

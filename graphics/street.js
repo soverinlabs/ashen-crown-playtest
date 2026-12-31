@@ -153,9 +153,9 @@ export function wear(scene, material, relief, moisture) {
   canvas.width = canvas.height = 128;
   const ctx = canvas.getContext('2d'),
     shade = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-  shade.addColorStop(0, '#160e09db');
-  shade.addColorStop(0.45, '#180e0899');
-  shade.addColorStop(1, '#19130800');
+  shade.addColorStop(0, '#000000a2');
+  shade.addColorStop(0.45, '#00000068');
+  shade.addColorStop(1, '#00000000');
   ctx.fillStyle = shade;
   ctx.fillRect(0, 0, 128, 128);
   const shadows = new T.InstancedMesh(
@@ -190,6 +190,10 @@ export function wear(scene, material, relief, moisture) {
     const size = z < -40 ? 4.5 : 2.65;
     add(x, z, size, size);
   }
+  // The groom's horse stands across the street axis.
+  add(-3.86, -21.5, 1.35, 2.68);
+  for (const toe of [-0.31, 0.31])
+    for (const end of [-0.61, 0.57]) add(-3.86 + toe, -21.5 + end, 0.54, 0.64);
   shadows.count = count;
   scene.add(shadows);
 }

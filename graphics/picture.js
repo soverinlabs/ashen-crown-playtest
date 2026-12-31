@@ -1,5 +1,6 @@
 // Adapted from the browser-game starter by anstap. MIT notice in graphics-art/credits.txt.
 import * as THREE from 'three';
+import { atmosphere } from './atmosphere.js';
 export class Picture {
   constructor(renderer) {
     this.r = renderer;
@@ -21,7 +22,7 @@ export class Picture {
       vertexShader:
         'out vec2 vU;void main(){vU=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}',
       fragmentShader: `
-        in vec2 vU; out vec4 o; uniform sampler2D tC; uniform vec2 uPx; uniform float uSharp, uLight;
+        in vec2 vU; out vec4 o; uniform sampler2D tC, air, zMap; uniform vec2 uPx; uniform float uSharp, uLight;
         // AgX: keeps the colour of very bright things instead of burning them to yellow or cyan
         vec3 agx(vec3 v){
           v = mat3(.842479,.0423283,.0423757, .0784336,.878469,.0784336, .0792237,.0791661,.879143) * v;
@@ -33,6 +34,11 @@ export class Picture {
         void main(){
           vec3 c = texture(tC, vU).rgb, n = (texture(tC, vU+vec2(uPx.x,0)).rgb + texture(tC, vU-vec2(uPx.x,0)).rgb + texture(tC, vU+vec2(0,uPx.y)).rgb + texture(tC, vU-vec2(0,uPx.y)).rgb) * .25;
           c = max(c + clamp((c - n) * uSharp, -.14*c, .35*c + .02), 0.);          // sharpening with a limit: no white rims
+          // Reject half-resolution mist bleeding from the horizon over a near edge.
+          float z=texture(zMap,vU).r;
+          float viewZ=.045/(1.-z*(1.-.045/360.));
+          vec4 fog=texture(air,vU);
+          c+=fog.rgb*min(1.,1.5*viewZ/max(fog.a,.01));
           vec2 q = vU - .5; c = agx(c * uLight * (1. - dot(q, q) * .39));
           c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .006;      // grain hides steps in the sky
           o = vec4(clamp(c, 0., 1.), 1.);
@@ -48,15 +54,17 @@ export class Picture {
     this.tri.frustumCulled = false;
     this.one = new THREE.Scene().add(this.tri);
     this.flat = new THREE.Camera();
+    this.scatter = atmosphere(this);
   }
   resize(w, h) {
     this.buffer.setSize(w, h);
     this.mat.uniforms.uPx.value.set(1 / w, 1 / h);
   }
-  draw(scene, cam) {
+  draw(scene, cam, sun, t) {
     this.r.info.reset();
     this.r.setRenderTarget(this.buffer);
     this.r.render(scene, cam);
+    this.scatter(cam, sun, t);
     this.r.setRenderTarget(null);
     this.r.render(this.one, this.flat);
   }

@@ -274,6 +274,7 @@ export async function createMotion(actor, name = 'Iria', resident) {
   }
   function pose(t, mode = 'idle', floor, route) {
     const { demo, loop, load, end, phase, travel, distance, gait } = timing(route?.gait ?? t, mode);
+    const stepLength = route?.stride ?? stride;
     const walking = demo
       ? smooth(0, 0.53, phase) * smooth(end, end - 0.53, phase)
       : loop
@@ -329,6 +330,17 @@ export async function createMotion(actor, name = 'Iria', resident) {
         a[j].premultiply(rot(Y, glance * presence * (head ? 1 : neck ? 0.54 : 0.16)));
       }
     }
+    // Lead with the gaze. The shoulders follow before the hips catch up.
+    if (route?.turn || route?.pace) {
+      for (let j = 2; j <= 8; j++) {
+        const head = j === 6,
+          neck = j === 5;
+        a[j]
+          .premultiply(rot(Y, route.turn * (head ? 0.53 : neck ? 0.36 : 0.22)))
+          .premultiply(rot(Z, -route.turn * (head ? 0.025 : 0.085)))
+          .premultiply(rot(X, route.pace * (head ? 0.025 : 0.105)));
+      }
+    }
     const cycle = 2 * PI * u;
     const drive = gait ? walking : 0;
     const weight = sin(cycle - 0.19);
@@ -337,7 +349,7 @@ export async function createMotion(actor, name = 'Iria', resident) {
     if (drive || preparation) {
       // The pelvis leads the planted foot, the opposite shoulder moves forward,
       // and the gaze stays steady through impact. Rotations here are world-space.
-      const twist = drive * forward * stride;
+      const twist = drive * forward * stepLength;
       const roll = drive * weight;
       const aim = drive * sin(2 * cycle - 0.71);
       a[1].premultiply(rot(Y, -0.107 * twist)).premultiply(rot(Z, 0.049 * roll));
@@ -376,7 +388,7 @@ export async function createMotion(actor, name = 'Iria', resident) {
       0.003 * sin(t * 2.7);
     if (drive) {
       // Lower the body at double support. Rise as the free knee passes.
-      const drop = 0.032 * stride * stride;
+      const drop = 0.032 * stepLength * stepLength;
       const level = -0.012 - drop * (0.5 + 0.5 * Math.cos(2 * cycle + 0.09));
       pelvis.y += drive * (level + 0.028 - bob * (style?.bob ?? 1));
     }
@@ -391,7 +403,7 @@ export async function createMotion(actor, name = 'Iria', resident) {
       const contact = Math.floor(q) - i * 0.5;
       const anchor = (p) => (loop ? p + 0.25 : min(cycles, max(0, p)));
       let z =
-        stride *
+        stepLength *
         (anchor(contact) +
           (anchor(contact + 1) - anchor(contact)) * smooth(0.04, 0.96, swing) -
           travel);
@@ -410,12 +422,13 @@ export async function createMotion(actor, name = 'Iria', resident) {
         const lane = (p) =>
           !loop && (p <= 0 || p >= cycles) ? spread : gait.width + 0.005 * sin(p * 2.4 + s);
         const step = smooth(0.091, 0.968, swing);
-        z = stride * (anchor(contact) + (anchor(contact + 1) - anchor(contact)) * step - travel);
+        z =
+          stepLength * (anchor(contact) + (anchor(contact + 1) - anchor(contact)) * step - travel);
         lateral =
           lane(contact) + (lane(contact + 1) - lane(contact)) * step + 0.014 * reach * reach;
         // Roll around the toe at push-off and the heel on landing. The ankle
         // follows the pivot arc, including the fore-aft component of the rotation.
-        const power = (last ? 0.62 : 1) * (0.82 + 0.18 * stride) * (1 + s * 0.037 * gait.lead);
+        const power = (last ? 0.62 : 1) * (0.82 + 0.18 * stepLength) * (1 + s * 0.037 * gait.lead);
         const push = smooth(0, 0.31, swing) * smooth(0.729, 0.31, swing);
         const land = smooth(0.615, 0.884, swing) * smooth(1, 0.884, swing);
         pitch = power * (0.465 * push - 0.188 * land);
@@ -512,9 +525,13 @@ export async function createMotion(actor, name = 'Iria', resident) {
       }
       if (drive) {
         // Upper arm reverses first. Elbow and wrist continue travelling briefly.
-        const arc = gait.arc * (1 + s * gait.lead * 0.058 + 0.035 * sin(phase * 1.56));
+        const arc =
+          gait.arc *
+          (route?.stride ? 1.13 + 0.32 * route.pace : 1) *
+          (1 + s * gait.lead * 0.058 + 0.035 * sin(phase * 1.56));
         const shoulderAngle = -0.112 - s * arc * Math.cos(cycle - 0.1);
-        const elbowAngle = 0.205 - s * arc * 1.22 * Math.cos(cycle - 0.45);
+        const elbowAngle =
+          0.205 + 0.21 * (route?.pace ?? 0) - s * arc * 1.22 * Math.cos(cycle - 0.45);
         const wristAngle = 0.155 - s * arc * 1.14 * Math.cos(cycle - 0.73);
         const reach = style?.arm ?? 0.203;
         d.lerp(

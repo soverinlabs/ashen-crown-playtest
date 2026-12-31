@@ -1,5 +1,7 @@
+import { dialogue } from './dialogue.js';
+import { browse } from '../src/frontier/flow/counter.ts';
 // Preview trades last for this walk only. One purchase per counter.
-export function visits(player, cast, horses, touch) {
+export function visits(player, cast, horses, touch, talk, transfer, seed) {
   const action = document.querySelector('#action'),
     note = document.querySelector('#reply');
   const stock = new Map([
@@ -11,70 +13,203 @@ export function visits(player, cast, horses, touch) {
   ]);
   const pack = new Set(),
     served = new Set();
-  const actors = cast
-    .map(({ m }) => ({ root: m.root, id: m.person.id, motion: m.motion }))
-    .concat(horses);
-  const errands = {
-    5: '“I check the gate and the quay. Keep an eye on the tide.”',
-    7: '“We broke two cups at supper. I need replacements from the market.”',
-    9: '“The tide is turning. Help me watch that mooring.”',
-    10: '“Exports go to the far trestle. I bring the ship’s cargo back.”',
-    11: '“The miller needs this before the next ship leaves.”',
-    18: '“These nets need mending before we sail.”',
-    26: '“I’m checking the catch and the fruit shipment.”',
-    35: '“I’m checking how much grain each household needs.”',
-    43: '“The horses by the orchard love apples. Try the fruit stall.”',
-    47: '“I watch the lane between the houses. The fountain is past the arch.”',
-    51: '“I take the orders from the stable to the baker.”',
-    53: '“I carry letters between these houses.”',
-    62: '“Bread and cups for the sick. Both stalls are here.”',
-  };
+  const actors = cast.map(({ m }) => ({ m, root: m.root, id: m.person.id })).concat(horses);
+  const line = dialogue(seed);
+  let weather;
   let target,
     until = 0,
     time = 0,
     coins = 5;
+  const wants = new Map([
+    [7, 'a cup'],
+    [62, 'a cup'],
+    [9, 'a jug'],
+  ]);
+  const stalls = {
+    30: 'Fruit stand',
+    31: 'Bakery',
+    28: 'Potter',
+    34: 'Grain stall',
+    32: 'Jug seller',
+  };
+  const uses = {
+    30: 'Feed a horse at the orchard.',
+    31: 'Share with someone on the road.',
+    28: 'The infirmary needs a cup. A passerby will also pay for one.',
+    34: 'Feed a horse at the orchard.',
+    32: 'The dockworker needs a water jug.',
+  };
+  const guide = document.querySelector('#guide');
+  let order;
+  function clearOrder() {
+    order = null;
+    guide.hidden = true;
+  }
+  guide.onclick = clearOrder;
+  function track(dir) {
+    if (!order) return;
+    const { supplier, buyer, need } = order;
+    const returning = pack.has(need);
+    if (!returning && served.has(supplier.id)) return clearOrder();
+    const dest = returning ? buyer : supplier;
+    const x = dest.root.position.x - player.position.x,
+      z = dest.root.position.z - player.position.z;
+    const angle = Math.atan2(x * -dir.z + z * dir.x, x * dir.x + z * dir.z);
+    guide.firstElementChild.style.transform = 'rotate(' + angle + 'rad)';
+    const name = returning
+      ? buyer.id === 9
+        ? 'Dockworker'
+        : buyer.id === 62
+          ? 'Infirmary worker'
+          : 'Cup buyer'
+      : stalls[supplier.id];
+    const label = name + ' · ' + Math.round(Math.hypot(x, z)) + ' m';
+    if (guide.lastElementChild.textContent !== label) guide.lastElementChild.textContent = label;
+    guide.hidden = talk.active || transfer.active;
+  }
+  let panel,
+    credit = false;
+  function say(event, receipt = '') {
+    const [question, answer] = line(target.id, event, time, weather);
+    until = talk.begin(target.m, time, question, answer, receipt);
+    note.textContent = question;
+    note.hidden = false;
+    action.hidden = true;
+  }
   function use() {
-    if (!target || time < until) return;
-    let line;
+    if (!target || time < until || panel?.open || transfer.active) return;
+    document.querySelector('#hint').style.opacity = 0;
     if (target.update) {
       const feed = pack.has('an apple') ? 'an apple' : pack.has('oats') ? 'oats' : null;
       if (feed) pack.delete(feed);
       target.start = time;
-      line = feed
+      note.textContent = feed
         ? target.name + ' takes the ' + (feed === 'oats' ? 'oats' : 'apple') + '.'
         : target.name + ' leans in.';
-    } else if (stock.has(target.id)) {
-      const item = stock.get(target.id);
-      served.add(target.id);
-      pack.add(item);
-      line =
-        'Bought ' + item + ' · ' + --coins + ' ' + (coins === 1 ? 'penny' : 'pennies') + ' left';
-    } else if (pack.delete('a loaf')) line = '“Thank you. I’ve been here since the tide turned.”';
-    else line = errands[target.id];
-    if (target.motion) {
-      const p = target.root.position;
-      const yaw = target.root.rotation.y;
-      const side =
-        (player.position.x - p.x) * Math.cos(yaw) - (player.position.z - p.z) * Math.sin(yaw);
-      target.motion.conversation = { start: time, side: Math.sign(side) || 1 };
+      until = time + 2.8;
+      action.hidden = true;
+      note.hidden = false;
+      return;
     }
-    note.textContent = line;
-    until = time + 2.8;
-    action.hidden = true;
-    note.hidden = false;
+    const { m, id } = target;
+    const item = stock.get(id);
+    const choices = [];
+    if (item) {
+      const free = credit && id === 31;
+      const cost = free ? 0 : 1;
+      choices.push({
+        label: free ? 'Collect a loaf for helping' : 'Buy ' + item + ' for 1 gold',
+        detail: coins < cost ? 'Need 1 gold' : uses[id],
+        disabled: coins < cost,
+        confirm: () =>
+          transfer.start(
+            m,
+            item,
+            () => {
+              served.add(id);
+              pack.add(item);
+              coins -= cost;
+              if (free) credit = false;
+              say(
+                free ? 'collect' : 'buy',
+                (free ? 'Collected ' : 'Bought ') + item + ' · ' + coins + ' gold left',
+              );
+            },
+            true,
+          ),
+      });
+    } else {
+      const need = wants.get(id);
+      if (need) {
+        const aid = id === 62;
+        const missing = !pack.has(need);
+        const supplier = actors.find((a) => stock.get(a.id) === need);
+        const soldOut = missing && served.has(supplier.id);
+        const gift = aid && !served.has(31);
+        choices.push({
+          label: aid ? 'Give a cup to the infirmary' : 'Sell ' + need + ' for 2 gold',
+          disabled: missing,
+          detail: soldOut
+            ? 'Already sold out for this visit.'
+            : missing
+              ? need === 'a cup'
+                ? 'Find the potter beside the bakery.'
+                : 'Find the jug seller near the stable.'
+              : gift
+                ? 'Collect a loaf at the bakery for helping.'
+                : undefined,
+          confirm: () =>
+            transfer.start(m, need, () => {
+              if (order?.need === need) clearOrder();
+              pack.delete(need);
+              wants.delete(id);
+              if (gift) credit = true;
+              if (!aid) coins += 2;
+              say(
+                gift ? 'credit' : aid ? 'donate' : 'sell',
+                aid ? 'Cup donated' : 'Sold ' + need + ' · ' + coins + ' gold left',
+              );
+            }),
+        });
+        if (missing && !soldOut) {
+          const buyer = target;
+          choices.push({
+            label: 'Mark ' + stalls[supplier.id],
+            detail: 'Follow the arrow back here after buying.',
+            confirm: () => {
+              order = { supplier, buyer, need };
+            },
+          });
+        }
+      }
+      if (pack.has('a loaf'))
+        choices.push({
+          label: 'Share bread',
+          confirm: () =>
+            transfer.start(m, 'a loaf', () => {
+              pack.delete('a loaf');
+              say('share');
+            }),
+        });
+      const ask = () => say('ask');
+      if (!choices.length) return ask();
+      choices.push({ label: 'Ask about work', confirm: ask });
+    }
+    panel = browse(
+      stalls[id] || 'On the waterfront',
+      coins,
+      choices,
+      pack.size ? [...pack].join(', ') : 'Empty bag',
+    );
   }
   action.onpointerdown = (e) => e.stopPropagation();
   action.onclick = use;
+  function leave() {
+    if (!talk.active) return;
+    talk.finish();
+    until = 0;
+  }
+  document.querySelector('#moves').addEventListener('click', leave);
   addEventListener('keydown', (e) => {
-    if (e.code === 'KeyE' && !e.repeat) use();
+    if (['Escape', 'KeyM', 'KeyG', 'KeyB', 'KeyJ', 'KeyC'].includes(e.code)) leave();
   });
-  return (t, dir) => {
+  addEventListener('keydown', (e) => {
+    if ((e.code === 'KeyE' || e.code === 'KeyR') && !e.repeat) use();
+  });
+  function update(t, dir, conditions) {
+    weather = conditions;
+    if (panel?.open || transfer.active) {
+      action.hidden = true;
+      return;
+    }
     time = t;
+    track(dir);
     for (const h of horses) {
       const u = t - (h.start ?? -10);
       h.update(t, Math.max(0, Math.min(1, u * 2, (2.7 - u) * 1.5)));
     }
-    if (t < until) return;
+    if (t < until && (talk.active || target?.update)) return;
+    until = 0;
     note.hidden = true;
     target = null;
     let best = -Infinity;
@@ -87,7 +222,7 @@ export function visits(player, cast, horses, touch) {
       const d = Math.hypot(x, z),
         dot = (dir.x * x + dir.z * z) / d;
       if (d > (stall ? 3.35 : a.update ? 2.95 : 2.05) || dot < 0.84) continue;
-      const score = dot - 0.043 * d;
+      const score = dot - 0.043 * d + (stall && dot > 0.94 ? 0.13 : 0);
       if (score > best) {
         target = a;
         best = score;
@@ -99,11 +234,17 @@ export function visits(player, cast, horses, touch) {
     const label = target.update
       ? (pack.has('an apple') || pack.has('oats') ? 'Feed ' : 'Pet ') + target.name
       : item
-        ? 'Buy ' + item + ' · 1 penny'
-        : pack.has('a loaf')
-          ? 'Share bread'
-          : 'Ask about work';
+        ? credit && target.id === 31
+          ? 'Collect a loaf'
+          : 'Buy ' + item + ' · 1 gold'
+        : wants.has(target.id)
+          ? 'Talk or trade'
+          : pack.has('a loaf')
+            ? 'Share bread'
+            : 'Ask about work';
     const text = (touch ? '' : 'E  ·  ') + label;
     if (action.textContent !== text) action.textContent = text;
-  };
+  }
+  update.paused = () => panel?.open || transfer.active;
+  return update;
 }

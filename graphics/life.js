@@ -1,3 +1,5 @@
+import { sidestep } from './avoidance.js';
+
 // Positive z faces the waterfront. Residents keep their original identities.
 // id, x, z, yaw, mode, optional job from residents/workActions.js
 const right = Math.PI / 2,
@@ -60,6 +62,9 @@ function errand(m, r, time, [x, z, length, walk, wait, offset, yaw, face]) {
   const outbound = u < walk + wait;
   const t = (u % (walk + wait)) - wait;
   const dist = step(r, t, walk, length, m);
+  // Count completed legs too, so turning at a doorstep keeps the same planted foot.
+  const legs = Math.floor((time + offset) / (walk + wait));
+  r.gait += (legs * length * m.motion.period) / (m.motion.stride * m.root.scale.z);
   const d = outbound ? dist : length - dist;
   m.root.position.set(x + d * Math.sin(yaw), 0, z + d * Math.cos(yaw));
   const turn = ease((t + 0.87) / 1.16) * ease((walk - t) / 0.81);
@@ -80,6 +85,7 @@ function errand(m, r, time, [x, z, length, walk, wait, offset, yaw, face]) {
       });
       m.root.parent.add(m.platforms);
     }
+    r.clearance = ease((Math.min(d, length - d) - 0.65) / 1.1);
     r.lift = Math.max(1 - ease((t + wait - 0.16) / 0.66), ease((t + 1.64) / 0.66));
     r.grip = Math.max(1 - ease((t + wait - 0.85) / 0.57), ease((t + 2.24) / 0.57));
   }
@@ -173,7 +179,7 @@ function rounds(m, r, x, z, time) {
   m.root.rotation.y = (sign > 0 ? 0 : Math.PI) - angle + right * turn;
 }
 
-export function place(m, x, z, yaw, mode, time) {
+export function place(m, x, z, yaw, mode, time, player, cast, open) {
   const { root, person, motion } = m;
   const r = (motion.route ??= {});
   r.time = time;
@@ -190,13 +196,7 @@ export function place(m, x, z, yaw, mode, time) {
     r.attention = 3.5 * ease((pause - 0.72) / 3.5);
     r.side = Math.sign(x);
   }
-  if (motion.conversation) {
-    const elapsed = time - person.phase * 2 - motion.conversation.start;
-    if (elapsed < 3.5) {
-      r.attention = elapsed;
-      r.side = motion.conversation.side;
-    } else motion.conversation = null;
-  }
+  if (mode !== 'work') sidestep(m, r, player, cast, open);
   if (mode === 'work' && (m.job === 9 || m.job === 19)) {
     const phase = ((person.id * 1.618) % 1) * 1.17;
     return (2.32 - phase - 0.285 * Math.cos(time * 1.98 * person.tempo)) / 0.63;

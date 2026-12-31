@@ -25,8 +25,14 @@ export function weather(scene, sky, sun, sea, moisture) {
       vec3 sk=texture2D(hdr,uv).rgb*.67;
       float l=dot(sk,vec3(.21,.72,.07));
       float a=max(dot(d,solar),0.);
+      // Horizon light travels through more air than overhead skylight.
+      float airMass=1./max(.09,d.y+.09);
+      vec3 transmittance=exp(-airMass*vec3(.014,.028,.068));
+      sk=sk*transmittance+(1.-transmittance)*vec3(.55,.56,.62);
       sk+=vec3(1.,.72,.39)*(pow(a,22.)*.9+pow(a,220.)*1.7+smoothstep(.99995,.99999,a)*9.);
       vec3 storm=vec3(.62,.71,.84)*(.19+min(l,.92)*.4);
+      float dusk=1.-smoothstep(0.,17.,abs(mod(clock,112.)-95.));
+      sk*=mix(vec3(1.),mix(vec3(1.35,.58,.27),vec3(.27,.33,.55),smoothstep(.0,.44,d.y)),dusk);
       sk=mix(sk,storm,cloud);
       gl_FragColor=vec4(sk,1.);
       #include <tonemapping_fragment>
@@ -82,11 +88,18 @@ export function weather(scene, sky, sun, sea, moisture) {
       T.MathUtils.smoothstep(u, 22, 58) * (1 - T.MathUtils.smoothstep(u, 70, 99)));
     rain.visible = overcast > 0.55;
     moisture.value = T.MathUtils.smoothstep(u, 44, 69) * (1 - T.MathUtils.smoothstep(u, 78, 112));
-    sun.intensity = 5.95 * (1 - 0.93 * overcast) * (0.96 + 0.04 * Math.cos(t * 0.29));
-    scene.environmentIntensity = 0.46 - 0.125 * overcast;
-    scene.fog.density = 0.0072 + 0.016 * overcast;
-    scene.fog.color.copy(clear).lerp(storm, overcast);
+    const dusk = 1 - T.MathUtils.smoothstep(Math.abs(u - 95), 0, 17);
+    sun.color.setRGB(1, 0.67 - 0.32 * dusk, 0.357 - 0.24 * dusk);
+    sun.intensity =
+      (6.2 - 2.65 * dusk) * (1 - 0.93 * overcast) * (0.96 + 0.04 * Math.cos(t * 0.29));
+    scene.environmentIntensity = 0.405 - 0.125 * overcast - 0.19 * dusk;
+    scene.fog.density = 0.0055 + 0.017 * overcast;
+    scene.fog.color
+      .copy(clear)
+      .lerp(storm, overcast)
+      .multiplyScalar(1 - 0.45 * dusk);
     sea.material.uniforms.sunColor.value.copy(sun.color).multiplyScalar(1 - overcast * 0.92);
     sea.material.uniforms.distortionScale.value = 0.72 + 0.38 * overcast;
+    return rain.visible ? 'rain' : dusk > 0.5 ? 'dusk' : 'day';
   };
 }

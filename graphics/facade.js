@@ -76,7 +76,7 @@ export function weather(surfaces, street) {
       'varying vec3 windowPoint;varying float glazed;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\n windowPoint=position;glazed=step(uv.x,-1.);',
+        '#include <begin_vertex>\n windowPoint=position;glazed=step(uv.x,-1.)+step(uv.x,-5.);',
       );
     // Vary the reflection direction slightly across each uneven, handmade pane.
     shader.fragmentShader =
@@ -107,6 +107,16 @@ export function weather(surfaces, street) {
       // Only the amber panes transmit interior light.
       float lit=step(.1,vColor.r-vColor.b);
       outgoingLight+=lit*vec3(.065,.024,.005)*(.70+.26*wave.x+.28*wave.y);
+      // Lead strips on the older sashes. Filter to the projected pixel width
+      // and fade out subpixel diamonds before they shimmer on camera turns.
+      if (glazed>1.5) {
+        vec2 lead=vec2(plane.x*5.8+plane.y*3.6,plane.x*5.8-plane.y*3.6);
+        vec2 width=max(fwidth(lead),vec2(.001));
+        vec2 dist=abs(fract(lead+.5)-.5);
+        vec2 strips=(1.-smoothstep(vec2(.024)-.5*width,vec2(.024)+.5*width,dist))
+          *min(vec2(1.),.065/width)*(1.-smoothstep(vec2(.15),vec2(.46),width));
+        outgoingLight=mix(outgoingLight,vec3(.015,.012,.009)+.08*reflection,max(strips.x,strips.y));
+      }
     } else {
       outgoingLight+=.09*vColor.rgb;
     }
@@ -115,20 +125,25 @@ export function weather(surfaces, street) {
       );
   };
   for (const material of [surfaces.plaster, surfaces.stone, surfaces.wood, surfaces.roof]) {
+    if (material === surfaces.wood) material.defines.HEWN_WOOD = 1;
+    if (material === surfaces.stone) material.defines.QUAY_STONE = 1;
     material.onBeforeCompile = (shader) => {
       shader.uniforms.patina = { value: patina };
       shader.vertexShader =
-        'varying vec3 wallPos;\n' +
+        'varying vec4 wallPos;\n' +
         shader.vertexShader.replace(
           '#include <begin_vertex>',
-          '#include <begin_vertex>\nwallPos=position;',
+          '#include <begin_vertex>\nwallPos=vec4(position,abs(normal.y));',
         );
       shader.fragmentShader =
-        'varying vec3 wallPos;uniform sampler2D patina;\n' +
-        shader.fragmentShader.replace(
-          '#include <color_fragment>',
-          `#include <color_fragment>
-          vec2 wallUV=vec2(wallPos.x+wallPos.z,wallPos.y);
+        'varying vec4 wallPos;uniform sampler2D patina;\n' +
+        shader.fragmentShader
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+          // Rain runs down upright walls but spreads across horizontal sills.
+          float upward=wallPos.w;
+          vec2 wallUV=mix(vec2(wallPos.x+wallPos.z,wallPos.y),wallPos.xz,smoothstep(.65,.92,upward));
           float grain=texture2D(patina,wallUV*vec2(.093,.006)).r;
           float eroded=texture2D(patina,wallUV*.028).r;
           float grunge=texture2D(patina,wallUV*.335).r;
@@ -136,8 +151,28 @@ export function weather(surfaces, street) {
           float patinaMask=smoothstep(.51,.86,.33*grain+.52*eroded+.15*grunge+.27*damp);
           diffuseColor.rgb*=mix(vec3(1.09,1.08,1.06),vec3(.44,.45,.38),patinaMask);
           diffuseColor.rgb*=.86+.28*grunge;
+          #ifdef QUAY_STONE
+            // Patchy damp growth at the waterline, salt drying just above it.
+            float tideMark=wallPos.y+.32*(grain-.5)+.41*(eroded-.5)+.125*(grunge-.5);
+            float growth=(1.-smoothstep(.12,.39,tideMark))*smoothstep(.28,.72,grunge*.52+eroded*.48);
+            float salt=(1.-smoothstep(.025,.11,abs(tideMark-.44)))*smoothstep(.35,.74,grain);
+            diffuseColor.rgb*=mix(vec3(1.),vec3(.56,.82,.38),growth*(1.-.72*upward));
+            diffuseColor.rgb+=vec3(.081,.077,.065)*salt;
+          #endif
+          #if defined(HEWN_WOOD) && defined(USE_MAP)
+            // UVs always run along a timber's long axis, also on the bevel.
+            float split=texture2D(patina,vMapUv*vec2(.054,1.8)).r;
+            diffuseColor.rgb*=1.05-.36*smoothstep(.62,.88,split)-.17*patinaMask;
+          #endif
         `,
-        );
+          )
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `#include <roughnessmap_fragment>
+          #ifdef QUAY_STONE
+            roughnessFactor=mix(roughnessFactor,.49,damp*(.31+.58*grunge));
+          #endif`,
+          );
     };
   }
 }
@@ -222,7 +257,10 @@ export function courtCloth(clock) {
       objectNormal=normalize(objectNormal+vec3(-slope*sail*.62,slope*(1.-sail)*.24,0.));
     `,
         )
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed.xz+=vec2(washing,1.-washing)*drape*wave;');
+        .replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\n transformed.xz+=vec2(washing,1.-washing)*drape*wave;',
+        );
     shader.fragmentShader =
       'varying vec2 textile;\n' +
       shader.fragmentShader.replace(
