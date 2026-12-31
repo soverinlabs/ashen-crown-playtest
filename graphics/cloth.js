@@ -59,6 +59,9 @@ export function cloth(actor, name) {
       );
     yaw += actor.userData.heading ?? 0;
     const walking = actor.userData.locomotion ?? 0;
+    // A long skirt must clear the raised heel, not just the shin. Spread
+    // contact over the back panel so individual pleats remain intact.
+    const longSkirt = walking && !short && name !== 'Iria';
     const dt = t - prev;
     if (dt <= 0 || dt > 0.12) {
       speed = swing = rate = 0;
@@ -95,7 +98,13 @@ export function cloth(actor, name) {
             front,
             (offset * (0.87 + 0.19 * MathUtils.smoothstep(-y, -0.56, -0.2)) + 0.022) * across,
           );
-          back = Math.min(back, (offset * 1.04 + 0.009) * across);
+          let rear = offset;
+          if (longSkirt && c.p.z < b.p.z) {
+            const rise = MathUtils.smoothstep(-y, -b.p.y, -c.p.y - 0.055);
+            const heelDepth = blend(b.p.z, c.p.z, rise) - 0.04;
+            rear = blend(offset, Math.min(offset, heelDepth), walking);
+          }
+          back = Math.min(back, (rear * 1.04 + 0.009) * across);
         }
         const w = MathUtils.smoothstep(z, -0.084, 0.105);
         const tension = short

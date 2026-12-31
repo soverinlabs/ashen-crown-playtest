@@ -54,7 +54,7 @@ function margins({ coast, roads, obstacles }) {
   return (x, z) => min(dist[index(x, z)], coast(z) - x - 1.2);
 }
 
-function hills(scene, layout, { ridge, rangeMaterial }, kit) {
+function hills(scene, layout, { ridge, rangeMaterial }, kit, pasture) {
   const rnd = stream(5188);
   const island = new T.PlaneGeometry(600, 600, 150, 150).rotateX(-PI / 2);
   const { position } = island.attributes;
@@ -77,55 +77,137 @@ function hills(scene, layout, { ridge, rangeMaterial }, kit) {
       offshore * 17 +
       b * (5 + sin(x * 0.18) * sin(z * 0.12) * 2.5) +
       t * (30 + fold * 11 + rnd() * 8);
-    position.setY(i, d < 0 ? -26 : y);
+    // Ease up from just below the grass, breaking the boundary into lobes.
+    const toe = (1 - smooth(d, 4, 11)) * (0.24 * sin(x + z * 0.73) + 0.13 * fold);
+    position.setY(i, d < 0 ? -0.19 - offshore * 17 : y + toe);
+    island.attributes.uv.setXY(i, x * 0.5, -z * 0.5);
     const tint = moss
       .clone()
       .lerp(stone, smooth(y, 4, 24))
       .multiplyScalar(0.8 + rnd() * 0.36);
     color.setXYZ(i, tint.r, tint.g, tint.b);
     if (d > 4 && y > -0.15 && y < 29 && rnd() < 0.9 * smooth(38 - y, 0, 18))
-      ridge(x, y - 0.55, z, 4 + rnd() * 7);
+      ridge(x, y + toe - 0.55, z, 4 + rnd() * 7);
   }
   island.setAttribute('color', color);
   island.computeVertexNormals();
-  const slopes = new T.Mesh(island, rangeMaterial());
+  // Use the exact ground shader at the tree line, including the wetness,
+  // normal maps and weather. Leave the skyline on its cheaper rock shader.
+  const meadow = [],
+    rock = [],
+    index = island.index.array;
+  for (let i = 0; i < index.length; i += 3) {
+    const a = index[i],
+      b = index[i + 1],
+      c = index[i + 2];
+    const top = max(position.getY(a), position.getY(b), position.getY(c));
+    if (top < 0) continue;
+    const group = top < 7 ? meadow : rock;
+    group.push(a, b, c);
+  }
+  island.setIndex(meadow.concat(rock));
+  island.addGroup(0, meadow.length, 0);
+  island.addGroup(meadow.length, rock.length, 1);
+  const slopes = new T.Mesh(island, [pasture, rangeMaterial()]);
+  slopes.receiveShadow = true;
   slopes.name = 'Coastal highlands';
   scene.add(slopes);
   kit.finish('Wooded ridges', false);
+}
+
+// Draw the stems behind the ears, so the back layer never hides the grain.
+function wheat(ctx, variant) {
+  const rnd = stream(581 + variant);
+  const stems = [];
+  const seeds = ['#c59645', '#d7af59', '#edca77', '#bd8a3e', '#cfb369'];
+  for (let i = 0; i < 39; i++) {
+    const x = 38 + rnd() * 180;
+    const head = 46 + 73 * rnd() ** 1.7 + 0.17 * abs(x - 128);
+    const lean = (variant - 2) * 4 + (rnd() - 0.5) * 39;
+    const tip = x + lean;
+    const hue = Math.floor(rnd() * seeds.length);
+    const straw = ctx.createLinearGradient(x, 258, tip, head);
+    straw.addColorStop(0, '#59401c');
+    straw.addColorStop(0.65, i % 3 ? '#a98537' : '#827333');
+    straw.addColorStop(1, seeds[hue]);
+    ctx.strokeStyle = straw;
+    ctx.lineWidth = 1.15 + rnd() * 0.64;
+    ctx.beginPath();
+    ctx.moveTo(x, 258);
+    ctx.quadraticCurveTo(x, (258 + head) / 2, tip, head);
+    ctx.stroke();
+    for (let j = 0; j < 3; j++) {
+      const f = 0.1 + j * 0.23 + 0.13 * rnd();
+      const y = 258 - f * (258 - head);
+      const base = x + lean * f * f;
+      const s = (i + j) % 2 ? 1 : -1;
+      const end = base + s * (9 + 26 * rnd());
+      const reach = 17 + 31 * rnd();
+      ctx.fillStyle = j === 2 ? seeds[hue] : i % 2 ? '#8d722f' : '#76662a';
+      ctx.beginPath();
+      ctx.moveTo(base, y);
+      ctx.quadraticCurveTo(base + 6 * s, y - reach, end, y - reach + 15 * rnd());
+      ctx.quadraticCurveTo(base + 11 * s, y - reach + 8, base, y + 3);
+      ctx.fill();
+    }
+    stems.push([tip, head, lean, hue]);
+  }
+  for (const [x, y, lean, hue] of stems) {
+    ctx.save();
+    ctx.translate(x, y + 2);
+    ctx.rotate(lean * 0.014 + (rnd() - 0.5) * 0.22);
+    ctx.lineWidth = 0.85;
+    ctx.strokeStyle = '#edd28a';
+    for (let j = 0; j < 10; j++) {
+      const s = j % 2 ? 1 : -1;
+      const base = -1.76 * j;
+      ctx.beginPath();
+      ctx.moveTo(s, base);
+      ctx.lineTo(s * (3 + 4 * rnd()), base - 9 - 8 * rnd());
+      ctx.stroke();
+      ctx.fillStyle = s < 0 ? seeds[hue] : j < 4 ? '#99702e' : '#edc36d';
+      ctx.beginPath();
+      ctx.ellipse(1.2 * s, base, 1.16, 3.1, s * 0.43, 0, 2 * PI);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
 }
 
 // A tuft atlas keeps the individual stems and awns without a mesh per blade.
 // The plant density and distance taper follow down-the-wall's vegetation pass.
 function tuftMaterial(time, walker) {
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
+  canvas.width = 2048;
   canvas.height = 256;
   const ctx = canvas.getContext('2d'),
     rnd = stream(9);
-  for (let k = 0; k < 4; k++) {
+  for (let k = 0; k < 8; k++) {
     ctx.save();
     ctx.translate(k * 256, 0);
     ctx.beginPath();
     ctx.rect(0, 0, 256, 256);
     ctx.clip();
-    const grain = k === 3;
-    for (let i = 0; i < (grain ? 95 : 66); i++) {
+    if (k >= 3) {
+      wheat(ctx, k - 3);
+      ctx.restore();
+      continue;
+    }
+    for (let i = 0; i < 66; i++) {
       const x = 49 + 158 * rnd(),
-        h = 54 + 173 * rnd() * (grain ? 1 : 1 - 0.008 * abs(x - 128));
-      const u = x + (x - 128) * (grain ? 0.06 : 0.26) + (rnd() - 0.5) * (grain ? 25 : 49);
+        h = 54 + 173 * rnd() * (1 - 0.008 * abs(x - 128));
+      const u = x + (x - 128) * 0.26 + (rnd() - 0.5) * 49;
       const mid = 262 - h * 0.68;
-      ctx.fillStyle = ['#abb75d', '#7d963a', '#9bab4f', '#7d8b45', '#e1bd69', '#f4cd7a'][
-        Math.floor(rnd() * (grain ? 2 : 4)) + (grain ? 4 : 0)
-      ];
+      ctx.fillStyle = ['#abb75d', '#7d963a', '#9bab4f', '#7d8b45'][Math.floor(rnd() * 4)];
       ctx.beginPath();
       ctx.moveTo(x - 2, 264);
       ctx.quadraticCurveTo(x - 2, mid, u, 262 - h);
       ctx.quadraticCurveTo(x + 2, mid, x + 2, 264);
       ctx.fill();
-      if (grain || (k === 1 && i % 5 === 0)) {
-        ctx.fillStyle = grain ? '#f3d68a' : '#e2ba6c';
+      if (k === 1 && i % 5 === 0) {
+        ctx.fillStyle = '#e2ba6c';
         ctx.beginPath();
-        ctx.ellipse(u, 262 - h, grain ? 2.3 : 1.6, 12, (u - x) * 0.009, 0, PI * 2);
+        ctx.ellipse(u, 262 - h, 1.6, 12, (u - x) * 0.009, 0, PI * 2);
         ctx.fill();
       }
       if (k === 2 && i % 4 === 0) {
@@ -184,7 +266,7 @@ function tuftMaterial(time, walker) {
           '#include <uv_vertex>',
           `
       #include <uv_vertex>
-      vMapUv.x = (vMapUv.x+floor(instanceColor.r*4.))/4.;
+      vMapUv.x = (vMapUv.x+floor(instanceColor.r*8.))/8.;
     `,
         )
         .replace(
@@ -241,11 +323,15 @@ function fields(scene, margin, time, walker) {
       for (const [x, z, h, k] of bunch) {
         const yaw = rnd() * PI;
         scale.set(0.86 + rnd() * 0.57, h, 1);
-        color.setRGB((k + 0.5) / 4, 0.59 + 0.38 * rnd(), 0);
+        const brightness = 0.59 + 0.38 * rnd();
+        let tile = k === 3 ? 3 + Math.floor((5 * yaw) / PI) : k;
+        const patch = k === 3 ? 1 + 0.18 * sin(x * 0.88 + z * 0.52) : 1;
         for (const angle of [yaw, yaw + PI / 2]) {
           matrix.makeRotationY(angle).scale(scale).setPosition(x, -0.018, z);
           clump.setMatrixAt(i, matrix);
+          color.setRGB((tile + 0.5) / 8, brightness * patch, 0);
           clump.setColorAt(i++, color);
+          if (k === 3) tile = 3 + ((tile - 3 + 2) % 5);
         }
       }
       clump.receiveShadow = true;
@@ -510,7 +596,7 @@ export function landscape(scene, mats, cargo, layout) {
   const { time, rubble } = nursery;
   for (const m of nursery.crowns) m.alphaToCoverage = false;
   const margin = margins(layout);
-  hills(scene, layout, nursery, kit);
+  hills(scene, layout, nursery, kit, mats.street);
   const trees = forest(scene, layout, margin, nursery);
   paddocks(layout, kit, margin);
   const undergrowth = scrub(scene, layout, margin, kit, nursery);

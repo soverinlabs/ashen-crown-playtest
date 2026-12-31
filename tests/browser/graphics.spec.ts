@@ -201,6 +201,12 @@ test('district walk offers five leads and directions to Customs', async ({ page 
   await page.goto('/graphics');
   await page.locator('#hint').waitFor({ state: 'visible', timeout: 75000 });
   await expect(page.getByLabel('Restart walk as').locator('option')).toHaveCount(5);
+  await page.keyboard.press('g');
+  await expect(page.locator('#moves button span').first()).toContainText(/stop dance/i);
+  await page.waitForTimeout(800);
+  await page.keyboard.down('w');
+  await expect(page.locator('#moves button span').first()).toHaveText('Actions');
+  await page.keyboard.up('w');
   await page.keyboard.press('Tab');
   await page
     .locator('#district-menu nav button')

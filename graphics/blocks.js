@@ -420,14 +420,14 @@ function distant(meshes, materials, material) {
       a.fromBufferAttribute(p, idx[j]);
       b.fromBufferAttribute(p, idx[j + 1]).sub(a);
       c.fromBufferAttribute(p, idx[j + 2]).sub(a);
-      if (b.cross(c).lengthSq() < 0.013) continue;
+      if (b.cross(c).lengthSq() < 0.005) continue;
       for (let l = j; l < j + 3; l++) {
         const i = idx[l];
         if (used[i] < 0) {
           used[i] = positions.length / 3;
           positions.push(p.getX(i), p.getY(i), p.getZ(i));
           normals.push(n.getX(i), n.getY(i), n.getZ(i));
-          colors.push(t.getX(i) * scale, t.getY(i) * scale, t.getZ(i) * scale);
+          colors.push(t.getX(i) * scale * 0.72, t.getY(i) * scale * 0.72, t.getZ(i) * scale * 0.72);
         }
         indices.push(used[i]);
       }

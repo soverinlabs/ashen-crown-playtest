@@ -2,9 +2,12 @@ import { Group } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createMotion } from './motion/motion.js';
 import { cloth } from './cloth.js';
+import { identity } from './residents/people.mjs';
 import { notice } from './residents/final/notice.js';
 
 const heights = { Elena: 1.65, Darian: 1.78, Cassian: 1.89, Mara: 1.6, Iria: 1.691 };
+// Dance profiles use even rig numbers for skirts and odd ones for short coats.
+const danceProfiles = { Elena: 0, Darian: 1, Cassian: 5, Mara: 2, Iria: 4 };
 export async function lead(params) {
   const chosen = params.get('as');
   const name = Object.hasOwn(heights, chosen) ? chosen : 'Elena';
@@ -21,6 +24,7 @@ export async function lead(params) {
     }
   });
   const motion = await createMotion(actor, name);
+  const profile = identity(danceProfiles[name]);
   const clothPose = cloth(actor, name);
   const select = document.createElement('select');
   select.setAttribute('aria-label', 'Restart walk as');
@@ -37,7 +41,7 @@ export async function lead(params) {
     travel,
     actor,
     motion,
-    person: { height },
+    person: { ...profile, height, style: motion.style ?? profile.style },
     height,
     notice: notice(actor),
     clothPose,

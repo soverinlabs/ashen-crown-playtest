@@ -292,11 +292,25 @@ function draw(t, manual = false) {
   const conditions = skyTime(t, cam);
   updateShadows(cam, import.meta.env.DEV && params.has('capture'));
   if (area) {
+    // Keep the actor framed when a wall or trunk forces the camera forward.
+    // Restore the requested pitch so walking away does not change mouse aim.
+    const pitch = cam.rotation.x;
+    const pos = player.root.position;
+    const distance = Math.hypot(cam.position.x - pos.x, cam.position.z - pos.z);
+    if (distance < 1.65) {
+      const tilt = Math.atan2(cam.position.y - pos.y - player.height * 0.69, distance);
+      cam.rotation.x = T.MathUtils.lerp(
+        pitch,
+        -tilt,
+        1 - T.MathUtils.smoothstep(distance, 0.55, 1.65),
+      );
+    }
     sea.material.uniforms.time.value = t;
     area.frame(t, conditions);
     if (picture) picture.draw(scene, cam, sun, t);
     else r.render(scene, cam);
     area.crowd.restore();
+    cam.rotation.x = pitch;
     return r.domElement;
   }
   sea.visible = cam.position.z > -12 || dir.z > -0.78;

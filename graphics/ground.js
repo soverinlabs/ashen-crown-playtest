@@ -50,7 +50,7 @@ export function plan(layout, shade = false) {
   const blur = document.createElement('canvas');
   blur.width = blur.height = canvas.width;
   const dest = blur.getContext('2d');
-  dest.filter = shade ? 'blur(1px)' : 'blur(3px)';
+  dest.filter = shade ? 'blur(1px)' : 'blur(4px)';
   dest.drawImage(canvas, 0, 0);
   const tex = new T.CanvasTexture(blur);
   tex.flipY = false;
@@ -89,7 +89,8 @@ export async function ground(scene, mats, layout, moisture) {
  vec2 q=wPos.xz;
  vec2 tex=q*vec2(.33,-.33);
  vec3 bed=texture2D(earth,tex).rgb;
- vec2 lanes=texture2D(track,q/300.+.5+(bed.rg-.18)*.003).rg;
+ vec2 wear=texture2D(pasture,tex*.24).rg;
+ vec2 lanes=texture2D(track,q/300.+.5+(bed.rg-.18)*.005+(wear-.17)*.008).rg;
  float paved=smoothstep(.05,.92,lanes.r);
  float path=smoothstep(.06,.94,lanes.g);
  float tint=texture2D(pasture,tex*.123).r;

@@ -678,6 +678,7 @@ export async function createMotion(actor, name = 'Iria', resident) {
     stands,
     stride,
     period,
+    style: cfg.style,
     distanceAt: (t, mode = 'idle') => timing(t, mode).distance,
   };
 }
