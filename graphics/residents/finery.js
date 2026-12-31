@@ -51,11 +51,57 @@ function wear(parts, name, bone, material, pos, rot, size, actor) {
   );
   bone.add(obj);
 }
-export function finery(actor, id, base, job, dye, trim) {
+// A continuous crown with biased folds and woven bands. Shared ring edges
+// keep the stripes attached on a head turn and avoid coplanar trim layers.
+function headcloth(parts, kind, dye, trim, job) {
+  const tall = kind === 'crest';
+  const cloth = tall ? '#' + dye : job === 11 ? 0xf3dfb4 : 0xe2bf89;
+  const edge = tall ? '#' + trim : job === 11 ? '#' + dye : '#' + trim;
+  const profile = [
+    [0.088, 0.037, 0.55],
+    [0.104, 0.034],
+    [0.11, 0.04],
+    [0.118, 0.056],
+    [0.116, 0.061, 0.72],
+    [0.119, 0.065],
+    [0.12, 0.072],
+    [0.118, 0.078, 0.7],
+    [0.113, 0.084, 0.57],
+    [0.118, 0.091],
+    [0.108, 0.107],
+    [0.102, 0.11, 0.61],
+    [0.099, 0.116],
+    [0.082, tall ? 0.157 : 0.131],
+    [0.056, tall ? 0.176 : 0.14],
+    [0, tall ? 0.172 : 0.138],
+  ];
+  const g = lathe(parts, profile, cloth, 1.18, 0, 0.013);
+  const { position: p, color, uv } = g.attributes;
+  const accent = new T.Color(edge);
+  for (let i = 0; i < p.count; i++) {
+    const k = i % profile.length,
+      a = uv.getX(i) * 2 * Math.PI;
+    // Wind the binding diagonally, keeping the brow and crown clear.
+    const shift = Math.sin(a + 0.5) * Math.sin((k * Math.PI) / 7.5);
+    p.setY(i, p.getY(i) + 0.009 * shift);
+    if (k >= 12) p.setX(i, p.getX(i) + (k - 12) * (tall ? -0.012 : 0.004));
+    if (k === 5 || k === 6 || k === 7) {
+      const light = k === 7 ? 0.64 : 1;
+      color.setXYZ(i, accent.r * light, accent.g * light, accent.b * light);
+    }
+  }
+  g.computeVertexNormals();
+}
+
+export function finery(actor, id, base, job, dye, trim, regional) {
   const military = [1, 15, 16].includes(job),
     cut = id % 3;
-  const kind = military ? 'helm' : jobs[job][1];
+  const local =
+    regional &&
+    { 3: 'fold', 8: 'cap', 11: 'fold', 14: 'straw', 19: cut === 1 ? 'crest' : null }[job];
+  const kind = local || (military ? 'helm' : jobs[job][1]);
   const covered =
+    local ||
     cut === ([4, 7, 9, 12, 14, 17, 19, 20, 23].includes(job) ? 1 : 0) ||
     (military && cut === 1) ||
     (job === 0 && cut === 2);
@@ -121,7 +167,9 @@ export function finery(actor, id, base, job, dye, trim) {
       hair.geometry = g;
     }
     if (kind === 'helm') pos.y += 0.014 * scale;
-    if (kind === 'straw') {
+    if (kind === 'fold' || kind === 'crest') {
+      headcloth(parts, kind, dye, trim, job);
+    } else if (kind === 'straw') {
       const straw = cut ? 0xc28f49 : 0xf6cb7d;
       lathe(
         parts,
@@ -334,6 +382,17 @@ export function finery(actor, id, base, job, dye, trim) {
         d,
       );
     }
+    const box = new T.Box3();
+    for (const panel of parts) {
+      panel.computeBoundingBox();
+      box.union(panel.boundingBox);
+    }
+    actor.userData.hat = {
+      kind,
+      radius: scale * Math.max(box.max.x, -box.min.x),
+      height: scale * (box.max.y + (kind === 'helm' ? 0.014 : 0)),
+      color: new T.Color().fromBufferAttribute(parts[0].attributes.color, 2),
+    };
     wear(
       parts,
       'Headwear',

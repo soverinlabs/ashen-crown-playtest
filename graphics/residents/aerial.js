@@ -6,7 +6,7 @@ export function aerialCrowd(scene, cast) {
   const mesh = new T.InstancedMesh(
     new T.IcosahedronGeometry(1, 0),
     new T.MeshStandardMaterial({ roughness: 0.94 }),
-    cast.length * 7,
+    cast.length * 8,
   );
   mesh.name = 'Distant residents';
   mesh.frustumCulled = false; // Each resident is tested before joining the batch.
@@ -20,6 +20,11 @@ export function aerialCrowd(scene, cast) {
   const boots = new T.Color(0x382b25),
     hair = new T.Color(0x523827);
   const crate = new T.Color(0x976538);
+  for (const { m } of cast) {
+    const locks = m.actor.getObjectByName('Hair');
+    m.hair = hair.clone();
+    if (locks) m.hair.multiply(locks.material.color);
+  }
   let count = 0;
   function shape(x, y, z, w, h, d, angle, color) {
     part.position.set(x, y, z);
@@ -52,7 +57,23 @@ export function aerialCrowd(scene, cast) {
       mode === 'work' ? (0.23 + 0.12 * Math.sin(r.time * m.person.tempo * 3)) * (r.work ?? 1) : 0;
     const lift = 0.024 * swing * swing;
     shape(0, 1.05 + lift, 0, 0.254, 0.54, 0.19, reach * 0.38, dye);
-    shape(0, 1.58 + lift, reach * 0.2, 0.148, 0.168, 0.153, 0, hair);
+    shape(0, 1.58 + lift, reach * 0.2, 0.148, 0.168, 0.153, 0, m.hair);
+    if (m.hat) {
+      const { radius, height: crown, color } = m.hat;
+      // Undo the batch's height normalization. The fitted crown uses bind-pose metres.
+      const unit = 1.72 / m.person.height;
+      const radiusXZ = radius * unit;
+      shape(
+        0,
+        1.61 + lift + (crown * unit) / 2,
+        reach * 0.2,
+        radiusXZ,
+        (crown * unit) / 2,
+        radiusXZ,
+        0,
+        color,
+      );
+    }
     for (const s of [-1, 1]) {
       const step = s * swing;
       const arm = (1 - load) * (0.26 * step + reach) + load * 0.92;

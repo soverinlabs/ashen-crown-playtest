@@ -196,7 +196,8 @@ float landNoise(vec2 q){
                 texture2D(localPaths,uvRoad).rgb,1.-smoothstep(.34,.49,max(abs(uvRoad.x-.5),abs(uvRoad.y-.5))));
  vec2 valley=vec2(q.x*.89+q.y*.68,q.y*.87-q.x*.71);
  float crown=landNoise(q*.21);
- float soil=.42*landNoise(valley*.025)+.36*landNoise(valley*.097)+.22*crown;
+ float drift=landNoise(valley*.025);
+ float soil=.42*drift+.36*landNoise(valley*.097)+.22*crown;
  float hedge=hashLand(floor(valley/vec2(36.,67.)+.14*landNoise(q*.04)));
  float survey=smoothstep(26.,100.,length(wPos-cameraPosition));
  float cultivated=smoothstep(.39,.68,landNoise(valley*.008))*(1.-woods);
@@ -221,7 +222,10 @@ float landNoise(vec2 q){
  grass=mix(grass,bed*vec3(1.26,1.08,.89),max(shoreSand,dry*.83));
  float dune=oasis.x;
  float garden=smoothstep(.08,.9,oasis.y+.15*(soil-.5));
- float bands=.5+.5*sin(valley.y*.76+4.*soil+wear.x);
+ // Warp the crests with the same coarse ground noise as the underlying
+ // sand. Fade fine ripples to broad drifts at tactical and district scales.
+ float crest=valley.y*.76+18.*drift+5.*soil+wear.x;
+ float bands=mix(.5+.5*sin(crest),drift,smoothstep(22.,105.,length(wPos-cameraPosition)));
  vec3 sand=mix(vec3(.97,.67,.44),vec3(1.76,1.47,1.02),smoothstep(.19,.84,soil+.09*bands));
  float grain=dot(bed,vec3(.11,.16,.06))+.11+.12*wear.x+.026*bands;
  grass=mix(grass,grain*sand,dune);

@@ -81,6 +81,33 @@ require('node:fs').mkdirSync(output);
     await snap('start');
     await p.keyboard.press('v');
     const { sites, eastRoad } = await import('../../graphics/islandSites.js');
+    async function district(id) {
+      // Compare the same town at pedestrian, rooftop and district scale.
+      const farther = nav.getByText('−', { exact: true });
+      for (let step = 1; step <= 5; step++) {
+        await farther.click();
+        await p.waitForTimeout(680);
+        if (step !== 2 && step !== 5) continue;
+        const stats = await p.evaluate(() => {
+          const residents = world.getObjectByName('Distant residents');
+          return {
+            height: Math.round(cam.position.y),
+            parts: residents.visible ? residents.count : 0,
+          };
+        });
+        console.log(id, step, stats);
+        if (step === 2 && !stats.parts) throw Error('Lost rooftop residents in ' + id);
+        await snap(id + (step === 2 ? '-rooftop' : '-district'));
+      }
+    }
+    await nav.getByText('Aulon', { exact: true }).click();
+    await p.waitForTimeout(2000);
+    for (let i = 0; i < 2; i++) {
+      await nav.getByText('+', { exact: true }).click();
+      await p.waitForTimeout(680);
+    }
+    await snap('aulon-market');
+    await district('aulon');
     await nav.getByText('East', { exact: true }).click();
     await p.waitForFunction(
       (x) => Math.abs(cam.position.x - x) < 1 && cam.position.y > 1100,
@@ -151,6 +178,15 @@ require('node:fs').mkdirSync(output);
         i === sites.length - 1 ||
         eastRoad.some((s) => s.id === id)
       ) {
+        if (id === 'sabratha') {
+          await district(id);
+          await p
+            .locator('.live-pin')
+            .getByText(name, { exact: true })
+            .evaluate((b) => b.click());
+          await p.waitForFunction(() => cam.position.y < 34);
+          await p.waitForTimeout(480);
+        }
         const closer = nav.getByText('+', { exact: true });
         for (let n = 0; n < 4 && (await closer.isEnabled()); n++) await closer.click();
         if (await closer.isEnabled()) throw Error('No tactical zoom limit');

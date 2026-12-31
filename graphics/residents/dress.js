@@ -50,11 +50,18 @@ function fitSleeves(mesh) {
   mesh.geometry.setAttribute('skinIndex', indices);
 }
 export function dress(actor, id, base, job, style) {
-  const [dye, trim] = (style?.name === 'sabratha' && caravanDyes[job]) || looks[job];
+  const regional = style?.name === 'sabratha';
+  const [dye, trim] = (regional && caravanDyes[job]) || looks[job];
   const options = looks[job].slice(2);
   actor.userData.dye = '#' + dye;
   const cut = id % 3,
     active = new Set(options[cut].split(' '));
+  // Distinguish the clerk at the scales from the collector with a sleeveless overcoat.
+  if (regional && job === 19 && cut === 0) {
+    active.delete('BandL');
+    active.add('Vest');
+  }
+  if (regional && job === 14) active.add('Pouch');
   const remove = [];
   actor.traverse((m) => {
     if (!m.isMesh) return;
@@ -97,7 +104,7 @@ export function dress(actor, id, base, job, style) {
       mat.color.set('#' + (fabric ? dye : trim));
       const v = (((id + 37) * 73) % 103) / 103;
       mat.color.offsetHSL(0.052 * (v - 0.5), 0.055 * (cut - 1), 0.096 * (v - 0.5));
-      if (style) mat.color.lerp(new Color(style.trim), inset ? 0.38 : 0.09);
+      if (style) mat.color.lerp(new Color(style.trim), inset ? (regional ? 0.1 : 0.38) : 0.09);
       if (fabric) actor.userData.dye = mat.color.getHex();
       mat.color.multiplyScalar(inset ? 1.29 : 1.62);
       mat.side = 2;
@@ -107,5 +114,5 @@ export function dress(actor, id, base, job, style) {
   });
   // Don't traverse unselected skinned meshes during pose or cloth updates.
   for (const m of remove) m.removeFromParent();
-  finery(actor, id, base, job, dye, trim);
+  finery(actor, id, base, job, dye, trim, regional);
 }

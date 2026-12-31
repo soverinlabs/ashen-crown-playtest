@@ -40,11 +40,33 @@ test('Sabratha keeps its roofline at street, tactical and island distances with 
   update({ ...hall.position, y: 85 });
   expect(far.visible).toBe(true);
   expect(summit(far)).toBeGreaterThan(16);
+  // Only the brass finial on the hall loses its tip with distance.
+  // The paired storage vaults are 2.5 m high above the lowest 4.7 m shell.
+  const inspected = new Set<T.BufferGeometry>();
+  for (const [i, building] of group.children.entries()) {
+    const [street, tactical] = building.children;
+    const geometry = (tactical as T.Mesh).geometry;
+    if (inspected.has(geometry)) continue;
+    inspected.add(geometry);
+    const kind = local[i].kind;
+    expect(Math.abs(summit(street) - summit(tactical))).toBeLessThan(kind === 'hall' ? 0.16 : 0.01);
+    if (kind === 'warehouse') expect(summit(tactical) - building.position.y).toBeGreaterThan(7.19);
+    if (kind === 'inn') {
+      // Look straight up from under the entrance canopy. Single-sided
+      // distant surfaces need an underside, even though the cloth is two-sided.
+      const below = tactical.localToWorld(new T.Vector3(0, 3, 4.25));
+      const ray = new T.Raycaster(below, new T.Vector3(0, 1, 0), 0.4, 1.4);
+      expect(ray.intersectObject(tactical, false).length).toBeGreaterThan(0);
+    }
+  }
   update({ ...hall.position, y: 400 });
   const batches = scene.children.filter(
     (m): m is T.InstancedMesh => m instanceof T.InstancedMesh && m.visible,
   );
   expect(batches.length).toBeLessThanOrEqual(19);
+  expect(batches.length).toBe(inspected.size);
+  const triangles = batches.reduce((n, m) => n + (m.geometry.index!.count / 3) * m.count, 0);
+  expect(triangles / local.length).toBeLessThan(500);
   expect(batches.reduce((n, m) => n + m.count, 0)).toBe(local.length);
   expect(Math.max(...batches.map(summit))).toBeGreaterThan(16);
 });

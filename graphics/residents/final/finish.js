@@ -112,7 +112,7 @@ async function fitHat(actor, hat, job, base) {
   const center = actor.getObjectByName('Eyes').geometry.boundingBox.getCenter(new T.Vector3());
   const scale = (actor.getObjectByName('Body').geometry.boundingBox.max.y - center.y) / 0.109;
   center.z -= 0.085 * scale;
-  const kind = hat.material.metalness > 0.5 ? 'helmet' : jobs[job][1];
+  const kind = actor.userData.hat?.kind ?? jobs[job][1];
   if (kind === 'cap') {
     // The crown's bottom two rings are tilted. Tuck them into the level band.
     const { position: p, uv } = hat.geometry.attributes;
@@ -172,7 +172,7 @@ async function fitHat(actor, hat, job, base) {
   }
   // Maintain the original fringe below the rim. Pull in only the
   // portion above it. The uncompressed source is already in the rig cache.
-  const lowBand = (kind === 'cap' || kind === 'wrap') && (base === 8 || base === 10);
+  const lowBand = ['cap', 'wrap', 'fold', 'crest'].includes(kind) && (base === 8 || base === 10);
   const source = await loadBase(base);
   for (const name of ['Hair', 'Hairline']) {
     const hair = actor.getObjectByName(name);

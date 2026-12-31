@@ -342,6 +342,12 @@ export const islandMarkets = sites.map((site, i) => {
     ...site,
     ...t,
     ...courts[site.id],
+    queue: t.queue?.map((customer) => ({
+      ...customer,
+      village: site.id,
+      x: site.x + customer.side * 3,
+      z: site.z + customer.from,
+    })),
     village: site.id,
     start: first + i * span,
     notice: t.news.join(' '),
@@ -350,6 +356,11 @@ export const islandMarkets = sites.map((site, i) => {
 });
 export function islandResident(id) {
   return islandMarkets[Math.floor((id - first) / span)];
+}
+// Stable identity across actor-pool reassignments.
+export function islandCustomer(id) {
+  const town = islandResident(id);
+  return town?.queue?.[id - town.start - 16];
 }
 export function nearestIslandMarket(point) {
   let minimum = Infinity,
@@ -414,7 +425,8 @@ export function islandCounters(markets, baseStalls) {
         next(),
         x - side * 5.4,
         z - sign * offset,
-        side * 0.25,
+        // Keep the horse behind the stable hand so the aisle reaches the worker.
+        (town.workers[i] === 14 ? -side : side) * 0.25,
         town.workers[i],
         site.id,
       ]);

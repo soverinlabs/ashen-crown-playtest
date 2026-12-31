@@ -1,4 +1,4 @@
-import { islandResident } from './islandLife.js';
+import { islandCustomer, islandResident } from './islandLife.js';
 import { localMarket } from './westLife.js';
 import { start, end, clusters } from './corridor.js';
 import { wetWork, farmVoices } from './districtVoices.js';
@@ -108,6 +108,14 @@ export function dialogue(seed, district) {
     if (western) {
       const island = islandResident(id);
       const town = island ?? localMarket(context);
+      const customer = islandCustomer(id);
+      if (customer) {
+        const answer = context.done && customer.thanks ? customer.thanks : customer.reply;
+        return [
+          'What’s happening in ' + town.name + '?',
+          pick(previous === answer ? town.news : [answer]),
+        ];
+      }
       if (context.mode === 'carry') return ['What’s in the crate?', pick(town.cargo)];
       if (town.quay && id === town.start + 11)
         return ['What’s happening on the wharf?', pick(town.quay)];

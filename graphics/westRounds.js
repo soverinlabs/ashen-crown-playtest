@@ -1,3 +1,4 @@
+import { caravanRoute } from './sabrathaLife.js';
 import { identity } from './residents/people.mjs';
 import { islandMarket, islandResident, nearestIslandMarket } from './islandLife.js';
 import { neighbours, lane } from './neighbours.js';
@@ -9,7 +10,7 @@ export function assignTrip(c, trip) {
   const yaw = Math.atan2(u - x, v - z);
   const { m, mode } = c;
   const length = path?.length ?? Math.hypot(u - x, v - z);
-  const wait = 3.8 + 2.5 * m.person.phase;
+  const wait = trip[9] ?? 3.8 + 2.5 * m.person.phase;
   const duration = length / (mode === 'carry' ? 0.83 : 0.93 + 0.23 * m.person.phase) + 0.42;
   Object.assign(c, { x, z, yaw });
   m.visitId = id;
@@ -116,7 +117,8 @@ export function westPool(layout, cast, trips) {
     const trips = queue.concat(neighbours(streets, queue, market, site.major ? 132 : 78));
     for (const [i, trip] of trips.entries()) {
       trip[0] = market.start + 16 + i;
-      routes.push(trip);
+      if (market.queue && i < queue.length) routes.push(caravanRoute(market, i));
+      else routes.push(trip);
     }
   }
   // Travellers head along the surveyed arterial bends, with local news
@@ -161,6 +163,7 @@ export function westPool(layout, cast, trips) {
     let chosen,
       best = -Infinity;
     for (const slot of pool) {
+      if (queue && town.queue && slot.c.mode === 'carry') continue;
       const trade = slot.c.m.job;
       if (
         (trade === 4 || trade === 7 || (town && trade >= 3 && trade <= 6)) &&

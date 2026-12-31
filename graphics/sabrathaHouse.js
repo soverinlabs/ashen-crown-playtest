@@ -4,6 +4,7 @@ import * as T from 'three';
 // The survey, street and reflection passes all consume the same metre-scale
 // shell. The stone base, projecting upper screens and open terraces follow
 // the vertical division of the Old Town of Ghadamès (UNESCO 362).
+export const terraceStone = [0xc29d79, 0xdac2a4, 0xba855c, 0xdfb891, 0xb98970];
 const lime = [0xf7e5be, 0xeec08d, 0xffedcf, 0xe7c6a0, 0xd59a74];
 const dye = [0x205e65, 0x993f32, 0x385578, 0xaf672d, 0x406c5c];
 const cream = 0xf8dfb0,
@@ -23,6 +24,11 @@ const lining = new T.ShapeGeometry(
     new T.Vector2(0.49, 0),
   ]),
 );
+
+const ochre = [0xd7a376, 0xc88961, 0xe3c29f];
+export function sabrathaWall(kind, id) {
+  return kind === 'warehouse' ? ochre[id] : lime[id];
+}
 
 export function sabrathaStyle(p) {
   const h = Math.imul(Math.round(p.x * 31), 73856093) ^ Math.imul(Math.round(p.z * 31), 19349663);
@@ -76,6 +82,15 @@ function canopy(k, x, y, z, w, depth, tint) {
   }
   cloth.computeVertexNormals();
   k.draw(cloth, 'cloth', tint, x, y, z, 1, 1, 1);
+  // The merged street material is single-sided. Face the lining down
+  // so a distant awning seen from the street still covers its rafters.
+  const indices = cloth.index.array;
+  for (let i = 0; i < indices.length; i += 3) {
+    const first = indices[i];
+    indices[i] = indices[i + 1];
+    indices[i + 1] = first;
+  }
+  cloth.computeVertexNormals();
   k.draw(cloth, 'wood', cedar, x, y - 0.035, z, 1, 1, 1);
   cloth.dispose();
   for (const s of [-1, 1])
@@ -169,6 +184,45 @@ function returnWall(k, width, id, face, color, shed, shop, inn, hall) {
   }
 }
 
+// Raised, pierced roof edges in the Ghadamès survey (UNESCO 221253, p. 15).
+// The gaps between the wedges are real openings through the limework.
+const crest = new T.Shape();
+crest.moveTo(-0.54, 0);
+crest.lineTo(-0.11, 0.78);
+crest.lineTo(0.11, 0.78);
+crest.lineTo(0.54, 0);
+crest.closePath();
+
+function roofScreen(k, x, y, z, tint) {
+  for (let i = -1; i <= 1; i++) {
+    k.extrusion(crest, 'plaster', cream, x + i * 1.04, y, z - 0.13, 0.26);
+  }
+  k.box('plaster', tint, x, y + 0.8, z, 2.43, 0.15, 0.29);
+}
+
+// The paired barrel-vaulted chambers of the southern Tunisian granaries
+// (UNESCO Courier, February 1975, p. 11). Keep each chamber inside the
+// existing warehouse footprint, with an open loading terrace in front.
+const vault = new T.Shape();
+vault.moveTo(-1.32, 0);
+vault.lineTo(-1.32, 1.42);
+for (let i = 1; i <= 8; i++) {
+  const a = (i * Math.PI) / 8;
+  vault.lineTo(-1.32 * Math.cos(a), 1.42 + 1.08 * Math.sin(a));
+}
+vault.lineTo(1.32, 0);
+vault.closePath();
+
+function granary(k, x, h, z, tint, color) {
+  for (const side of [-1, 1]) {
+    const u = x + side * 1.33;
+    k.extrusion(vault, 'plaster', side > 0 ? cream : tint, u, h, z, 4.86);
+    k.box('wood', dark, u, h + 0.94, z + 4.88, 1.19, 1.78, 0.11);
+    k.box('wood', color, u, h + 0.82, z + 4.96, 1.01, 1.54, 0.08);
+    k.box('wood', cedar, u, h + 1.86, z + 4.95, 1.6, 0.14, 0.32);
+  }
+}
+
 export function sabrathaHouse(k, id, w, d, kind) {
   const hall = kind === 'hall',
     shed = kind === 'warehouse',
@@ -177,7 +231,7 @@ export function sabrathaHouse(k, id, w, d, kind) {
   const shuttered =
     shop && (sabrathaState === 'crisis' ? id !== 0 : sabrathaState === 'recovery' && id === 3);
   const color = dye[id],
-    wall = shed ? [0xd7a376, 0xc88961, 0xe3c29f][id] : lime[id];
+    wall = sabrathaWall(kind, id);
   const h = hall
     ? 10.4
     : shed
@@ -187,13 +241,13 @@ export function sabrathaHouse(k, id, w, d, kind) {
         : shop
           ? [6.55, 4.8, 7.24, 6.62, 5.1][id]
           : [6.1, 7.27, 6.5, 5.9, 8.7][id];
-  const { place, box, draw, beam, pole } = k;
+  const { place, box, draw, pole } = k;
   place(0, 0, 0);
   box('plaster', wall, 0, h / 2, 0, w, h, d);
   box('stone', 0xc39570, 0, 0.31, 0, w + 0.18, 0.82, d + 0.18);
   box('stone', cream, 0, 0.75, 0, w + 0.21, 0.122, d + 0.21);
   box('plaster', cream, 0, h - 0.13, 0, w + 0.29, 0.27, d + 0.29);
-  box('stone', 0xbf956f, 0, h + 0.025, 0, w - 0.2, 0.066, d - 0.2);
+  box('stone', terraceStone[id], 0, h + 0.025, 0, w - 0.2, 0.066, d - 0.2);
   for (const s of [-1, 1]) {
     // Low parapets with thick plaster caps and raised corner piers.
     box('plaster', wall, 0, h + 0.38, s * (d / 2 - 0.14), w, 0.76, 0.29);
@@ -225,23 +279,38 @@ export function sabrathaHouse(k, id, w, d, kind) {
     box('plaster', wall, u, h + 0.99, -d / 2 + 1.81, 2.31, 2, 2.44);
     box('stone', cream, u, h + 2, -d / 2 + 1.81, 2.57, 0.18, 2.74);
     box('wood', cedar, u, h + 0.9, -d / 2 + 3.06, 1.11, 1.8, 0.08);
-    if (inn || shop || id === 2) {
+    if (shed) {
+      granary(k, -Math.sign(u) * 1.57, h, -d / 2 + 0.61, wall, color);
+    } else if (inn || shop || id === 2) {
       const cx = -u * 0.74;
-      for (const s of [-1, 1])
-        for (const t of [-1, 1])
-          beam(
-            cx + s * 1.35,
-            h + 1.16 - t * 0.18,
-            0.85 + t * 1.14,
-            0.14,
-            2.3 - t * 0.36,
-            0.14,
-            0,
-            cedar,
-          );
-      canopy(k, cx, h + 2.53, -0.31, 2.87, 2.28, color);
-      box('wood', cedar, cx, h + 2.47, -0.31, 3, 0.15, 0.14);
-      box('wood', color, cx, h + 0.08, 0.85, 2.25, 0.046, 1.93);
+      const width = inn ? 3.84 : id % 2 ? 3.31 : 2.87;
+      // Seat the post heads inside both crossbeams, below the sloping fabric.
+      for (const s of [-1, 1]) {
+        const x = cx + s * (width / 2 - 0.085);
+        for (const [z, top] of [
+          [-0.31, 2.43],
+          [1.97, 2.07],
+        ]) {
+          box('wood', cedar, x, h + (top + 0.04) / 2, z, 0.14, top - 0.04, 0.14);
+        }
+      }
+      canopy(k, cx, h + 2.53, -0.31, width, 2.28, color);
+      box('wood', cedar, cx, h + 2.47, -0.31, width + 0.13, 0.15, 0.14);
+      box('wood', color, cx, h + 0.09, 0.85, width - 0.52, 0.052, 1.93);
+    }
+    if (!shed && (inn || id === 4 || id === 1)) {
+      roofScreen(k, u * 0.88, h + 0.85, d / 2 - 0.14, color);
+    }
+    // Woven rugs drying in the sun. Leave room between the mats and
+    // the stair door and keep the border on its own plane at every zoom.
+    if (!shed && !shop && !inn && id !== 2) {
+      const x = -u * 0.8;
+      for (let i = 0; i < 2; i++) {
+        const cx = x + (i - 0.5) * 1.63;
+        const z = (id % 2 ? -0.68 : 0.38) + 0.36 * i;
+        box('wood', dye[(id + i + 1) % 5], cx, h + 0.09, z, 1.46, 0.056, 3.54);
+        for (const s of [-1, 1]) box('wood', cream, cx, h + 0.132, z + s * 1.44, 1.46, 0.033, 0.17);
+      }
     }
   }
 

@@ -45,8 +45,9 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
     const town = islandResident(id);
     const style = town?.id === 'sabratha' ? localStyle(town.x, town.z) : localStyle(x, z);
     const m = await make(id, job, mode === 'work', style);
-    const low = await compact(m.actor);
+    const low = await compact(m.actor, id >= 400 && id < 600 ? m.job : undefined);
     m.dye = new T.Color(m.actor.userData.dye);
+    m.hat = m.actor.userData.hat;
     // Hidden groups still recurse through every bone in Three's scene update.
     const updateWorld = m.root.updateMatrixWorld;
     m.root.updateMatrixWorld = function (force) {
@@ -190,6 +191,10 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
       // Keep the full horse and cart for longer than a single pedestrian.
       const mounted = mode === 'work' && (m.job === 13 || m.job === 14);
       const distant = remote && dist > (mounted ? 125 : 47 + c.offset * 7);
+      if (visible && low.region && c.dressedFor !== m.visitId) {
+        c.dressedFor = m.visitId;
+        low.region(islandResident(m.visitId)?.id === 'sabratha', m.dye);
+      }
       if (visible && distant) aerial.add(c, dist);
       if (!visible || distant) {
         if (m.root.visible) for (const { mark } of contacts) mark.visible = false;

@@ -70,7 +70,7 @@ export function exchange(player, cam, blocked) {
       else if (horse) {
         destination.x = Math.sign(q.x) * 2.06;
         destination.z = q.z - 1.08;
-      } else if (buying) destination.x = Math.sign(q.x) * 2.38;
+      } else if (buying && m.visitId == null) destination.x = Math.sign(q.x) * 2.38;
       else {
         const heading = p.clone().sub(destination).setY(0);
         destination.add(heading.setLength(Math.min(heading.length(), 1.06)));

@@ -1,8 +1,11 @@
+import { height, outer } from '../graphics/islandGround.js';
 import { test, expect } from 'vitest';
 import { Group, MeshStandardMaterial } from 'three';
 import { region } from '../graphics/region.js';
-import { caravanCourt, freightTrips } from '../graphics/sabrathaLife.js';
-import { islandMarkets, islandResident } from '../graphics/islandLife.js';
+import { workFor, workplaces } from '../graphics/districtWork.js';
+import { reserve } from '../graphics/rounds.js';
+import { caravanRoute, caravanCourt, freightTrips } from '../graphics/sabrathaLife.js';
+import { islandMarkets, islandResident, islandCustomer } from '../graphics/islandLife.js';
 import { pierHeight, sabrathaPort } from '../graphics/sabrathaPort.js';
 import { assignTrip } from '../graphics/westRounds.js';
 import { place } from '../graphics/life.js';
@@ -85,4 +88,59 @@ test('stable, collector and wharf give answers appropriate to their actual job',
     })[1];
     expect(offset === 11 ? town.quay : town.voices[job]).toContain(answer);
   }
+});
+
+test('harbour choices change who waits for wages, buys feed and hands over a parcel', () => {
+  const layout = Object.assign(region(), {
+    markets: [{ site: town, x: town.x, z: town.z }],
+    height,
+    outer,
+  });
+  reserve(layout);
+  layout.index();
+  for (const [i, state] of states.entries()) {
+    const market = { ...town, ...caravanCourt(state) };
+    expect(market.queue.filter((c) => c.side === 1)).toHaveLength([3, 1, 2][i]);
+    const routes = market.queue.map((_, index) => caravanRoute(market, index));
+    for (const [j, trip] of routes.entries()) {
+      const [id, x, z, , end] = trip;
+      const walker = { mode: 'walk', m: { person: identity(id), motion: {} } };
+      assignTrip(walker, trip);
+      expect(walker.m.errand[4]).toEqual(market.queue[j].wait);
+      for (let step = z; step <= end; step += 0.1) {
+        if (!layout.open(x, step)) throw Error('Blocked queue at ' + x + ',' + step);
+        expect(Math.abs(step - town.z)).toBeGreaterThan(1);
+      }
+      for (const [, x2, z2, , end2] of routes.slice(j + 1)) {
+        if (x === x2) expect(Math.max(z2 - end, z - end2)).toBeGreaterThan(1);
+      }
+    }
+    const index = market.queue.findIndex((c) => c.localWork);
+    const [, x, z] = routes[index];
+    const sender = { ...market.queue[index], x, z, village: town.id };
+    const work = workFor({});
+    work.guide = () => {};
+    work.arrived = () => {};
+    work.nearest = workplaces(layout);
+    const offer = work.offer(sender);
+    expect(offer.item).toEqual(['a loaf', 'oats', 'a jug'][i]);
+    expect(offer.goal.id).toBe(town.start + [3, 1, 1][i]);
+    expect(work.take(offer)).toBe(true);
+    expect(work.deliver(offer, town.start)).toBe(false);
+    expect(work.deliver(offer, offer.goal.id)).toBe(true);
+    expect(work.completed(sender)).toBe(true);
+    expect(work.offer(sender)).toBeUndefined();
+    expect(work.coins).toBe(6);
+  }
+});
+test('a returning player gets a personal reply from the same customer after delivery', () => {
+  const line = dialogue(14, district);
+  const index = town.queue.findIndex((c) => c.localWork);
+  const id = town.start + 16 + index;
+  const sender = islandCustomer(id);
+  expect(sender).toBe(town.queue[index]);
+  const ctx = { x: sender.x, z: sender.z, mode: 'walk' };
+  expect(line(id, 'ask', 1, 'day', ctx)[1]).toBe(sender.reply);
+  expect(line(id, 'ask', 6, 'day', { ...ctx, done: true })[1]).toBe(sender.thanks);
+  expect(town.news).toContain(line(id, 'ask', 10, 'day', { ...ctx, done: true })[1]);
 });

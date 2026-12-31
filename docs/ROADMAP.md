@@ -5,6 +5,8 @@
 - [x] Connect the exchange to the freight pier on the existing island. Keep shoreline and roads aligned at each zoom.
 - [x] Give the dry coast its own gardens, rooflines, work clothes, stalls and freight schedules.
 - [x] Show how paying guards first, accepting Elena’s grain contract and paying remaining wages affect trade.
+- [x] Carry local roofs, date gardens and fitted work clothing through the map and live survey at their visible scales.
+- [x] Change market queues, delivery requests and follow-up dialogue with the port's wages and shipping terms.
 - [ ] Connect these preview choices to a persistent campaign ledger when campaign work resumes.
 
 ## Eastern road graphics preview

@@ -150,12 +150,41 @@ Test swept routes for carts and people against every new object, including tempo
 Use one deck height for collision, cargo, people and planks. Rebuild the three atlas images
 with `python3 scripts/graphics/atlas.py` after changing the layout.
 
+### Keeping a place recognizable at every distance
+
+Use the street model as the source of dimensions and colour. In Sabratha, `sabrathaStyle`,
+`sabrathaWall` and `terraceStone` supply the flat roofs and parapets for both buildings
+and the atlas. Draw warehouse vaults along the plot's own axis. Sample `aridity` and
+`irrigated` from `desert.js` in island coordinates. Compare the gardens, pier and city
+boundary in the Tab map and the live V survey. Fade fine sand ripples before they form
+repeating stripes overhead. Check the same boundary on the return flight.
+
+Fit headwear to the rig before creating its compact mesh. Pass the measured crown
+and colour to `aerialCrowd`. A distant carrier has room for eight parts including the load.
+Keep a single instanced draw. When a shared visitor changes towns, restore the original
+material and compact vertex colours before using another region's dyes. Verify a round
+trip with the same rig. Keep staff identity and clothing stable during a change of shift.
+
+In `flight.cjs`, compare Aulon and Sabratha at market, rooftop and district heights.
+Check both directions of the transition to the 19.25 metre tactical view. Inspect workers
+in motion, terrace edges, canopy supports and ground patterns at native resolution.
+A moving bone count alone cannot establish that clothes fit or roofs stay in place.
+
+### Checking the local economy
+
 Open `/graphics?place=sabratha&as=Darian`. Under Harbour accounts pay the guards,
 accept Elena’s offer, then settle wages. Also test accepting her offer directly.
 Each choice reloads the preview and resets the bag. An active delivery blocks the change.
 Compare the same view at each stage. Check shops, warehouse seals, goods, freight shifts,
 ship traffic and dialogue. Expect two porters, a lone watch, then one porter and the watch.
 Keep the same faces and walking speeds as shifts change. Confirm both market and pier spawns.
+In the square, verify that people wait near the pay desk during the strike and shift toward
+grain on reopening. Follow the water jug to the stable, the bread to the collector during
+the strike and the oats to the stable after reopening. Check refusal at the wrong recipient,
+one payment for each completed job and the sender's response when you return.
+For a street pickup, measure the player approach relative to the sender in `exchange.js`.
+Only fixed counters use a counter offset. Test both pickup and delivery far from the world origin.
+Check the actual handoff in Chrome since a mocked transfer skips the approach and arm motion.
 
 Run `npm run build`, `node_modules/.bin/vitest run tests/graphics*.test.ts`,
 the Chrome suite in `tests/browser/graphics.spec.ts` and the flight check below.
@@ -164,6 +193,7 @@ Use a single active browser for timing.
 ```sh
 node scripts/graphics/flight.cjs http://127.0.0.1:5972/graphics/ /tmp/graphics-flight
 node scripts/graphics/harbour.cjs http://127.0.0.1:5972/graphics/ /tmp/graphics-harbour
+node scripts/graphics/handoff.cjs http://127.0.0.1:5972/graphics/ /tmp/graphics-handoff
 ```
 
 Reject frozen steps, 95th percentile frame times above 34 ms or any step above 50 ms.

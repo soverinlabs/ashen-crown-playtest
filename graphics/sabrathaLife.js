@@ -3,6 +3,20 @@
 const conditions = {
   prosperous: {
     loads: 3,
+    queue: [
+      [-1, -7.2, -3.15, 3.3, 'I’m checking the buckles before we hitch the next team.'],
+      [-1, 1.35, 6, 2.8, 'We’ve got two teams to feed and only one scoop between us.'],
+      [1, -7.1, -1.35, 4.4, 'I need a receipt for every cart before it leaves the square.'],
+      [1, 2.4, 7.1, 3.6, 'The drivers keep bringing back cracked jugs. I check the handles now.'],
+    ],
+    sender: 3,
+    errand: [
+      14,
+      'a jug',
+      'The stable hand needs water to wash grit off the harness. Can you take this jug across?',
+      'Thanks. Now I can clean the straps before they go on the horse.',
+    ],
+    thanks: 'The stable hand got the water. That saves me a trip across the square.',
     shifts: [
       [25, 2, 1.26],
       [29, 11, -1.37],
@@ -21,6 +35,32 @@ const conditions = {
   },
   crisis: {
     loads: 1,
+    queue: [
+      [-1, -6, -3.15, 8, 'If the crews walk out for another night, we’ll have to sell a horse.'],
+      [
+        1,
+        -4.8,
+        -3.3,
+        11,
+        'I’m holding a place in line for my brother. He worked the last crossing.',
+      ],
+      [
+        1,
+        -7.1,
+        -5.95,
+        13,
+        'The collector paid the guards first. We want to know when our turn comes.',
+      ],
+      [1, 1.35, 2.9, 5, 'The people waiting for pay ran out of water. I’m collecting empty jugs.'],
+    ],
+    sender: 0,
+    errand: [
+      19,
+      'a loaf',
+      'Take this bread to the collector. He can split it between the families waiting for pay.',
+      'I’ll cut a slice for each family. They’ve been here since dawn.',
+    ],
+    thanks: 'They shared the bread. We’re still waiting for our wages.',
     shifts: [
       [57, 14, 0.92],
       [68, 31, -0.96],
@@ -43,6 +83,32 @@ const conditions = {
   },
   recovery: {
     loads: 2,
+    queue: [
+      [-1, -6, -2.8, 4, 'I’m saving a fresh team for Elena’s grain cart.'],
+      [-1, 4.9, 6.15, 7.5, 'The big sacks go on the ship. We keep the small ones for the horses.'],
+      [
+        1,
+        -7.1,
+        -1.35,
+        6,
+        'The first crew got paid. My brother’s crew has to wait until the grain sells.',
+      ],
+      [
+        -1,
+        1.35,
+        3.65,
+        6.2,
+        'I came for water, but the grain drivers need help sorting these sacks.',
+      ],
+    ],
+    sender: 1,
+    errand: [
+      14,
+      'oats',
+      'Can you take these oats to the stable hand? Elena’s team needs feeding before it leaves.',
+      'That’s the last of the feed we need for the grain run.',
+    ],
+    thanks: 'Thanks for taking the oats. There’s enough here for the next team too.',
     shifts: [
       [38, 5, 1.12],
       [45, 17, -1.21],
@@ -62,9 +128,20 @@ const conditions = {
   },
 };
 
+// Reserve the same market aisles in all three conditions. Only the people
+// using them change position, keeping road traffic and rig allocation stable.
 export function caravanCourt(state) {
   const { loads, shifts, news, cargo, stable, tax, quay } = conditions[state];
+  const { queue, sender, errand, thanks } = conditions[state];
   return {
+    queue: queue.map(([side, from, to, wait, reply], i) => ({
+      side,
+      from,
+      to,
+      wait,
+      reply,
+      ...(i === sender ? { localWork: [errand], thanks } : {}),
+    })),
     news,
     cargo,
     shifts,
@@ -102,6 +179,12 @@ export function caravanCourt(state) {
       ],
     ],
   };
+}
+
+export function caravanRoute(town, index) {
+  const { side, from, to, wait } = town.queue[index];
+  const x = town.x + side * 3;
+  return [town.start + 16 + index, x, town.z + from, x, town.z + to, side, , , , wait];
 }
 
 export function freightTrips(start, state) {

@@ -1,4 +1,4 @@
-import { islandResident } from './islandLife.js';
+import { islandCustomer, islandResident } from './islandLife.js';
 import { workFor, senderKind } from './districtWork.js';
 import { dialogue } from './dialogue.js';
 import { browse } from '../src/frontier/flow/counter.ts';
@@ -125,6 +125,7 @@ export function visits(
       exchange ??
       line(target.id, event, time, weather, {
         stock: counterparts[target.id],
+        done: work.completed(islandCustomer(target.id)),
         job: target.m.job,
         mode: target.mode,
         grip: target.m.motion.route?.grip,
@@ -161,6 +162,7 @@ export function visits(
       return;
     }
     const { m, id } = target;
+    const customer = islandCustomer(id);
     const item = stock.get(id);
     const choices = [];
     if (item) {
@@ -234,8 +236,8 @@ export function visits(
         district &&
         target.mode === 'work' &&
         (local ? m.job === 6 && 'fisher' : senderKind(m.job, m.root.position.z));
-      if (kind) {
-        if (local)
+      if (kind || customer?.localWork) {
+        if (kind && local)
           target.localWork = [
             [
               7,
@@ -245,19 +247,34 @@ export function visits(
             ],
           ];
         const offer = work.offer(
-          Object.assign(target, {
-            kind,
-            village: local?.id,
-            x: m.root.position.x,
-            z: m.root.position.z,
-          }),
+          customer ??
+            Object.assign(target, {
+              kind,
+              village: local?.id,
+              x: m.root.position.x,
+              z: m.root.position.z,
+            }),
         );
         if (offer)
           choices.push({
             label:
               'Take ' + offer.item + ' to the ' + offer.goal.name.toLowerCase() + ' · Earn 1 gold',
             detail: offer.reason,
-            confirm: () => work.take(offer),
+            confirm: () => {
+              if (!customer) return work.take(offer);
+              transfer.start(
+                m,
+                offer.item,
+                (model) => {
+                  if (work.take(offer))
+                    say('collect', 'Delivery · ' + offer.item, model, offer.item, [
+                      'Where should I take this?',
+                      offer.reason,
+                    ]);
+                },
+                true,
+              );
+            },
           });
       }
       const need = wants.get(id);
@@ -323,7 +340,9 @@ export function visits(
       choices.push({ label: 'Ask about work', confirm: ask });
     }
     panel = browse(
-      stalls[id] || district?.[m.job]?.[0] || 'On the waterfront',
+      customer
+        ? 'Sabratha · Caravan yard'
+        : stalls[id] || district?.[m.job]?.[0] || 'On the waterfront',
       work.coins,
       choices,
       [...pack, ...(work.active ? ['Delivery · ' + work.active.item] : [])].join(', ') ||
@@ -392,6 +411,7 @@ export function visits(
     action.hidden = !target;
     if (!target) return;
     const item = stock.get(target.id);
+    const customer = islandCustomer(target.id);
     const label = target.update
       ? (pack.has('an apple') || pack.has('oats') ? 'Feed ' : 'Pet ') + target.name
       : item
@@ -400,13 +420,15 @@ export function visits(
           : 'Buy ' + item + ' · 1 gold'
         : work.active?.goal.id === target.id
           ? 'Deliver ' + work.active.item
-          : district && target.mode === 'work' && target.m.job === 7 && !work.sail
-            ? 'Talk or buy a sail'
-            : wants.has(target.id)
-              ? 'Talk or trade'
-              : canShare(target)
-                ? 'Share bread'
-                : 'Ask about work';
+          : customer?.localWork && !work.active && !work.completed(customer)
+            ? 'Help with a delivery'
+            : district && target.mode === 'work' && target.m.job === 7 && !work.sail
+              ? 'Talk or buy a sail'
+              : wants.has(target.id)
+                ? 'Talk or trade'
+                : canShare(target)
+                  ? 'Share bread'
+                  : 'Ask about work';
     const text = (touch ? '' : 'E  ·  ') + label;
     if (action.textContent !== text) action.textContent = text;
   }

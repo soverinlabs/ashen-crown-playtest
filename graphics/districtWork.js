@@ -157,6 +157,9 @@ function createWork() {
     coins: 5,
     sail: false,
     active: null,
+    completed(sender) {
+      return done.has(sender);
+    },
     offer(sender) {
       const rural = sender.z > start && sender.z < end;
       const kind =

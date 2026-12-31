@@ -11,7 +11,10 @@ from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 
 scene = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', """
+import {gzipSync} from 'node:zlib';
 import {region,coast,piers} from './graphics/region.js';
+import {aridity,irrigated} from './graphics/desert.js';
+import {sabrathaWall,sabrathaStyle,terraceStone} from './graphics/sabrathaHouse.js';
 import {wharf} from './graphics/sabrathaPort.js';
 piers.push([wharf.x,wharf.z-32,6,64]);
 import {scale,zMin,zMax,west} from './graphics/corridor.js';
@@ -24,7 +27,24 @@ roads.push(...arteries,...towns.roads);
 plots.push(...towns.plots);
 if(!sites.every(s=>towns.plots.some(p=>p.village===s.id))) throw Error('Incomplete island foundations');
 for(let z=zMin;z<=zMax;z++)bank.push([coast(z),z,west(z)]);
-console.log(JSON.stringify({roads,plots,scale,bank,piers,sites,hamlets}));
+const climate = Buffer.alloc(3360*1920*2);
+const town = sites.find(s=>s.id==='sabratha');
+for(let j=0;j<1920;j++) {
+  const z=(j/3-434)/scale-44;
+  if(Math.abs(z-town.z)>550)continue;
+  for(let i=0;i<3360;i++) {
+    const x=(i/3-602)/scale+42;
+    if(Math.abs(x-town.x)>550)continue;
+    const a=(j*3360+i)*2;
+    climate[a]=Math.round(aridity(x,z)*255);
+    climate[a+1]=Math.round(irrigated(x,z)*255);
+  }
+}
+for(const p of plots) if(p.village==='sabratha') {
+  const id=sabrathaStyle(p);
+  p.terrace=[terraceStone[id],sabrathaWall(p.kind,id)];
+}
+console.log(JSON.stringify({climate:gzipSync(climate).toString('base64'),roads,plots,scale,bank,piers,sites,hamlets}));
 """]))
 scale = scene['scale']
 with open('docs/island-routes.json') as f:
@@ -80,6 +100,11 @@ h = np.maximum(h, 0)
 y, x = np.ogrid[:1920, :3360]
 n = noise(11)*.48 + noise(37)*.32 + noise(134)*.24 + noise(480)*.14
 dry = clamp((x-2240)/270+n*.16)*clamp((y-862)/205+n*.15)
+# Sample the same basin and irrigated plots as the live terrain shader.
+climate = np.frombuffer(gzip.decompress(base64.b64decode(scene.pop('climate'))),
+                        'uint8').reshape(1920,3360,2)
+basin, garden = climate.transpose(2,0,1).astype('f') / 255
+assert basin[403*3,880*3] == 1 and garden.max() == 1
 snow = clamp((h-195)/67+n*.37)
 woods = clamp(.38+noise(17)*.36+n*.4+noise(5)*.16-h*.002)*(1-dry)*(1-snow)
 # Match woodland breaks along the live western perimeter.
@@ -92,7 +117,9 @@ west += (nd.zoom(field[:,:,1].astype('f'),1.5,order=1)/255-west)*blend
 woods[pads] *= .2
 base = mix([91, 127, 77], [183, 165, 92], clamp(.42+n*.53))
 base = mix(base, [36, 81, 59], woods)
+dry = np.maximum(dry, basin)
 base = mix(base, [218, 167, 100], dry)
+base = mix(base, [99,129,59], garden)
 shade = 0
 for radius, gain in [(1, .53), (4, .3), (13, .17)]:
     dy, dx = np.gradient(nd.gaussian_filter(h, radius))
@@ -138,17 +165,28 @@ for lane in routes['roads']:
                 v = b*6-t*math.sin(angle)+r*math.cos(angle)
                 poly = quad(u,v,10,rand.uniform(25,45),angle)
                 if dry_land(poly) and h[int(v/2),int(u/2)] < 135:
-                    pen.polygon(poly,rand.choice([(200,161,65,133),(146,155,58,143),
-                                                  (104,112,50,132),(177,113,60,124)]))
+                    color = rand.choice([(200,161,65,133),(146,155,58,143),
+                                                  (104,112,50,132),(177,113,60,124)])
+                    if basin[int(v/2),int(u/2)]:
+                        continue
+                    pen.polygon(poly,color)
                     pen.line(poly[1:3],(45,64,35,124))
 # A directional shadow and sunlit shoulder remain legible after mip filtering.
-trees = land & (rng.random(land.shape)<woods*.16)
-for j,i in zip(*np.nonzero(trees)):
+# Keep the existing random sequence outside the basin when gardens change.
+sample = rng.random(land.shape)
+trees = land & (sample < woods*.16)
+palms = land & (sample < garden*.128)
+palm_rng = random.Random(403)
+for j,i in zip(*np.nonzero(trees | palms)):
     u,v = int(i)*2,int(j)*2
-    r = rand.uniform(1.6,4.3)
+    stream = rand if trees[j,i] else palm_rng
+    r = stream.uniform(1.6,4.3)
+    green = stream.randrange(127,170)
+    if basin[j,i] and not palms[j,i]:
+        continue
     pen.ellipse((u-r*.5,v-r*.3,u+r*1.9,v+r*1.7),(11,30,35,122))
     pen.ellipse((u-r,v-r,u+r,v+r),(32,74,49,188))
-    pen.ellipse((u-r,v-r,u+r*.3,v+r*.15),(114,rand.randrange(127,170),75,150))
+    pen.ellipse((u-r,v-r,u+r*.3,v+r*.15),(114,green,75,150))
 
 
 def road(points, width):
@@ -167,12 +205,16 @@ im.paste(before_roads, mask=water)
 del before_roads, water
 
 
-def roof(poly):
+def roof(poly, terrace):
+    dark = rand.choice([(137,66,42),(110,76,60),(89,80,72)])
+    light = rand.choice([(216,148,90),(201,111,64),(175,142,105)])
     a,b,c,d = poly
     pen.polygon([(u+3,v+3) for u,v in poly],(17,26,32,166))
-    pen.polygon(poly,rand.choice([(137,66,42),(110,76,60),(89,80,72)]))
+    if terrace:
+        return
+    pen.polygon(poly,dark)
     pen.polygon([a,b,((b[0]+c[0])/2,(b[1]+c[1])/2),((a[0]+d[0])/2,(a[1]+d[1])/2)],
-                rand.choice([(216,148,90),(201,111,64),(175,142,105)]))
+                light)
     pen.line([a,b],(246,206,152,171))
 
 
@@ -180,7 +222,18 @@ def roof(poly):
 for x,z,w,d in scene['piers']:
     pen.polygon(quad(*project(x,z),w*scale*6,d*scale*6,0),(160,123,86))
 for p in scene['plots']:
-    roof(quad(*project(p['x'],p['z']),p['w']*scale*6,p['d']*scale*6,p['yaw']))
+    poly = quad(*project(p['x'],p['z']),p['w']*scale*6,p['d']*scale*6,p['yaw'])
+    roof(poly, 'terrace' in p)
+    if 'terrace' not in p:
+        continue
+    floor, wall = [tuple(c.to_bytes(3,'big')) for c in p['terrace']]
+    pen.polygon(poly,floor,outline=wall)
+    pen.line(poly[:2],(248,223,176))
+    if p['kind'] == 'warehouse':
+        a,b,c,d = poly
+        for t in (.33,.67):
+            pen.line([(u+t*(x-u),v+t*(y-v)) for (u,v),(x,y) in [(a,b),(d,c)]],(248,223,176))
+assert any('terrace' in p for p in scene['plots'])
 assert len(scene['plots']) > 150 and abs(math.hypot(58,62)/scale-700)<.001
 im.save('graphics/atlas.webp',quality=88)
 im.resize((3360,1920), Image.Resampling.LANCZOS).save('graphics/atlas-flight.webp',quality=90)

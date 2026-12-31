@@ -1,3 +1,4 @@
+import { caravanDyes } from '../sabrathaLife.js';
 import * as T from 'three';
 import { MeshoptSimplifier as simplify } from 'three/addons/libs/meshopt_simplifier.module.js';
 const pixels = new WeakMap(),
@@ -14,7 +15,18 @@ function read(tex) {
   }
   return pixels.get(tex.image);
 }
-export async function compact(actor) {
+// The western pool reuses the same fitted rig for different street residents.
+// Record only fabric spans, never the face, metalwork or leather. Returning to
+// the original route restores the original RGBs exactly, without another rig.
+const courtDyes = {
+  ...caravanDyes,
+  9: ['793753', 'da9753'],
+  13: ['c39056', '33505e'],
+  15: ['2f5160', 'c4834e'],
+  17: ['ac5237', 'e7c182'],
+  23: ['245e65', 'd89d5a'],
+};
+export async function compact(actor, pooledJob) {
   await simplify.ready;
   const parts = [],
     index = [],
@@ -28,6 +40,13 @@ export async function compact(actor) {
   actor.traverse((m) => {
     if (m.isSkinnedMesh) parts.push(m);
   });
+  const palette = courtDyes[pooledJob]?.map((hex) => {
+    // Keep different dye lots within a trade. A given rig always returns
+    // with the same colours, even after a change of route or camera.
+    const v = (((actor.userData.faceId + 37) * 73) % 103) / 103 - 0.5;
+    return new T.Color('#' + hex).offsetHSL(0.052 * v, 0, 0.096 * v);
+  });
+  const fabric = [];
   const ref = parts[0];
   for (const m of parts) {
     if (
@@ -54,6 +73,7 @@ export async function compact(actor) {
       );
       reduced.set(g.index, idx);
     }
+    const start = color.length;
     const map = new Map();
     tex?.updateMatrix();
     for (const i of reduced.get(g.index)) {
@@ -87,6 +107,19 @@ export async function compact(actor) {
       }
       index.push(map.get(i));
     }
+    if (palette && /coat$|tunic$|linen$/.test(m.material.name)) {
+      const trim = m.material.name.endsWith('linen');
+      const local = palette[trim ? 1 : 0].clone().multiplyScalar(trim ? 1.29 : 1.62 * 1.08);
+      const home = m.material.color.clone();
+      const src = new Float32Array(color.slice(start));
+      const dst = src.slice();
+      for (let i = 0; i < dst.length; i += 3) {
+        dst[i] *= local.r / home.r;
+        dst[i + 1] *= local.g / home.g;
+        dst[i + 2] *= local.b / home.b;
+      }
+      fabric.push({ start, src, dst, home, local, mat: m.material });
+    }
   }
   const g = new T.BufferGeometry();
   for (const [key, arr] of Object.entries({ position, normal, skinIndex, skinWeight, color })) {
@@ -108,8 +141,24 @@ export async function compact(actor) {
     mesh.frustumCulled = true;
   }
   low.visible = false;
-  return (far) => {
+  const show = (far) => {
     for (const m of parts) m.visible = !far;
     low.visible = far;
   };
+  if (fabric.length) {
+    let active = false;
+    const home = new T.Color(actor.userData.dye);
+    const local = palette[0];
+    show.region = (here, dye) => {
+      if (active === here) return;
+      active = here;
+      dye.copy(here ? local : home);
+      for (const f of fabric) {
+        f.mat.color.copy(here ? f.local : f.home);
+        g.attributes.color.array.set(here ? f.dst : f.src, f.start);
+      }
+      g.attributes.color.needsUpdate = true;
+    };
+  }
+  return show;
 }
