@@ -69,9 +69,21 @@ const { chromium } = require('playwright');
       });
       await p.waitForTimeout(1350);
       await shot(id + '-ship');
-      if (i < 3)
+      await p.evaluate(() => {
+        traveller.position.set(2216, 1.34, -553);
+        cam.rotation.set(-0.18, 0, 0, 'YXZ');
+      });
+      await p.waitForTimeout(1200);
+      await shot(id + '-work');
+      await p.evaluate(() => {
+        traveller.position.set(2334, 0, -300);
+        cam.rotation.set(-0.16, -1.57, 0, 'YXZ');
+      });
+      await p.waitForTimeout(900);
+      await shot(id + '-shops');
+      if (i === 3)
         await p.evaluate(() => {
-          traveller.position.set(2334, 0, -300);
+          traveller.position.set(2216, 1.34, -591);
           cam.rotation.set(-0.18, 0, 0, 'YXZ');
         });
       await p.waitForTimeout(700);
