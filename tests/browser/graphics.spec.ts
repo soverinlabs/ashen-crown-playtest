@@ -248,9 +248,10 @@ test('district walk offers five leads and directions to Customs', async ({ page 
   await page.keyboard.press('Tab');
   const route = page.locator('#district-trace');
   await expect(route).toBeVisible();
-  expect(await route.evaluate((el) => (el as SVGPolylineElement).getTotalLength())).toBeGreaterThan(
-    900,
-  );
+  // The road bends around working yards between centres 700 m apart.
+  const roadLength = await route.evaluate((el) => (el as SVGPolylineElement).getTotalLength());
+  expect(roadLength).toBeGreaterThan(700);
+  expect(roadLength).toBeLessThan(900);
   await page.getByRole('button', { name: 'South Docks', exact: true }).click();
   await expect(page.locator('#street-sheet .lanes')).toBeVisible();
   await expect(page.locator('#district-goal')).toBeInViewport();
@@ -270,18 +271,22 @@ test('district walk offers five leads and directions to Customs', async ({ page 
   await page.keyboard.press('v');
   const survey = page.locator('#survey');
   await expect(survey).toBeVisible();
+  await survey.locator('nav').getByText('Island').click();
+  await expect.poll(async () => (await pose()).y).toBeGreaterThan(4500);
+  await expect(page.locator('svg[aria-label="Ardea"]')).toBeVisible();
+  expect((await pose()).actor).toEqual(initial.actor);
   await survey.locator('nav').getByText('West').click();
   for (const name of ['Tarentum', 'Olive Groves', 'Grain Exchange', 'Potters’ Quarter']) {
     await expect(survey.locator('.live-pin').getByText(name)).toBeInViewport();
   }
   await survey.locator('.live-pin').getByText('Tarentum').click();
-  await expect.poll(async () => (await pose()).x).toBeLessThan(-3500);
+  await expect.poll(async () => (await pose()).x).toBeLessThan(-2450);
   await expect.poll(async () => (await pose()).y).toBeLessThan(65);
   expect((await pose()).actor).toEqual(initial.actor);
   await survey.locator('nav').getByText('Region').click();
-  await expect.poll(async () => (await pose()).y).toBeGreaterThan(1100);
+  await expect.poll(async () => (await pose()).y).toBeGreaterThan(900);
   await survey.locator('.live-pin').getByText('South Docks').click();
-  await expect.poll(async () => (await pose()).z).toBeGreaterThan(660);
+  await expect.poll(async () => (await pose()).z).toBeGreaterThan(460);
   await expect.poll(async () => (await pose()).y).toBeLessThan(100);
   await page.mouse.move(400, 300);
   await page.mouse.wheel(0, -150);

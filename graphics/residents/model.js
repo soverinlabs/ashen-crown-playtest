@@ -21,7 +21,7 @@ export async function loadBase(base) {
     );
   return cache.get(url);
 }
-export async function make(id, job = people[id].job, withWork = true) {
+export async function make(id, job = people[id].job, withWork = true, style) {
   const person = people[id],
     { base, scale, width, height, phase, tempo } = person;
   const root = new T.Group(),
@@ -30,7 +30,7 @@ export async function make(id, job = people[id].job, withWork = true) {
   root.add(travel);
   travel.add(actor);
   (await import('./identity.js')).personalize(actor, id, base);
-  await dress(actor, id, base, job);
+  await dress(actor, id, base, job, style);
   await (await import('./final/finish.js')).finish(actor, id, base, job);
   actor.traverse((m) => {
     if (!m.isMesh) return;

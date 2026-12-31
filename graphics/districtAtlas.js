@@ -1,8 +1,8 @@
 import hinterland from './hinterland.webp';
-import preview from '../docs/island-preview.webp';
-import relief from '../docs/island.webp';
+import preview from './atlas-preview.webp';
+import relief from './atlas.webp';
 import { scale, zMin, zMax, west } from './corridor.js';
-import survey from './atlas.webp';
+import { westBounds } from './westGeo.js';
 
 // Same published survey as src/frontier/flow/island.ts. Copy the coordinates
 // here to keep the campaign WebGPU renderer out of the graphics preview.
@@ -55,7 +55,6 @@ export function atlas(streets) {
   return `<svg id="atlas" viewBox="0 0 1120 640" aria-label="Ardea island and street map">
     <image width="1120" height="640" href="${preview}"/>
     <image id="atlas-relief" width="1120" height="640"/>
-    <image x="520" y="399" width="118" height="123" href="${survey}"/>
     <g id="street-sheet" transform="translate(${u} ${v}) scale(${scale})">${streets}</g>
     <g class="waters">
       <g transform="translate(1036 86)" fill="none" stroke="#dcc59a" stroke-width=".85">
@@ -209,7 +208,6 @@ export function horizon(visit) {
     <g>
       <image width="1120" height="640" href="${preview}"/>
       <image width="1120" height="640"/>
-      <image x="520" y="399" width="118" height="123" href="${survey}"/>
     </g>`;
   const sheet = layer.firstElementChild;
   const detail = sheet.children[1];
@@ -253,16 +251,6 @@ export function horizon(visit) {
     }
     if (!detail.hasAttribute('href')) {
       detail.setAttribute('href', relief);
-      // The survey leaves the playable corridor clear for the street plan.
-      // Reuse only its roads, coast, piers and plots, without IDs or labels.
-      const streets = document.getElementById('street-sheet');
-      if (streets) {
-        const plan = streets.cloneNode(false);
-        plan.removeAttribute('id');
-        for (const shape of streets.querySelectorAll('polyline,rect,circle'))
-          plan.append(shape.cloneNode(false));
-        sheet.append(plan);
-      }
     }
     layer.style.display = 'block';
     layer.style.opacity = String(opacity);
@@ -316,15 +304,17 @@ export async function surroundings(layout) {
   g.setTransform(0.5, 0, 0, 0.5, 2948, 874);
   g.globalCompositeOperation = 'destination-out';
   g.beginPath();
-  g.moveTo(-4050, -970);
-  g.lineTo(west(zMin), -970);
-  for (let z = zMin - 100; z <= zMax + 100; z += 2)
-    g.lineTo(layout.coast(Math.max(zMin, Math.min(zMax, z))) + 113, z);
-  g.lineTo(west(zMax), 1240);
-  g.lineTo(-4050, 1240);
+  const { left, top, bottom } = westBounds;
+  g.moveTo(left + 40, top + 40);
+  g.lineTo(west(zMin) - 75, top + 40);
+  g.lineTo(west(zMin) - 60, zMin - 75);
+  for (let z = zMin - 50; z <= zMax + 50; z += 2)
+    g.lineTo(layout.coast(Math.max(zMin, Math.min(zMax, z))) + 77, z);
+  g.lineTo(west(zMax) - 30, zMax + 48);
+  g.lineTo(west(zMax) - 215, bottom - 70);
+  g.lineTo(left + 40, bottom - 70);
   g.closePath();
-  g.filter = 'blur(13px)';
-  g.fill();
+  g.filter = 'blur(23px)';
   g.fill();
   return canvas;
 }

@@ -7,30 +7,30 @@ import {
   CanvasTexture,
   SRGBColorSpace,
 } from 'three';
-import { axis, scale, dx, dz } from './corridor.js';
+import { axis, clusters, scale, dx, dz } from './corridor.js';
 import { horizon, project, surroundings } from './districtAtlas.js';
 
-import { westSites, elevation } from './westGeo.js';
+import { westSites, westBounds, elevation } from './westGeo.js';
 const [u, v] = project(0, 0);
 const island = [(560 - u) / scale, (320 - v) / scale];
 const places = [
   ['Aulon', -3, -34],
-  ['Orchard Lane', axis(150), 150],
-  ['Sawyers’ Green', axis(340), 340],
-  ['Vineyard Rise', axis(530), 530],
+  ['Orchard Lane', axis(clusters[0]), clusters[0]],
+  ['Sawyers’ Green', axis(clusters[1]), clusters[1]],
+  ['Vineyard Rise', axis(clusters[2]), clusters[2]],
   ['South Docks', dx - 44, dz + 84],
   ...westSites,
 ];
 const limit = (x, z, layout) => {
-  z = M.clamp(z, -850, 1080);
-  return [M.clamp(x, -3950, layout.coast(Math.max(-110, z)) + 29), z];
+  z = M.clamp(z, westBounds.top, westBounds.bottom);
+  return [M.clamp(x, westBounds.left, layout.coast(Math.max(-110, z)) + 29), z];
 };
 export async function survey(scene, cam, layout, player, follow, area, canvas, stop) {
   const texture = new CanvasTexture(await surroundings(layout));
   texture.colorSpace = SRGBColorSpace;
   const border = new Mesh(
     new PlaneGeometry(8192, 4096),
-    new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, fog: false }),
+    new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, depthTest:false, fog: false }),
   );
   border.rotation.x = -Math.PI / 2;
   border.position.set(-1800, 0.01, 300);
@@ -43,8 +43,8 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
     focus = new Vector3(),
     pin = new Vector3();
   const span = 2 * Math.tan(M.degToRad(cam.fov / 2));
-  const overview = () => Math.max(1550, 3100 / cam.aspect / span);
-  const maximum = () => Math.max(8100, 13600 / cam.aspect);
+  const overview = () => Math.max(1100, 2240 / cam.aspect / span);
+  const maximum = () => Math.max(640, 1120 / cam.aspect) / (scale * span);
   const controls = document.querySelector('#district-controls');
   controls.insertAdjacentHTML('beforeend', '<button id="fly">Live view · V</button>');
   const hud = document.createElement('section');
@@ -144,8 +144,8 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
     }
     returning = false;
   }
-  let originX = -298,
-    originZ = 307;
+  let originX = (dx - 2) / 2,
+    originZ = (dz + 50) / 2;
   function constrain() {
     const blend = M.smoothstep(goal, overview(), maximum());
     if (goal > overview()) {
@@ -192,8 +192,8 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
   into.onclick = () => zoom(1 / 1.65);
   city.onclick = () => pins[0].click();
   docks.onclick = () => pins[4].click();
-  region.onclick = () => fly(-298, 307, Math.max(1300, 1120 / cam.aspect));
-  western.onclick = () => fly(-2230, 38, overview());
+  region.onclick = () => fly((dx - 2) / 2, (dz + 50) / 2, Math.max(920, 820 / cam.aspect));
+  western.onclick = () => fly(-1555, 14, overview());
   all.onclick = () => fly(...island, maximum());
   canvas.addEventListener(
     'wheel',
@@ -317,7 +317,7 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
       settle: 0,
       stride: 1,
     });
-    const y = Math.min(Math.max(1750, overview() + 470), h);
+    const y = h;
     const lift = Math.max(
       M.smoothstep(y, 0, 16),
       M.smoothstep(Math.hypot(x - pos.x, z - pos.z), 0, 5),
@@ -354,8 +354,8 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
     cam.updateMatrixWorld();
     const alpha = M.smoothstep(h, overview(), Math.max(1750, overview() + 470));
     border.visible = y > 135 && alpha < 1;
-    border.material.opacity = M.smoothstep(y, 135, 335);
-    sheet(x, z, h * span, alpha);
+    border.material.opacity = M.smoothstep(y, 135, 235);
+    sheet(x, z, (h + 1.25) * span, alpha);
     places.forEach(([, a, b], i) => {
       const el = pins[i];
       pin.set(a, 0, b).project(cam);

@@ -1,6 +1,6 @@
 import { westSites } from './westGeo.js';
 import { survey } from './survey.js';
-import { move, axis as roadX } from './corridor.js';
+import { move, clusters, axis as roadX } from './corridor.js';
 import { pitch as streetPitch } from './boom.js';
 import { lead } from './leads.js';
 import { region } from './region.js';
@@ -173,15 +173,6 @@ const sea = new Water(layout ? seaGrid() : new T.PlaneGeometry(220, 170, 285, 22
   fog: true,
 });
 sea.material.uniforms.size.value = 15.8;
-sea.material.vertexShader = sea.material.vertexShader
-  .replace(
-    'worldPosition = mirrorCoord.xyzw;',
-    `
- vec2 q=mirrorCoord.xz;
- mirrorCoord.y += .057*sin(.74*q.x+q.y*.38+time*1.28)+.031*cos(q.y*1.7-q.x*.32-time*1.82);
- worldPosition=mirrorCoord;`,
-  )
-  .replace('modelViewMatrix * vec4( position, 1.0 )', 'viewMatrix * worldPosition');
 // The hull and quay shelter the water from the sky.
 tide(sea, !!layout);
 sea.rotation.x = -Math.PI / 2;
@@ -387,7 +378,7 @@ if (layout) {
   for (const [x, z, yaw] of [
     [-55, 17, 2.2],
     [...move(-44, 84), -1.57],
-    [roadX(340), 340, 2.35],
+    [roadX(clusters[1]), clusters[1], 2.35],
     [67, -44, 1.57],
   ]) {
     cam.position.set(x, 2, z);

@@ -3,7 +3,7 @@ import { dx, dz, start, end, west, move, elevation } from './corridor.js';
 import { gangways, berths } from './boarding.js';
 import * as T from 'three';
 import { doorOffset } from './blocks.js';
-import { shore, piers } from './region.js';
+import { shore, piers, aulonPaving } from './region.js';
 
 // Two road masks share the survey coordinates with the pocket map. Ground
 // uses metre-space UVs, including in narrow yards and at diagonal verges.
@@ -34,8 +34,12 @@ function sheet(layout, shade, western) {
   if (!shade) {
     if (!western) {
       g.fillStyle = '#f00';
-      g.fillRect(-34, -102, 120, 79);
-      g.fillRect(74, -73, 19, 42);
+      for (const polygon of aulonPaving) {
+        g.beginPath();
+        for (const [x, z] of polygon) g.lineTo(x, z);
+        g.closePath();
+        g.fill();
+      }
       g.fillRect(-116 + dx, 60 + dz, 80, 42);
     }
     // Keep the stone under the dirt and wheel tracks on urban roads.
@@ -50,7 +54,7 @@ function sheet(layout, shade, western) {
     }
     if (!western)
       for (const [x, z, w, d] of [
-        [0, -90, 91, 59],
+        [11, -69, 57, 32],
         [26, -48, 32, 23],
         [-89, 78, 53, 13],
         [-50, 60, 14, 42],
@@ -207,7 +211,11 @@ export async function ground(scene, mats, layout, moisture, relief) {
    vec2 valley=vec2(q.x*.89+q.y*.68,q.y*.87-q.x*.71);
    float soil=.42*n(valley*.025)+.36*n(valley*.097)+.22*n(q*.21);
    vec3 field=texture2D(pasture,valley*.187).rgb;
-   grass=mix(grass,field*mix(vec3(.25,.53,.36),vec3(.91,1.08,.55),smoothstep(.24,.74,soil)),survey*.86);
+   float hedge = n(floor(valley/vec2(36.,67.)+.14*n(q*.04)));
+   vec3 blades=mix(vec3(.19,.50,.37),vec3(.69,1.07,.59),smoothstep(.24,.74,soil));
+   float cultivated = smoothstep(.39,.68,n(valley*.008))*smoothstep(115.,220.,cameraPosition.y);
+   blades=mix(blades,mix(vec3(.3,.55,.29),vec3(1.06,1.02,.47),hedge),cultivated*.72);
+   grass=mix(grass,field*blades,survey*.89);
  }
  // Trace through the scanned 26 mm relief. Fade to the original sample
           // before the grazing angle makes the displaced UVs unstable.
@@ -290,8 +298,8 @@ export async function ground(scene, mats, layout, moisture, relief) {
   scene.add(plane);
   // Cull land by tile, with identical samples on both sides of each edge.
   // The extra eastern strip sits just under the original port paving.
-  for (let x = -4096; x < 0; x += 128)
-    for (let z = -1024; z < 1280; z += 128) {
+  for (let x = -2944; x < 0; x += 128)
+    for (let z = -768; z < 896; z += 128) {
       const tile = new T.PlaneGeometry(128, 128, 32, 32).rotateX(-Math.PI / 2);
       const { position, uv } = tile.attributes;
       let high = -Infinity;
@@ -310,6 +318,7 @@ export async function ground(scene, mats, layout, moisture, relief) {
       if (high < -2) continue;
       tile.computeVertexNormals();
       const lawn = new T.Mesh(tile, m);
+      lawn.name = 'Western highlands';
       lawn.receiveShadow = true;
       scene.add(lawn);
     }

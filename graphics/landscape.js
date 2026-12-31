@@ -3,7 +3,8 @@ import { dx, dz, start } from './corridor.js';
 import * as T from 'three';
 import { batchKit } from './port.js';
 import { paths } from './rounds.js';
-import { grove } from './grove.js';
+import { aulonPaving } from './region.js';
+import { crownPalette, crownGeometry, grove } from './grove.js';
 const { sin, cos, abs, min, max, PI } = Math;
 const smooth = T.MathUtils.smoothstep;
 function stream(seed) {
@@ -41,14 +42,28 @@ function margins({ coast, roads, obstacles }) {
       max(abs((a - x) * c - (b - z) * s) - w / 2, abs((a - x) * s + (b - z) * c) - d / 2),
     );
   }
-  // Paving is uninterrupted through the two central squares and along the quay.
-  // Keep the collars of earth behind the houses free for grasses.
+  // Use the actual paving outlines so gardens can reach between streets.
+  for (const polygon of aulonPaving) {
+    const xs = polygon.map(([x]) => x),
+      zs = polygon.map(([, z]) => z);
+    const edges = polygon.map(([a, b], i) => {
+      const [u, v] = polygon[(i + 1) % polygon.length];
+      return { a, b, u, v, dx: u - a, dz: v - b, length: (u - a) ** 2 + (v - b) ** 2 };
+    });
+    paint(min(...xs), max(...xs), min(...zs), max(...zs), (x, z) => {
+      let inside = false,
+        nearest = 144;
+      for (const { a, b, v, dx, dz, length } of edges) {
+        if (!length) continue;
+        if (b > z !== v > z && x < a + (dx * (z - b)) / dz) inside = !inside;
+        const t = min(1, max(0, ((x - a) * dx + (z - b) * dz) / length));
+        nearest = min(nearest, (x - a - t * dx) ** 2 + (z - b - t * dz) ** 2);
+      }
+      return (inside ? -1 : 1) * Math.sqrt(nearest);
+    });
+  }
   for (const [x, z, w, d] of [
-    [-34, -102, 120, 79],
-    [74, -73, 19, 42],
     [-116, 60, 80, 42],
-    [0, -90, 91, 59],
-    [26, -48, 32, 23],
     [-89, 78, 53, 13],
     [-50, 60, 14, 42],
   ]) {
@@ -65,7 +80,7 @@ export function saddle(x) {
   return -0.42 + smooth(d, 0, 46) * (5 + 3 * sin(x * 0.083)) - 12 * smooth(d, 67, 113);
 }
 
-function hills(scene, layout, { ridge, rangeMaterial, rubble }, kit, pasture, fringe) {
+function hills(scene, layout, { rangeMaterial, rubble }, kit, pasture, fringe, woodline) {
   const rnd = stream(5188);
   const island = new T.PlaneGeometry(600, 600, 150, 150).rotateX(-PI / 2);
   const { position } = island.attributes;
@@ -75,12 +90,11 @@ function hills(scene, layout, { ridge, rangeMaterial, rubble }, kit, pasture, fr
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i),
       z = position.getZ(i);
-    if (!layout.belongs(z) || x < -124) {
+    if (!layout.belongs(z) || x < -128) {
       position.setY(i, -2);
       continue;
     }
-    // Beyond the landward edges, fields turn into steep forest then bare rock.
-    // Leave the shipping lanes open with a lower saddle across the bay.
+    // The survey shows low coastal woodland. Keep relief below the crowns.
     const seaDistance = x - layout.coast(z);
     const offshore = smooth(seaDistance, -6, 31);
     const d = max(-125 - x, x - 115, -110 - z, z - 122);
@@ -91,16 +105,23 @@ function hills(scene, layout, { ridge, rangeMaterial, rubble }, kit, pasture, fr
     const height =
       -0.38 -
       offshore * 17 +
-      b * (5 + sin(x * 0.18) * sin(z * 0.12) * 2.5) +
-      t * (30 + fold * 11 + rnd() * 8);
+      b * (1.66 + sin(x * 0.1) * sin(z * 0.08) * 0.45) +
+      t * (1.35 + fold * 0.69);
     // Round the headlands down into the sea at the survey edges.
     const scallop = 12 * sin(x * 0.039 - z * 0.027) + 7 * fold;
     const reach = Math.hypot(x * 0.94, (z - start) * 0.87);
     const radius = 220 + 21 * sin(0.033 * z) + scallop;
-    const coast = min(radius - reach, 35 + scallop - seaDistance, 285 - abs(z));
+    // Match the western bank before curving back toward the channel.
+    // A rounded peninsula on its own left a wedge of sea at the join.
+    const bank = smooth(-x, 12, 125) * smooth(-z, 100, 160);
+    const coast = min(radius - reach + bank * 168, 35 + scallop - seaDistance, 298 - abs(z));
     const inland = -6 + (height + 6) * smooth(coast, 0, 59 + 6 * fold);
     const toeHeight = saddle(x) - offshore * 17;
-    const y = T.MathUtils.lerp(toeHeight, inland, smooth(abs(z - start), 0, 39));
+    const approach = T.MathUtils.lerp(toeHeight, inland, smooth(abs(z - start), 0, 39));
+    // Bring the meadow up to the town ground behind the north houses.
+    const edgeHeight = 0.31 + 0.14 * sin(0.17 * x) + 0.08 * cos(0.11 * z);
+    const north = smooth(-z, 109, 114) * (1 - smooth(-z, 125, 153)) * smooth(-seaDistance, 4, 14);
+    const y = T.MathUtils.lerp(approach, max(approach, edgeHeight), north);
     // Ease up from just below the grass, breaking the boundary into lobes.
     const toe = (1 - smooth(d, 4, 11)) * (0.24 * sin(x + z * 0.73) + 0.13 * fold);
     position.setY(i, d < 0 ? -0.19 - offshore * 17 : y + toe);
@@ -110,8 +131,6 @@ function hills(scene, layout, { ridge, rangeMaterial, rubble }, kit, pasture, fr
       .lerp(stone, smooth(y, 4, 24))
       .multiplyScalar(0.8 + rnd() * 0.36);
     color.setXYZ(i, tint.r, tint.g, tint.b);
-    if (d > 4 && y > -0.15 && y < 29 && rnd() < 0.9 * smooth(38 - y, 0, 18))
-      ridge(x, y + toe - 0.55, z, 4 + rnd() * 7);
   }
   island.setAttribute('color', color);
   island.computeVertexNormals();
@@ -132,7 +151,7 @@ function hills(scene, layout, { ridge, rangeMaterial, rubble }, kit, pasture, fr
       !layout.belongs(position.getZ(c))
     )
       continue;
-    const group = top > 0 && top < 7 ? meadow : rock;
+    const group = top > 0 ? meadow : rock;
     group.push(a, b, c);
   }
   // Sample the *triangles* at the woodland edge. Trees and shrubs share a
@@ -152,12 +171,18 @@ function hills(scene, layout, { ridge, rangeMaterial, rubble }, kit, pasture, fr
       const x = at(0),
         y = at(1),
         z = at(2);
-      if (y < 0 || layout.coast(z) < x + 2 || x < -156 || z < -140 || z > 149) continue;
+      if (y < 0 || layout.coast(z) < x + 3 || x < -123) continue;
       const patch = sin(x * 0.31 + z * 0.27) + cos(x * 0.48 - z * 0.42);
+      const copse = sin(0.12 * x - 0.091 * z) + cos(0.086 * x + 0.124 * z);
+      const edgeGap = smooth(-z + 4 * copse, 108, 132);
+      const cover = (0.28 + 0.19 * copse + 0.11 * patch) * (z < 0 ? 0.64 + edgeGap * 0.36 : 1);
+      if (j === 1 && edge() < cover && y > 0.035 && (z < -112 || z > 124)) {
+        woodline.push([x, y, z, 8 + (4 + 4 * edgeGap) * edge()]);
+        continue;
+      }
+      if (z < -140 || z > 149) continue;
       if (j === 0 && y < 3.2 && patch < -0.72) {
         rubble([x, y - 0.22, z], 0.81 + 1.52 * edge(), edge() * PI);
-      } else if (j === 1 && patch > -0.22 && y > 0.34) {
-        ridge(x, y - 0.19, z, 2.6 + edge() * 2.9);
       } else if (y < 3.8 && patch > -1.45) {
         fringe.push([x, y - 0.11, z, 0.67 + edge() * 1.1]);
       }
@@ -168,7 +193,7 @@ function hills(scene, layout, { ridge, rangeMaterial, rubble }, kit, pasture, fr
   island.addGroup(meadow.length, rock.length, 1);
   const slopes = new T.Mesh(island, [pasture, rangeMaterial()]);
   slopes.receiveShadow = true;
-  slopes.name = 'Coastal highlands';
+  slopes.name = 'Coastal woodland';
   scene.add(slopes);
   kit.finish('Wooded ridges', false);
 }
@@ -411,7 +436,7 @@ function grain(x, z) {
     (abs(x + 102) < 14 && abs(z - 33) < 9)
   );
 }
-function forest(scene, layout, margin, nursery, stands) {
+function forest(scene, layout, margin, nursery, stands, woodline) {
   const { tree, complete, dress, crowns } = nursery;
   const rng = stream(323);
   const habit = stream(136);
@@ -423,21 +448,22 @@ function forest(scene, layout, margin, nursery, stands) {
   });
   function plant(x, z, h, species) {
     if (!layout.open(x, z) || margin(x, z) < 1.6 || grain(x, z)) return;
-    if (stands.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < (0.37 * (p.h + h)) ** 2)) return;
+    if (stands.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < (0.25 * (p.h + h)) ** 2)) return;
     const scale = h / 8;
     // Separate stream preserves the exact trunks, collision and planted rows.
-    const breadth = scale * (0.87 + habit() * 0.49);
+    const breadth = min(scale * (0.73 + habit() * 0.37), margin(x, z) / 3.45);
     const crownTint = new T.Color(0xffffff)
       .lerp(new T.Color(habit() < 0.4 ? 0xe05d1c : 0x8bc09b), habit() * 0.61)
       .multiplyScalar(0.83 + habit() * 0.42);
+    const angle = 2 * PI * rng();
     const matrix = new T.Matrix4()
-      .makeRotationY(2 * PI * rng())
+      .makeRotationY(angle)
       .scale(new T.Vector3(breadth, scale, breadth * (0.78 + 0.4 * habit())))
       .setPosition(x, 0, z);
     const card = new T.Matrix4()
-      .makeRotationY(PI * habit())
+      .makeRotationY(angle)
       .scale(new T.Vector3(breadth * 6.7, h * 0.95, breadth * 6.7))
-      .setPosition(x, -0.44, z);
+      .setPosition(x, -0.13, z);
     const p = {
       x,
       z,
@@ -461,24 +487,36 @@ function forest(scene, layout, margin, nursery, stands) {
   // Orchard trees are grown in rows. Wild stands follow the patch boundary.
   for (let x = -110; x < -77; x += 5.5)
     for (let z = -14; z < 12; z += 5.2)
-      plant(x + rng() * 0.6, z + rng() * 0.5, 4.7 + rng() * 0.91, rng() < 0.2 ? 1 : 2);
+      plant(x + rng() * 0.6, z + rng() * 0.5, 5.6 + rng() * 1.2, rng() < 0.2 ? 1 : 2);
   for (let i = 0; i < 2900; i++) {
     const x = -124 + rng() * 230,
       z = -109 + rng() * 230;
     const d = margin(x, z);
-    if (
-      d < 1.7 ||
-      (x > -8 && z < -20 && z > -92 && x < 89) ||
-      (x > -98 && x < -36 && z > 67 && z < 103)
-    )
-      continue;
+    if (d < 1.7 || (x > -98 && x < -36 && z > 67 && z < 103)) continue;
     const stand =
       sin(0.14 * x - 0.21 * z) + sin(0.11 * x + 0.08 * z) + 0.57 * cos(0.56 * x - 0.27 * z);
     if (stand < -0.42 && d > 3.5 && x > -113 && z > -100 && z < 113) continue;
-    plant(x, z, 5.4 + rng() * min(6, d), stand > 1.3 ? 1 : Math.floor(rng() * 4));
+    plant(x, z, min(3.7 * d, 8 + rng() * min(9, d + 2)), stand > 1.3 ? 1 : Math.floor(rng() * 4));
   }
-  const farGeom = new T.PlaneGeometry(1, 1).translate(0, 0.5, 0);
-  farGeom.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(12).fill(1), 3));
+  // The outer woodland shares the in-town species and lighting. It is
+  // outside the walkable survey, so only its distant crown is needed.
+  for (const [x, y, z, h] of woodline) {
+    const width = h * (0.59 + habit() * 0.24);
+    const card = new T.Matrix4()
+      .makeRotationY(2 * PI * habit())
+      .scale(new T.Vector3(width, h, width))
+      .setPosition(x, y - 0.12, z);
+    const crownTint = new T.Color(0xe5eee3).multiplyScalar(0.66 + habit() * 0.41);
+    const species = habit();
+    sets[species < 0.35 ? 0 : species < 0.46 ? 1 : species < 0.67 ? 2 : 3].trees.push({
+      x,
+      z,
+      card,
+      crownTint,
+      range: 0,
+    });
+  }
+  const farGeom = crownGeometry();
   function mesh(g, m, n, cast, receive, depth) {
     const obj = new T.InstancedMesh(g, m, n);
     obj.castShadow = cast;
@@ -496,13 +534,11 @@ function forest(scene, layout, margin, nursery, stands) {
     );
     const mat = crowns[i % 3].clone();
 
-    mat.color.set([0x53682c, 0xb6832a, 0x819439, 0x5b743c][i]);
+    mat.color.set(crownPalette[i]);
     mat.onBeforeCompile = crowns[i % 3].onBeforeCompile;
-    s.far = mesh(farGeom, mat, n * 2, false, false);
+    s.far = mesh(farGeom, mat, n, false, false);
   }
   const old = new T.Vector3(Infinity, 0, 0);
-  const rotate = new T.Matrix4().makeRotationY(PI / 2),
-    tmp = new T.Matrix4();
   return (p) => {
     if (p.distanceToSquared(old) < 2.25 || (old.y > 41 && p.y > 41)) return;
     old.copy(p);
@@ -519,9 +555,7 @@ function forest(scene, layout, margin, nursery, stands) {
           a++;
         } else {
           far.setColorAt(b, t.crownTint);
-          far.setColorAt(b + 1, t.crownTint);
           far.setMatrixAt(b++, t.card);
-          far.setMatrixAt(b++, tmp.multiplyMatrices(t.card, rotate));
         }
       }
       for (const m of near) {
@@ -835,31 +869,6 @@ function gardens(layout, kit, { fan, dress, offset }) {
   };
 }
 
-// The distant tree sheets are vertical at street level. At steep viewing
-// angles tilt their upper halves into a crown, anchored above the same roots.
-// Both the crossed orchard cards and the baked ridge batches share this shader.
-function canopyFromAbove(nursery) {
-  for (const mat of nursery.crowns) {
-    const base = mat.onBeforeCompile;
-    mat.onBeforeCompile = (shader) => {
-      base(shader);
-      shader.vertexShader = shader.vertexShader.replace(
-        '#include <project_vertex>',
-        `
-        float lift = smoothstep(12., 69., cameraPosition.y);
-        vColor.rgb *= mix(vec3(1.), vec3(.68,.78,.83),lift);
-        #ifdef USE_INSTANCING
-          transformed.z += lift * (uv.y - .56) * 1.04;
-        #else
-          transformed.xz += lift * (uv.y - .56) * 5.95 * normalize(position.xz + vec2(.001));
-        #endif
-        #include <project_vertex>
-        `,
-      );
-    };
-  }
-}
-
 // Reuse each town's planting survey in its own local coordinates. The
 // sampler runs once, then forwards solid footprints to the world index.
 function townGarden(scene, mats, world, south) {
@@ -890,15 +899,15 @@ function townGarden(scene, mats, world, south) {
     first = scene.children.length;
   const kit = batchKit(scene, mats),
     nursery = grove(kit, true);
-  canopyFromAbove(nursery);
   const { time, rubble } = nursery;
   for (const m of nursery.crowns) m.alphaToCoverage = false;
   const sample = margins(layout);
   const margin = (x, z) => (belongs(z) ? sample(x, z) : -1);
   const stands = [],
     fringe = [];
-  hills(scene, layout, nursery, kit, mats.street, fringe);
-  const trees = forest(scene, layout, margin, nursery, stands);
+  const woodline = [];
+  hills(scene, layout, nursery, kit, mats.street, fringe, woodline);
+  const trees = forest(scene, layout, margin, nursery, stands, woodline);
   paddocks(layout, kit, margin);
   const undergrowth = scrub(scene, layout, margin, kit, nursery, stands, fringe);
   const walker = { value: new T.Vector3(500, 0, 500) };
@@ -964,7 +973,6 @@ export function landscape(scene, mats, cargo, layout) {
     docks = townGarden(scene, mats, layout, true);
   const kit = batchKit(scene, mats),
     nursery = grove(kit, true);
-  canopyFromAbove(nursery);
   const rural = countryside(scene, mats, cargo, layout, nursery, kit);
   return (cam, t, feet) => {
     town(cam, t, feet);

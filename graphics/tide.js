@@ -1,6 +1,8 @@
 import { dx as portX, dz as portZ, start as seam, end as dockEdge } from './corridor.js';
 import { coast, shore } from './region.js';
-import { DataTexture, RedFormat, RGFormat, LinearFilter, LinearMipmapLinearFilter } from 'three';
+import { DataTexture, RGFormat, LinearFilter, LinearMipmapLinearFilter } from 'three';
+
+const isHull = (name) => ['Tender', 'Coastal merchant', 'Lugger'].includes(name);
 
 // Slice the actual indexed port batches at mean water level. The stone faces,
 // stairs and piles are too narrow to pick up reliably in a top-down depth pass.
@@ -43,7 +45,7 @@ function waterline(scene, level, regional) {
           // farm bank between them overlaps both halves in texture space.
           // Exclude it before rasterising so it cannot ghost into a port.
           const worldZ = group.position.z + Z * cos - X * sin;
-          if (regional && worldZ > seam && worldZ < dockEdge) continue;
+          if (regional && pixels === coast && worldZ > seam && worldZ < dockEdge) continue;
           const port = regional && worldZ >= dockEdge;
           const col = Math.floor(
             (group.position.x - (port ? portX : 0) + (regional ? 128 : 0) + X * cos + Z * sin) *
@@ -66,7 +68,7 @@ function waterline(scene, level, regional) {
   // Hull points in port.vessel are relative to mean water level. The boats
   // remain moored. Their separate moving depth masks still seal the interiors.
   for (const group of scene.children) {
-    if (['Tender', 'Coastal merchant', 'Lugger'].includes(group.name)) slice(group, 0, hulls);
+    if (isHull(group.name)) slice(group, 0, hulls);
   }
   // Two chamfer sweeps, 3 units per pixel and 4 on the diagonal.
   chamfer([coast, hulls], n);
@@ -88,7 +90,7 @@ function chamfer(channels, n) {
     for (const d of [1, -1]) {
       const dy = n * d;
       let i = d > 0 ? n + 1 : pixels.length - n - 2;
-      for (let row = 1; row < n - 1; row++, i += 2 * d) {
+      for (let row = 1; row < pixels.length / n - 1; row++, i += 2 * d) {
         for (let col = 1; col < n - 1; col++, i += d) {
           pixels[i] = Math.min(
             pixels[i],
@@ -105,11 +107,18 @@ function chamfer(channels, n) {
 // At district scale the port masks resolve individual posts but have no
 // coverage of the headlands. Measure the exposed shore from the same land
 // triangles and survey used for the road and docks, once at 2 m per texel.
+const shelfWidth = 1792,
+  shelfHeight = 1024,
+  shelfX = 3200,
+  shelfZ = 896;
 function shallows(scene, level) {
-  const n = 768,
-    pixels = new Uint8Array(n * n).fill(255);
-  function mark(x, z) {
-    pixels[Math.floor((z + 460) / 2) * n + Math.floor((x + 1100) / 2)] = 0;
+  const n = shelfWidth,
+    pixels = new Uint8Array(n * shelfHeight).fill(255),
+    boats = new Uint8Array(pixels.length).fill(255);
+  function mark(x, z, channel = pixels) {
+    const col = Math.floor((x + shelfX) / 2),
+      row = Math.floor((z + shelfZ) / 2);
+    if (col >= 0 && col < n && row >= 0 && row < shelfHeight) channel[row * n + col] = 0;
   }
   for (let i = 1; i < shore.length; i++) {
     const [z, x] = shore[i - 1],
@@ -117,6 +126,10 @@ function shallows(scene, level) {
     const steps = Math.ceil(Math.hypot(a - x, b - z));
     for (let j = 0; j <= steps; j++) mark(x + ((a - x) * j) / steps, z + ((b - z) * j) / steps);
   }
+  // Boat origins are fixed at the moorings. Suppress the offshore swell
+  // across each entire hull, retaining the exact heave sampled by port.js.
+  for (const group of scene.children)
+    if (isHull(group.name)) mark(group.position.x, group.position.z, boats);
   scene.traverse((obj) => {
     if (obj.name !== 'Coastal highlands' && obj.name !== 'Western highlands') return;
     const p = obj.geometry.attributes.position,
@@ -134,7 +147,7 @@ function shallows(scene, level) {
         const x = offset[12] + p.getX(a) + (p.getX(b) - p.getX(a)) * f;
         const z = offset[14] + p.getZ(a) + (p.getZ(b) - p.getZ(a)) * f;
         if (u !== undefined) {
-          const steps = Math.ceil(Math.hypot(x - u, z - v));
+          const steps = Math.max(1, Math.ceil(Math.hypot(x - u, z - v)));
           for (let k = 0; k <= steps; k++)
             mark(u + ((x - u) * k) / steps, v + ((z - v) * k) / steps);
         }
@@ -143,12 +156,38 @@ function shallows(scene, level) {
       }
     }
   });
-  chamfer([pixels], n);
-  const map = new DataTexture(pixels, n, n, RedFormat);
+  chamfer([pixels, boats], n);
+  const channels = new Uint8Array(pixels.length * 2);
+  for (let i = 0; i < pixels.length; i++) {
+    channels[2 * i] = pixels[i];
+    channels[2 * i + 1] = boats[i];
+  }
+  const map = new DataTexture(channels, n, shelfHeight, RGFormat);
   map.minFilter = map.magFilter = LinearFilter;
   map.needsUpdate = true;
   return map;
 }
+
+// Three crossing gravity waves. Angular frequency follows sqrt(g * |k|).
+// The same phases produce displacement and its partial derivatives. Fade
+// out the short bands first when a pixel covers several metres of ocean.
+const offshore = `
+  uniform sampler2D shelfMap;
+  vec2 shelfDistances(vec2 q) {
+    vec2 uv=(q+vec2(${shelfX}.,${shelfZ}.))/vec2(${2 * shelfWidth}.,${2 * shelfHeight}.);
+    vec2 d = texture2D(shelfMap,uv).rg*170.;
+    vec2 edge = abs(uv-.5);
+    return mix(d,vec2(170.),smoothstep(.477,.5,max(edge.x,edge.y)));
+  }
+  vec3 swellField(vec2 q, vec2 d, float storm, float pixel) {
+    vec3 kx=vec3(.213,.124,.489), kz=vec3(.105,.386,-.288);
+    vec3 phase=kx*q.x+kz*q.y+time*sqrt(9.81*sqrt(kx*kx+kz*kz));
+    vec3 power=vec3(.27,.14,.072)*(1.-smoothstep(vec3(3.,1.9,1.),vec3(9.,5.,3.2),vec3(pixel)));
+    power*=(.88+.52*storm)*smoothstep(13.,39.,d.y)*smoothstep(0.,16.,d.x);
+    vec3 slopes=power*cos(phase);
+    return vec3(dot(power,sin(phase)),dot(slopes,kx),dot(slopes,kz));
+  }
+`;
 
 // Down the Wall, terrain.js LAKEF: drifting wave bands, bed absorption,
 // grazing reflection, glints and broken foam. Keep Water's planar mirror.
@@ -170,6 +209,34 @@ export function tide(sea, regional = false) {
     sea.geometry.computeBoundingSphere();
     m.uniforms.shelfMap = { value: null };
   }
+  const world = 'worldPosition = mirrorCoord.xyzw;';
+  const view = 'modelViewMatrix * vec4( position, 1.0 )';
+  if (!m.vertexShader.includes(world) || !m.vertexShader.includes(view))
+    throw Error('Water vertex shader changed. Check displacement and hull contact.');
+  m.vertexShader = m.vertexShader
+    .replace(
+      'void main()',
+      `${regional ? 'uniform float distortionScale;' + offshore : ''}void main()`,
+    )
+    .replace(
+      world,
+      `
+      vec2 q=mirrorCoord.xz;
+      float heave = .057*sin(.74*q.x+q.y*.38+time*1.28)+.031*cos(q.y*1.7-q.x*.32-time*1.82);
+      ${
+        regional
+          ? `// In the outer rings the stretched grid can no longer resolve
+      // displacement. Retain the analytic normals without moving shoreline triangles.
+      float gridRange = max(abs(position.x),abs(position.y));
+      heave *= 1.-smoothstep(80.,94.,gridRange);
+      heave += swellField(q,shelfDistances(q),clamp((distortionScale-.72)/.38,0.,1.),0.).x
+              * (1.-smoothstep(90.,138.,gridRange));`
+          : ''
+      }
+      mirrorCoord.y += heave;
+      worldPosition=mirrorCoord;`,
+    )
+    .replace(view, 'viewMatrix * worldPosition');
   sea.receiveShadow = true;
   m.uniforms.shoreMap = { value: null };
   const mirror = sea.onBeforeRender;
@@ -182,7 +249,8 @@ export function tide(sea, regional = false) {
   m.fragmentShader =
     m.fragmentShader.slice(0, start) +
     `
-    uniform sampler2D shoreMap, shelfMap;
+    uniform sampler2D shoreMap;
+    ${regional ? offshore : ''}
     // Rain hits the displaced water itself. Short crests bend the reflection
     // and fade before they reach the cell boundary or fall below a pixel.
     vec3 impact(vec2 p, float pixel) {
@@ -210,12 +278,20 @@ export function tide(sea, regional = false) {
     vec2 q = worldPosition.xz;
     vec3 V = normalize(eye-worldPosition.xyz);
     float rangeM = length(eye-worldPosition.xyz);
-    vec2 uv = ${regional ? `(q-(q.y>600.?vec2(${portX},${portZ}):vec2(0.)))/256.+.5` : '(q+vec2(0.,14.))/64.'};
+    vec2 uv = ${regional ? `(q-(q.y>=${dockEdge}?vec2(${portX},${portZ}):vec2(0.)))/256.+.5` : '(q+vec2(0.,14.))/64.'};
     vec2 distances = texture2D(shoreMap,uv).rg * (255./${regional ? '24.' : '48.'});
     distances = mix(distances,vec2(5.31),smoothstep(.49,.5,max(abs(uv.x-.5),abs(uv.y-.5))));
     // Each port owns one side of the shared atlas. The open channel
     // between them has no contact shadows from either harbour.
-    ${regional ? `if (q.y > ${seam}. && q.y < ${dockEdge}) distances=vec2(5.31);` : ''}
+    ${
+      regional
+        ? `if (q.y > ${seam.toFixed(6)} && q.y < ${dockEdge}) {
+      distances.x=5.31;
+      // The outer merchant lies beyond the end of the masonry quay.
+      if(q.y>56.) distances.y=5.31;
+    }`
+        : ''
+    }
     float coast = distances.x;
     float contact = min(coast,distances.y);
     float shelter = mix(smoothstep(-.06,.91,contact),1.,smoothstep(100.,260.,rangeM));
@@ -233,16 +309,19 @@ export function tide(sea, regional = false) {
     #endif
     float storm = clamp((distortionScale-.72)/.38,0.,1.);
 
-    // Match the slopes to the displacement in quay.js, including hull motion.
+    float pixel = max(length(dFdx(q)),length(dFdy(q)));
+    vec2 shelf = ${regional ? 'shelfDistances(q)' : 'vec2(0.)'};
+    vec3 rollers = ${regional ? 'swellField(q,shelf,storm,pixel)' : 'vec3(0.)'};
+    // The sheltered basin still follows the motion sampled by port.js.
     vec2 tilt = .057 * vec2(.74,.38) * cos(dot(q,vec2(.74,.38))+time*1.28)
                -.031 * vec2(-.32,1.7) * sin(dot(q,vec2(-.32,1.7))-time*1.82);
+    tilt = tilt*(1.-smoothstep(.55,2.1,pixel)) + rollers.yz;
     vec2 swell = texture2D(normalSampler,q/23.+vec2(.011,.006)*time).rg-.5;
     vec2 chop = texture2D(normalSampler,q.yx/9.1-vec2(.009,.013)*time).gr-.5;
     vec2 cap = texture2D(normalSampler,q/2.7+vec2(.028,-.017)*time).rg-.5;
     float film = texture2D(normalSampler,q.yx/1.3-time*.038).r;
     float breeze = smoothstep(-.26,.22,swell.x+.6*chop.y);
     vec2 ripples = (.13*swell+.18*chop+.16*cap*(1.-smoothstep(10.,42.,rangeM)));
-    float pixel = max(length(dFdx(q)),length(dFdy(q)));
     float rain = smoothstep(.55,.94,storm)*(1.-smoothstep(.03,.12,pixel));
     vec3 splash = vec3(0.);
     if (rain>0.) {
@@ -270,15 +349,18 @@ export function tide(sea, regional = false) {
     ${
       regional
         ? `
-    if(aerial>0.){
-      float shelf = texture2D(shelfMap,(q+vec2(1100.,460.))/1536.).r * 170.;
-      vec2 waterUv = q/286.+time*.0015;
+    {
+      // Distort the smaller currents with a broad drifting flow. Preserve
+      // coast colour at eye level and when switching to the survey camera.
+      vec2 waterUv = q/768.+time*.0007;
       vec2 stream = texture2D(normalSampler,waterUv).rg - .5;
       stream = .55*stream + .45*texture2D(normalSampler, mat2(.62,.43,-.43,.62)*waterUv).rg - .225;
-      float tide = texture2D(normalSampler,q/82. + stream*.39 - time*.002).r - .5;
-      float shoal = exp(-shelf*.024)*(1.+.94*tide);
-      vec3 deep = vec3(.008,.037,.056)*(1.+.57*stream.x+.33*tide);
-      body = mix(body,deep + vec3(.009,.091,.073)*shoal,aerial);
+      float current = texture2D(normalSampler,q/158. + stream*.14 - time*.002).r - .5;
+      float shoal = exp(-shelf.x*.028)*(1.+.86*current);
+      vec3 deep = vec3(.008,.037,.064)*(1.+.75*stream.x+.48*current);
+      vec3 seaColour = deep + vec3(.008,.092,.069)*shoal;
+      body = mix(body,seaColour,max(aerial,.78*smoothstep(1.,5.,contact)));
+      body *= clamp(1.+rollers.x*.54+dot(rollers.yz,sunDirection.xz)*1.6,.65,1.45);
     }`
         : ''
     }
@@ -295,6 +377,22 @@ export function tide(sea, regional = false) {
     outgoingLight += 4.2*spec*sunColor*light*(.18+.82*shelter);
     float band = abs(contact-.08-.12*cap.x-.05*sin(time*1.3+q.x*.7+q.y*.9));
     float foam = (1.-smoothstep(.02,.13+.05*storm,band))*smoothstep(.47,.74,film+.3*chop.y);
+    ${
+      regional
+        ? `
+    // Advancing shallow breakers and sparse offshore whitecaps. Filter
+    // the thin edges before they shrink below a pixel in the survey view.
+    float exposure = smoothstep(12.,35.,shelf.y);
+    float wash = cos(.96*shelf.x+time*1.72+1.8*swell.y+3.1*rollers.x);
+    float surf = smoothstep(.32,.98,wash)*(1.-smoothstep(1.,11.+6.*storm,shelf.x));
+    float whitecap = smoothstep(.31,.49,rollers.x) * (.32+.46*storm);
+    float bubbles = smoothstep(.33,.74,film+.61*chop.x+.44*swell.y);
+    bubbles = mix(bubbles,.31, smoothstep(.08,1.,pixel));
+    float froth = (surf*(1.-smoothstep(.64,2.8,pixel))+whitecap)*bubbles*exposure;
+    outgoingLight += vec3(.37,.47,.45)*froth*(.46+.54*light);
+    `
+        : ''
+    }
     outgoingLight += vec3(.38,.43,.41)*foam*(.42+.58*light)*(1.-smoothstep(15.,44.,rangeM));
     ` +
     m.fragmentShader.slice(output);

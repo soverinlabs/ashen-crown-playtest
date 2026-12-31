@@ -1,6 +1,14 @@
+import { localStyle } from './localStyle.js';
 import * as T from 'three';
 import { tuftMaterial } from './landscape.js';
-import { surveyPoint, westDepth, westHeight, westLand, woodDensity } from './westGeo.js';
+import {
+  westBounds,
+  surveyPoint,
+  westDepth,
+  westHeight,
+  westLand,
+  woodDensity,
+} from './westGeo.js';
 import { west } from './corridor.js';
 
 const { min, max, sin, cos, abs, floor, PI } = Math;
@@ -245,9 +253,16 @@ export function westNature(scene, layout, nursery, kit, sets) {
   // Use the authored canopy coverage, then break it up into stands.
   // Short silver orchard trees line up near the presses. Trees in the
   // forest are taller and share the autumn colour of nearby stands.
-  for (let b = -850; b < 1080; b += 6)
-    for (let a = -3950; a < -120; a += 6) {
-      const orchard = abs(a - oliveX) < 240 && abs(b - oliveZ) < 185 && woodDensity(a, b) < 0.53;
+  for (let b = westBounds.top; b < westBounds.bottom; b += 6)
+    for (let a = westBounds.left; a < -120; a += 6) {
+      // Leave tracks between blocks of olives and follow the low slopes.
+      const u = a - oliveX,
+        v = b - oliveZ;
+      const orchard =
+        (u / 232) ** 2 + (v / 187) ** 2 < 1 + 0.13 * sin(v * 0.08) + 0.08 * cos(u * 0.09) &&
+        abs(u + v * 0.16) % 74 > 6 &&
+        abs(v - u * 0.1) % 94 > 6 &&
+        woodDensity(a, b) < 0.53;
       const x = a + (rand() - 0.5) * (orchard ? 0.65 : 3.4),
         z = b + (rand() - 0.5) * (orchard ? 0.65 : 3.4);
       if (!westLand(x, z)) continue;
@@ -261,8 +276,8 @@ export function westNature(scene, layout, nursery, kit, sets) {
       if (coast < 11 && gap > 2.1 && rand() < 0.82) {
         place(x, z, min(gap - 0.4, 1 + 2.1 * rand()), 6);
       } else if (gap > 1.9 && rand() < density) {
-        const h = orchard ? 4.3 + 1.25 * rand() : 5 + min(4.4, gap) * rand() + woods * 2;
-        const kind = orchard ? 2 : patch > 1.45 ? 1 : rand() < 0.5 ? 0 : 3;
+        const h = orchard ? 5.6 + 1.4 * rand() : min(4 * gap, 8 + 6 * rand() + woods * 3);
+        const kind = orchard ? 2 : patch > 1.45 ? 1 : rand() < 0.5 ? localStyle(x, z).tree : 3;
         place(x, z, h, kind);
       } else if (gap > 1.3 && rand() < 0.065 + 0.07 * woods) {
         place(x, z, 0.25 + rand() ** 2 * 1.05, 5);
@@ -277,39 +292,35 @@ export function westNature(scene, layout, nursery, kit, sets) {
   const scale = new T.Vector3(),
     matrix = new T.Matrix4(),
     color = new T.Color();
-  // Crossed crowns retain the town zoom shader. Hide a crown under its
-  // detailed branches using distance to its own root on the hillside.
+  // Clip entire crowns rather than shrinking them as the camera moves to
+  // detailed branches. One metre of overlap covers the near batch refresh.
   for (const [i, stands] of trees.entries()) {
     const source = sets[i].far,
       mat = source.material.clone();
     mat.customProgramCacheKey = () => 'western-crowns';
     mat.onBeforeCompile = (shader) => {
       source.material.onBeforeCompile(shader);
-      shader.vertexShader = shader.vertexShader
-        .replace('69., cameraPosition.y', '69., cameraPosition.y-instanceMatrix[3].y')
-        .replace(
-          '#include <project_vertex>',
-          `
-          transformed *= smoothstep(29.,37.,distance(cameraPosition,instanceMatrix[3].xyz));
-          #include <project_vertex>`,
-        );
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <project_vertex>',
+        `
+          #include <project_vertex>
+          if(distance(cameraPosition,instanceMatrix[3].xyz)<37.) gl_Position=vec4(2.,2.,2.,1.);`,
+      );
     };
     for (const stand of stands.values()) {
-      const cards = new T.InstancedMesh(source.geometry, mat, stand.length * 2);
+      const cards = new T.InstancedMesh(source.geometry, mat, stand.length);
       cards.name = 'Western canopies';
       let n = 0;
       for (const { x, y, z, h, angle, shade } of stand) {
-        const width = h * (i === 2 ? 1.19 : 0.88);
+        const width = h * (i === 2 ? 1.08 : 0.75);
         scale.set(width, h * 0.97, width);
         color.setRGB(shade, shade, shade);
-        for (let j = 0; j < 2; j++) {
-          matrix
-            .makeRotationY(angle + (j * PI) / 2)
-            .scale(scale)
-            .setPosition(x, y - 0.29, z);
-          cards.setMatrixAt(n, matrix);
-          cards.setColorAt(n++, color);
-        }
+        matrix
+          .makeRotationY(angle)
+          .scale(scale)
+          .setPosition(x, y - 0.15, z);
+        cards.setMatrixAt(n, matrix);
+        cards.setColorAt(n++, color);
       }
       scene.add(cards);
     }
@@ -346,7 +357,7 @@ export function westNature(scene, layout, nursery, kit, sets) {
             const dist = (p.x - x) ** 2 + (p.z - z) ** 2 + (p.y - y) ** 2;
             if (dist > (kind >= 5 ? 108 : 38) ** 2) continue;
             const height = kind < 4 ? h / 8 : h,
-              width = height * (kind === 2 ? 1.36 : 1.1);
+              width = height * (kind === 2 ? 1.26 : 0.9);
             scale.set(width, height, width);
             matrix
               .makeRotationY(angle)

@@ -1,4 +1,4 @@
-import { westSites } from './westGeo.js';
+import { westSites, westernNames } from './westGeo.js';
 import { identity } from './residents/people.mjs';
 
 // The stock numbers refer to the original counters. Reuse their stock models,
@@ -193,7 +193,7 @@ const trades = {
 };
 
 export const westernMarkets = westSites.map(([name, x, z], i) => {
-  const village = ['olive', 'grain', 'potters', 'tarentum', 'crossing', 'inlet'][i];
+  const village = westernNames[i];
   return { name, x, z, village, ...trades[village] };
 });
 export function localMarket(point) {

@@ -69,10 +69,10 @@ export function entrance(p) {
 // Flood only once per destination. Follow the gradient from the current
 // position, so taking a different lane never requires reselecting the route.
 export function navigation(layout) {
-  const left = -4000,
-    top = -875;
+  const left = -2800,
+    top = -640;
   const stride = 134 - left,
-    n = stride * (1100 - top + 1),
+    n = stride * (768 - top + 1),
     steps = new Int32Array(n),
     links = new Int16Array(n),
     road = new Uint8Array(n),

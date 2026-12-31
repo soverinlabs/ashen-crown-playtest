@@ -1,3 +1,4 @@
+import { Color } from 'three';
 import { finery } from './finery.js';
 // Job order follows Motion/residents.mjs. Each entry has three fitted layer combinations.
 // Dyes multiply a neutral fabric weave, leaving buckles and piping intact.
@@ -47,7 +48,7 @@ function fitSleeves(mesh) {
   mesh.geometry = mesh.geometry.clone();
   mesh.geometry.setAttribute('skinIndex', indices);
 }
-export function dress(actor, id, base, job) {
+export function dress(actor, id, base, job, style) {
   const [dye, trim, ...options] = looks[job];
   actor.userData.dye = '#' + dye;
   const cut = id % 3,
@@ -94,6 +95,7 @@ export function dress(actor, id, base, job) {
       mat.color.set('#' + (fabric ? dye : trim));
       const v = (((id + 37) * 73) % 103) / 103;
       mat.color.offsetHSL(0.052 * (v - 0.5), 0.055 * (cut - 1), 0.096 * (v - 0.5));
+      if (style) mat.color.lerp(new Color(style.trim), inset ? 0.38 : 0.09);
       if (fabric) actor.userData.dye = mat.color.getHex();
       mat.color.multiplyScalar(inset ? 1.29 : 1.62);
       mat.side = 2;

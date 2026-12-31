@@ -28,12 +28,12 @@ The district adapts [Babylon's nonblocking GPU query](https://github.com/Babylon
 
 ### Extending the walk
 
-Use metres for the playable district. In `graphics/corridor.js`, `move` translates the original port as one piece. Apply it once to old local coordinates, including props, work stops and gangways. New country plots already use world coordinates. Keep Aulon at (42, −44) and South Docks at (−78 + dx, 84 + dz). The centres are 1,000 m apart in a straight line. Walking distances vary. The atlas projects them onto the original island at (602, 434) and (544, 496). Other island labels give context only.
+Use metres for the playable district. In `graphics/corridor.js`, `move` translates the original port as one piece. Apply it once to old local coordinates, including props, work stops and gangways. New country plots already use world coordinates. Keep Aulon at (42, −44) and South Docks at (−78 + dx, 84 + dz). The centres are 700 m apart in a straight line. Walking distances vary. The atlas projects them onto the original island at (602, 434) and (544, 496). Other island labels give context only.
 
 1. Lay out roads, shore and rotated plots in `region.js` and `corridor.js`. Leave room for a player beside a worker. Check each rotated corner against land. Sample lane centres every 25 cm after reserving work sites. Keep cross streets clear of building corners.
 2. Give each place a local product, destination and task. Put work stops and daily routes in `rounds.js`. Use `districtWork.js` for the sender, cargo, recipient and payment. Check the same trade away from its workplace and a delivery to the wrong person. Keep dialogue tied to the actual job.
 3. Use the road and yard clearances in `countryside.js` before scattering vegetation. Match player height, contact shadows and camera clearance to the same terrain function. Inspect both banks from low angles, especially the transition to stone. Move through the scene to catch pop-in.
-4. Run `python3 scripts/graphics/atlas.py` after shoreline changes. This needs NumPy and SciPy alongside Pillow. It reuses the original island relief with a local shoreline mask. Test Tab, Streets, both city buttons, Find me and a Customs route. Check the marker after walking across a boundary.
+4. Run `python3 scripts/graphics/atlas.py` after shoreline changes. This needs NumPy and SciPy alongside Pillow. It shades the island elevation samples and projects the current coast, rotated roofs, piers and roads into the same image. Test Tab, Streets, both city buttons, Find me and a Customs route. Check the marker after walking across a boundary.
 5. The lighting survey folds the two urban sections back into the original bake and excludes the open valley. Keep their samples disjoint. Outside these sections, use live shadows and terrain contact. Rebuild urban lighting with the commands above whenever solid geometry changes.
 6. Run `node_modules/.bin/vitest run tests/graphics*.test.ts`, `npm run build` and `node_modules/.bin/playwright test tests/browser/graphics.spec.ts`. Walk the entire route without a reload. Repeat the street and port checks on the published build. Compare matching camera positions against the local build and original waterfront references. Sample real frame times separately from any fixed-step recording.
 
@@ -41,7 +41,7 @@ Use metres for the playable district. In `graphics/corridor.js`, `move` translat
 
 Use V or scroll beyond the follow camera. The resident routes and building transforms must stay in the same world. Batch distant roofs and pedestrians from those transforms. Keep the survey camera separate from the traveller and suppress interactions until the camera returns.
 
-Check Region, all three hamlets, both ports and Island. Descend over a roof, pan through the quays and return with Escape. Check that cargo, directions and the traveller stayed put. Compare before and after shots for missing windows or laundry. Inspect both harbours for duplicate shorelines. Check the atlas crop in portrait for stripes from transparent pixels. Regenerate both map textures with atlas.py if the shore moves.
+Check Region, all three hamlets, both ports and Island. Descend over a roof, pan through the quays and return with Escape. Check that cargo, directions and the traveller stayed put. Compare before and after shots for missing windows or laundry. Inspect both harbours for duplicate shorelines. Check the atlas crop in portrait for stripes from transparent pixels. Regenerate all three map textures with atlas.py if the shore moves.
 
 ### Small settlements
 
@@ -55,9 +55,9 @@ Inspect every frontage at walking height, then compare the rooflines from each R
 
 ## Western survey
 
-Run `python3 scripts/graphics/west.py` before `python3 scripts/graphics/atlas.py` from the project root with Pillow, NumPy and SciPy installed. Both read the original island art. The first extracts distance to shore and canopy cover from the western crop. The second rebuilds the live view's surrounding relief. Check the coastline against the original after changing the artwork. Blue rooftops can be mistaken for ponds.
+Run `python3 scripts/graphics/west.py` before `python3 scripts/graphics/atlas.py` from the project root with Pillow, NumPy and SciPy installed. Only west.py samples the older island art for shore distance and canopy cover. The atlas uses island.bin, the route survey, westField.json and the live layout. Check the coastline against the original after changing the artwork. Blue rooftops can be mistaken for ponds.
 
-Use `surveyPoint` in `graphics/westGeo.js` for map coordinates. One kilometre separates Aulon and South Docks. The survey fixes the coast, woodland distribution and roads. Heights between sites, individual trees, buildings and work routes are reconstructions. The western port approach meets the existing South Docks street grid. Keep real foundations level, reject blocked entrances and reserve space for workers before placing plants.
+Use `surveyPoint` in `graphics/westGeo.js` for map coordinates. 700 metres separate Aulon and South Docks. The survey fixes the coast, woodland distribution and roads. Heights between sites, individual trees, buildings and work routes are reconstructions. The western port approach meets the existing South Docks street grid. Keep real foundations level, reject blocked entrances and reserve space for workers before placing plants.
 
 Run the graphics Vitest suite and the Chrome graphics spec. Compare each market at walking height and from V, West. Return with Escape and check the traveller, route and camera. Sample all eight through roads, check the inlet for water through floors, watch arriving workers and measure moving frames separately from recording. Use `?place=olive`, `grain`, `potters`, `tarentum`, `crossing` or `inlet` on the graphics URL for direct starts.
 
@@ -69,3 +69,27 @@ Start with what arrives, what gets measured or made and what leaves. Read the lo
 2. Choose a pair in `graphics/marketRoofs.js` by trade. Vary the skyline and the space between counters. A dye change alone fails review. Use the shared timber and cloth batches for shelters so distant rooflines survive the detail cutoff. Keep the camera clearance in `rounds.js` above the highest roof.
 3. Build equipment in `graphics/tradeProps.js` using the existing material batches. The display strip runs along local Z = half counter width + 0.26 m. Keep solid props within 0.26 m of that line. Leave the middle of the bench free for the animated handoff. Check each prop from the side where its support meets the ground.
 4. Run the graphics tests. The market test samples real mesh heights across each counter and compares layout and roof pairs without colour. It cannot judge whether two places feel alike. Compare all courts together at street height, both counter fronts at an angle, then the live pins from above. Reject similar silhouettes, blocked traders, floating equipment, roof clipping or lost details on descent. Repeat on the public URL and sample frame pacing without capture.
+
+### Extending a landscape
+
+Start with the surveyed shore, terrain, route junctions and settlement centres. The compressed survey changes distances between places. Keep local metres for actors, doors, trees, waves and camera clearance. Preserve the shape of open water. Check the four corners of every new foundation and keep the turn into each work yard clear.
+
+Use the site's trade to choose its street pattern, yards, crop rows, shelters and work routes. At the outskirts, mix workshops, irregular gardens, individual trees and open meadow before continuous woodland. The open side of each yard should face its access road. Vary the edges of plantations and leave tracks between blocks. Preserve open pasture where the survey shows it.
+
+Keep the market keys in westGeo.js aligned with the sites. Register each key in westLife.js and localStyle.js. Use the latter to choose an existing crown mesh and a local cloth dye. Western trees combine this preference with the canopy field and seeded stands. Coastal plantings follow their own terrain rules. A resident takes the dye when first dressed. Their fitted layers, occupation, face, motion and skin stay intact when the camera moves. Reuse the dressed model for lower detail. Inspect close clothing, moving hems and shadow contact before adding a new cut.
+
+Run the ground and camera bakes after changing buildings. Regenerate the atlas after moving plots, routes or banks. The outer view shares one north-up image across the preview, full island and surround. Beyond the live survey, roofs and fields are illustrative. Replace those marks with real plots as each region opens. Keep ferry legs out of the road texture.
+
+### Repeatable visual checks
+
+Run the following from the repository root with Chrome installed. Supply a fresh output folder outside the repository. Repeat on the deployed URL.
+
+```sh
+node_modules/.bin/vitest run tests/graphics*.test.ts
+node_modules/.bin/playwright test tests/browser/graphics.spec.ts
+node scripts/graphics/views.cjs http://127.0.0.1:5180/graphics/ ../district-review
+```
+
+Start the local server separately for the last command. The capture script moves the inspection camera and traveller directly. The browser tests exercise player controls and check that survey travel leaves the traveller in place.
+
+Compare the captures at native resolution. Check the three successive heights over Aulon for collapsing crowns, abrupt forest walls, a second coastline or paint across water. Compare Region and West with Island at the same landmarks. Inspect all four image edges for rectangular cuts. Check that tree shadows and roof ridges agree on sun direction. At the quay, compare dry and wet stone, hull reflections, the sheltered waterline and breaking crests offshore. Reject water through decks or repetitive motion across deep water and the sheltered berth. Keep a separate timing run without screenshots. Report moving and settled frames separately, including the longest stall. Save the first failing frame, fix the source and rerun the affected view.

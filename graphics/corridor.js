@@ -1,5 +1,5 @@
 // Survey north is -Z. Keep street dimensions unchanged when moving the port.
-export const scale = Math.hypot(58, 62) / 1000;
+export const scale = Math.hypot(58, 62) / 700;
 export const dx = 120 - 58 / scale,
   dz = 62 / scale - 128;
 export const start = 36,
@@ -20,9 +20,12 @@ export const coastX = (z) =>
   axis(start) +
   16 * pulse(z, 5) ** 2 +
   7 * pulse(z, 14) +
-  9 * smooth(1 - Math.abs(z - 534) / 24);
+  // Narrow coastal terraces carry the full depth of the rotated houses.
+  7 * smooth(1 - Math.abs(z - (clusters[0] + 11)) / 26) +
+  11 * smooth(1 - Math.abs(z - (clusters[1] + 16)) / 28) +
+  14 * smooth(1 - Math.abs(z - (clusters[2] + 16)) / 31);
 const lane = (z) => axis(z) - 58.738791423 + 11 * pulse(z, 7) - 7 * pulse(z, 4);
-export const clusters = [150, 340, 530];
+export const clusters = [110, 225, 340];
 const smooth = (n) => {
   const s = Math.max(0, Math.min(1, n));
   return s * s * (3 - 2 * s);
@@ -34,7 +37,7 @@ export function elevation(x, z) {
     smooth(Math.min(z - start, end - z) / 30) *
     smooth((Math.abs(d) - 10) / 32) *
     smooth((Math.abs(x - lane(z)) - 9) / 18) *
-    smooth((Math.abs(((z + 135) % 190) - 95) - 23) / 24) *
+    smooth((Math.min(...clusters.map(c => Math.abs(z-c))) - 23) / 24) *
     smooth((coastX(z) - x) / 13) *
     (2.6 + 1.4 * Math.sin(x * 0.081) + 1.2 * Math.cos(z * 0.105))
   );
@@ -134,7 +137,7 @@ for (const [i, z] of clusters.entries()) {
     plot(lane(z - 8) - 20, z - 8, 1.57, 'saw', 'garden');
     plot(lane(z + 6) - 18, z + 6, 1.12, 'timber', 'garden');
     plot(mid + 4, z - 12, 0, 'warehouse');
-    plot(mid - 4, z + 10, Math.PI, 'saw', 'shade');
+    plot(mid - 11, z + 10, Math.PI, 'saw', 'shade');
     front(-14, 10, 0, 'saw');
     front(0, 10, 0, 'inn');
     front(16, 8.4, -0.29, 'timber');

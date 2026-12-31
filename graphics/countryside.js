@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { axis, coastX, elevation, start, end } from './corridor.js';
+import { crownPalette, crownGeometry } from './grove.js';
+import { clusters, axis, coastX, elevation, start, end } from './corridor.js';
 import { tuftMaterial } from './landscape.js';
 import { westNature } from './westNature.js';
 
@@ -59,6 +60,7 @@ function clearances(layout) {
 
 // Distances are offsets from the main road. Cross paths split the holdings
 // around the three farm clusters, leaving two independent routes along them.
+const fieldZ = (z) => clusters[0] + ((z - 150) * (clusters[2] - clusters[0])) / 380;
 const harvest = [
   [-45, -10, 58, 115],
   [9, 29, 93, 138],
@@ -68,7 +70,7 @@ const harvest = [
   [-55, -11, 484, 512],
   [11, 41, 561, 600],
   [-31, -9, 576, 613],
-];
+].map(([a, b, u, v]) => [a, b, fieldZ(u), fieldZ(v)]);
 function grain(x, z) {
   const d = x - axis(z);
   for (const [a, b, u, v] of harvest) if (z > u && z < v && d > a && d < b) return true;
@@ -224,7 +226,7 @@ function holdings({ reserve, clear }, kit, nursery, rand) {
     run(a < 0 ? b : a, u + 1, v - 1, false);
     kit.finish('Split rail, grain field');
   }
-  for (let d = -44; d < -10; d += 5) run(d, 456, 480, true);
+  for (let d = -44; d < -10; d += 5) run(d, fieldZ(456), fieldZ(480), true);
   const vines = nursery.dress(kit.finish('Trellises and vines'));
   // Upper canopy disappears around a close camera. Vines are much lower,
   // so keep leaves on their stems unless the lens crosses the trellis.
@@ -263,7 +265,7 @@ function holdings({ reserve, clear }, kit, nursery, rand) {
   fruit.receiveShadow = true;
   fruit.computeBoundingSphere();
   vines.add(fruit);
-  for (let z = 260; z < 410; z += 11) {
+  for (let z = fieldZ(260); z < fieldZ(410); z += 11) {
     const x = axis(z) + (rand() < 0.5 ? -1 : 1) * (9 + rand() * 7);
     if (
       clear(x, z) < 2 ||
@@ -358,7 +360,7 @@ function woodland(scene, layout, { clear }, nursery, kit, rand) {
           rows[j]?.some(
             (p) =>
               (x - p.x) ** 2 + (z - p.z) ** 2 <
-              ((z > 246 && z < 419 ? 0.295 : 0.355) * (p.h + h)) ** 2,
+              ((z > fieldZ(246) && z < fieldZ(419) ? 0.215 : 0.25) * (p.h + h)) ** 2,
           )
         )
           return;
@@ -367,18 +369,19 @@ function woodland(scene, layout, { clear }, nursery, kit, rand) {
         layout.obstacles.push({ x, z, w: h * 0.069, d: h * 0.069, yaw: 0, tree: true });
     }
     const scale = bush ? h : h / 8,
-      breadth = scale * (0.95 + 0.43 * rand());
+      breadth = scale * (bush ? 1 : 0.8) * (0.95 + 0.43 * rand());
     const y = elevation(x, z);
+    const angle = 2 * PI * rand();
     const matrix = new T.Matrix4()
-      .makeRotationY(2 * PI * rand())
+      .makeRotationY(angle)
       .scale(new T.Vector3(breadth, scale, breadth * (0.84 + 0.32 * rand())))
       .setPosition(x, y - 0.06, z);
     const card = bush
       ? null
       : new T.Matrix4()
-          .makeRotationY(PI * rand())
+          .makeRotationY(angle)
           .scale(new T.Vector3(breadth * 6.7, h * 0.95, breadth * 6.7))
-          .setPosition(x, y - 0.43, z);
+          .setPosition(x, y - 0.15, z);
     const color = new T.Color(0xffffff)
       .lerp(new T.Color(rand() < 0.42 ? 0xd26024 : 0x8ab69a), 0.58 * rand())
       .multiplyScalar(0.78 + 0.43 * rand());
@@ -392,10 +395,10 @@ function woodland(scene, layout, { clear }, nursery, kit, rand) {
       range: (bush ? 39 : 31 + 8 * rand()) ** 2,
     });
   }
-  for (let z = 111; z < 162; z += 5.4)
+  for (let z = fieldZ(111); z < fieldZ(162); z += 5.4)
     for (let d = -49; d < -15; d += 5.2) {
       const x = axis(z) + d;
-      if (clear(x, z) > 1.8 && !grain(x, z)) plant(x, z, 4.2 + rand(), rand() < 0.17 ? 1 : 2);
+      if (clear(x, z) > 1.8 && !grain(x, z)) plant(x, z, 5.6 + rand(), rand() < 0.17 ? 1 : 2);
     }
   for (let i = 0; i < 9200; i++) {
     const z = start + 5 + rand() * (end - start - 10),
@@ -405,12 +408,12 @@ function woodland(scene, layout, { clear }, nursery, kit, rand) {
     if (d < -116 || gap < 0.95 || grain(x, z)) continue;
     const patch =
       sin(0.14 * x - 0.21 * z) + sin(0.11 * x + 0.08 * z) + 0.57 * cos(0.56 * x - 0.27 * z);
-    if (d > -96 && patch < (z > 245 && z < 420 ? -1.03 : 0.29) && gap > 3.8) continue;
+    if (d > -96 && patch < (z > fieldZ(245) && z < fieldZ(420) ? -1.03 : 0.29) && gap > 3.8)
+      continue;
     if (i > 5350 || gap < 1.9) plant(x, z, 0.53 + rand() * 0.71, 4);
-    else plant(x, z, 5.2 + rand() * min(6.4, gap + 1.6), patch > 1.46 ? 1 : Math.floor(rand() * 4));
+    else plant(x, z, min(4 * gap, 8 + rand() * 8), patch > 1.46 ? 1 : Math.floor(rand() * 4));
   }
-  const plane = new T.PlaneGeometry(1, 1).translate(0, 0.5, 0);
-  plane.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(12).fill(1), 3));
+  const plane = crownGeometry();
   function batch(geo, mat, n, source) {
     const m = new T.InstancedMesh(geo, mat, n);
     if (source) {
@@ -432,8 +435,8 @@ function woodland(scene, layout, { clear }, nursery, kit, rand) {
     const crown = nursery.crowns[i % 3],
       mat = crown.clone();
     mat.onBeforeCompile = crown.onBeforeCompile;
-    mat.color.set([0x53682c, 0xb6832a, 0x819439, 0x5b743c][i]);
-    s.far = batch(plane, mat, n * 2);
+    mat.color.set(crownPalette[i]);
+    s.far = batch(plane, mat, n);
   }
   function flush(mesh, n) {
     mesh.count = n;
@@ -446,9 +449,7 @@ function woodland(scene, layout, { clear }, nursery, kit, rand) {
       a.needsUpdate = true;
     }
   }
-  const prev = new T.Vector3(Infinity, 0, 0),
-    tmp = new T.Matrix4(),
-    cross = new T.Matrix4().makeRotationY(PI / 2);
+  const prev = new T.Vector3(Infinity, 0, 0);
   const western = westNature(scene, layout, nursery, kit, sets);
   return (p, walker) => {
     western(p, walker);
@@ -467,9 +468,7 @@ function woodland(scene, layout, { clear }, nursery, kit, rand) {
           a++;
         } else if (far && (p.y > 40 || dist < (200 + 30 * max(0, p.y - 8)) ** 2)) {
           far.setColorAt(b, t.color);
-          far.setColorAt(b + 1, t.color);
           far.setMatrixAt(b++, t.card);
-          far.setMatrixAt(b++, tmp.multiplyMatrices(t.card, cross));
         }
       }
       near.forEach((m) => flush(m, a));

@@ -45,6 +45,46 @@ function fir() {
   }
   return map(ctx);
 }
+// The same root, leader and crown width at every elevation. Two vertical
+// sections preserve the full trunk and three overlapping angled boughs
+// expose the leaf texture overhead without tilting the tree at the camera.
+export const crownPalette = [0x506a41, 0x947044, 0x77834a, 0x435f45];
+export function crownGeometry() {
+  const vertices = [],
+    uv = [],
+    tint = [],
+    indices = [];
+  function section(angle, width, lo, hi, bottom, top, cut, light) {
+    const base = vertices.length / 3;
+    for (const [y, r, v] of [
+      [lo, bottom, cut],
+      [hi, top, 1],
+    ]) {
+      for (const side of [-1, 1]) {
+        const x = (side * width) / 2;
+        vertices.push(x * cos(angle) + r * sin(angle), y, r * cos(angle) - x * sin(angle));
+        uv.push((side + 1) / 2, v);
+        const c = light * (v === 1 ? 1 : 0.77);
+        tint.push(c, c, c);
+      }
+    }
+    indices.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
+  }
+  section(0, 1, 0, 1, 0, 0, 0, 1);
+  section(PI / 2, 1, 0, 1, 0, 0, 0, 0.95);
+  for (let j = 0; j < 3; j++)
+    section((turn * j) / 3, 0.9, 0.36, 0.91 - 0.033 * j, 0.4, -0.17, 0.27, 0.95 - j * 0.065);
+  // A broad layer joins the divided boughs when seen from the map.
+  section(0.61, 1.08, 0.66, 0.91, 0.42, -0.44, 0.26, 1.04);
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
+  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new T.Float32BufferAttribute(tint, 3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
+}
+
 // botany.py bakes the distant crowns and individual near twigs with fixed seeds.
 export function grove({ quad, bar, box, finish, flat, wood, stone, roof }, nursery = false) {
   const loader = new T.TextureLoader();
@@ -95,7 +135,11 @@ export function grove({ quad, bar, box, finish, flat, wood, stone, roof }, nurse
             `
           #include <begin_vertex>
           ${gustField}
-          transformed.xz += vec2(.069,.039)*uv.y*uv.y*pulse;
+          #ifdef USE_INSTANCING
+            transformed.xz += vec2(.014,.008)*uv.y*uv.y*pulse;
+          #else
+            transformed.xz += vec2(.069,.039)*uv.y*uv.y*pulse;
+          #endif
         `,
           )
           .replace(

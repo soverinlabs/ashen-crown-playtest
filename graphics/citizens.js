@@ -1,3 +1,4 @@
+import { localStyle } from './localStyle.js';
 import { westPool, assignTrip } from './westRounds.js';
 import { elevation } from './westGeo.js';
 import * as T from 'three';
@@ -33,7 +34,7 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
   }
   async function character(id, x, z, yaw, mode, job) {
     people[id] ??= { ...identity(id), job: job ?? Math.floor(id / 3) % district.length };
-    const m = await make(id, job, mode === 'work');
+    const m = await make(id, job, mode === 'work', localStyle(x, z));
     const low = await compact(m.actor);
     m.dye = new T.Color(m.actor.userData.dye);
     // Hidden groups still recurse through every bone in Three's scene update.

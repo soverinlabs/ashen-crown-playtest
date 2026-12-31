@@ -1,8 +1,9 @@
 import field from './westField.json' with { type: 'json' };
 import routes from '../docs/island-routes.json' with { type: 'json' };
-import { scale, west, dx, dz, elevation as valley } from './corridor.js';
+import { scale, west, zMax, dx, dz, elevation as valley } from './corridor.js';
 
 export const surveyPoint = (u, v) => [42 + (u - 602) / scale, -44 + (v - 434) / scale];
+export const westernNames = ['olive', 'grain', 'potters', 'tarentum', 'crossing', 'inlet'];
 const towns = [
   ['Olive Groves', 491, 419, 78],
   ['Grain Exchange', 407, 386, 83],
@@ -37,10 +38,20 @@ export const woodDensity = (x, z) => sample(x, z, 1) / 255;
 const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 export function westDepth(x, z) {
   // The rebuilt port occupies the eastern end of the survey beach.
-  return (sample(x, z, 0) - 128) * 0.98 + 65 * smooth((x + 895) / 145) * smooth((830 - z) / 100);
+  return (
+    (sample(x, z, 0) - 128) / (12 * scale) +
+    65 * smooth((x - dx + 330) / 145) * smooth((dz + 225 - z) / 100)
+  );
 }
+export const westBounds = { left: -2752, top: -608, bottom: 740 };
 export function westLand(x, z) {
-  return x <= west(z) && x >= -3950 && z >= -850 && z <= 1080 && westDepth(x, z) > 3;
+  return (
+    x <= west(z) &&
+    x >= westBounds.left &&
+    z >= westBounds.top &&
+    z <= westBounds.bottom &&
+    westDepth(x, z) > 3
+  );
 }
 // Index the building terraces once so a woodland sample only visits nearby yards.
 const pads = new Map();
@@ -58,9 +69,11 @@ for (const [u, v, r] of [
 }
 export function westHeight(x, z) {
   const edge = west(z) - x;
-  if (edge <= 0) return valley(x, z);
+  // The overlap under the port must sink below the sea past the last quay.
+  if (edge <= 0 && z <= zMax) return valley(x, z);
   const d = westDepth(x, z);
   if (d < 0) return Math.max(-6, d * 0.42);
+  if (edge <= 0) return valley(x, z);
   let land = smooth(d / 95);
   const nearby = pads.get(Math.floor(x / 128) * 100 + Math.floor(z / 128));
   if (nearby)

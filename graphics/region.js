@@ -12,9 +12,35 @@ import {
   coastX,
   countryRoads,
   farmPlots,
+  cottages,
 } from './corridor.js';
 // Ground plan follows the survey north-up. East is +X, south is +Z.
 // The quays project out of the shoreline. The same footprints drive collision and the map.
+// Joined market courts follow the built frontage. The orchard lanes stay
+// unpaved. The verge scatter uses this same boundary to keep the courts open.
+export const aulonPaving = [
+  [
+    [-30, -62],
+    [-13, -73],
+    [6, -72],
+    [9, -86],
+    [28, -88],
+    [41, -96],
+    [58, -90],
+    [68, -82],
+    [82, -76],
+    [90, -69],
+    [91, -40],
+    [72, -39],
+    [66, -26],
+    [54, -22],
+    [43, -19],
+    [24, -24],
+    [11, -32],
+    [-4, -29],
+    [-24, -39],
+  ],
+];
 export const shore = [
   [-160, 126],
   [-97, 106],
@@ -132,9 +158,8 @@ export function region() {
     [-22, -56],
     [-44, -77.5],
     [-47.5, -94.5],
-    [-77.5, -99],
+    [-81, -102.5],
     [35.5, -81],
-    [86.5, -105],
     [8, 32],
     [-43, -9.5],
     [-73.5, 31],
@@ -151,6 +176,7 @@ export function region() {
     if (kind === 'gate') {
       for (const dir of [-1, 1]) obstacles.push({ ...p, x: x + dir * 5.1, w: 5.8 });
     } else obstacles.push(p);
+    return p;
   };
   const S = 0,
     W = -Math.PI / 2,
@@ -159,7 +185,8 @@ export function region() {
   // Aulon. Bridge market, civic square, church close and the landing.
   road(
     7,
-    [42, -106],
+    [40, -106],
+    [42, -89],
     [42, -19],
     [26, -8],
     [15, 13],
@@ -170,7 +197,7 @@ export function region() {
     [-44, 100],
     [-50, 108],
   );
-  road(6, [-25, -44], [89, -44]);
+  road(6, [-25, -44], [-17, -45.2], [-5, -44.8], [8, -44], [89, -44]);
   road(5, [2, -68], [87, -68], [87, -38]);
   road(
     5,
@@ -188,7 +215,7 @@ export function region() {
   road(4, [25, -68], [25, -44], [27, -32], [14, -32]);
   road(4, [55, -66], [55, -44], [55, -25]);
   road(4, [67, -56], [89, -56]);
-  road(4, [12, -86], [67, -86]);
+  road(4, [12, -86], [26, -85.5], [42, -86], [55, -87.6], [67, -86]);
   road(4, [82, -68], [84, -87], [93, -94]);
   road(5, [22, -6], [3, -6], [-22, 7], [-55, 17], [-74, 44], [-78, 68], [-78, 84]);
   road(5, [12, -43], [11, -23], [-5, -22], [-22, 7]);
@@ -208,7 +235,12 @@ export function region() {
   lot(-86, 76, S, 'hall', 14, 12);
   const row = (xs, z, yaw, kind = 'home', w = 7, d = 7) =>
     xs.forEach((x, i) => lot(x, z, yaw, i % 3 ? kind : kind === 'home' ? 'inn' : kind, w, d));
-  row([3, 20, 32, 51, 60, 75], -94, S);
+  lot(3, -94, S + 0.13, 'inn');
+  lot(20, -94, S - 0.14);
+  lot(32, -94, W + 0.12);
+  lot(51, -94, S - 0.13, 'inn');
+  lot(60, -93, S + 0.14);
+  lot(75, -92.5, W - 0.25);
   row([4, 76], -77, S);
   row([20, 29], -74, N);
   row([3, 20, 49, 60, 77], -61, S, 'store');
@@ -249,13 +281,27 @@ export function region() {
   ])
     lot(x, z, yaw, k);
 
-  // Aulon’s north row backs onto the edge of town. The inner lane links
-  // both ends to the church road without cutting through the grain fields.
-  road(3, [12, -86], [12, -99.5], [79, -99.5], [83, -94], [84, -87]);
+  // Break the old boundary row into church courts and a lane returning
+  // past the grain yard. Gaps between the courts admit the wooded verge.
+  road(
+    3,
+    [12, -86],
+    [12, -100],
+    [24, -100],
+    [40, -101.5],
+    [57, -100.5],
+    [67, -99.5],
+    [77, -98],
+    [83, -94],
+    [84, -87],
+  );
   road(3, [67, -92], [67, -99.5]);
-  row([6, 15, 24, 33, 51, 61, 71], -105, S);
-  road(3, [-29, -72], [-29, -99.5], [12, -99.5]);
-  row([-32, -22, -13, -4], -105, S);
+  road(3, [-29, -72], [-29, -99.5], [-17, -102.5], [-9, -103], [2, -100], [12, -100]);
+  lot(7, -105.5, S - 0.15, 'home', 6, 6);
+  lot(16, -105, S + 0.09, 'inn', 6.4, 6);
+  lot(25, -105.5, S - 0.15, 'store', 6, 6);
+  lot(69, -105, S - 0.21, 'home', 6, 6);
+  lot(-31, -105, S + 0.16, 'home', 6, 6);
   // The west market has two parallel lanes with a shared rear court.
   road(4, [-16, -44], [-16, -72], [2, -72], [2, -68]);
   road(3, [-3.5, -72], [-3.5, -44]);
@@ -308,14 +354,12 @@ export function region() {
     [6.5, -85, E, 'store', 5.6],
     [74.5, -85, W, 'store', 5.6],
     [89, -80.5, W, 'store', 5.6],
-    [87.5, -98.5, S, 'store', 5.6],
     [-64.5, -86.5, E, 'inn', 5.6],
     [-64, -79.5, E, 'store', 5.6],
     [-48, -84.5, W, 'home', 5.6],
     [-60, -72.5, E, 'inn', 5.6],
     [-44, -77.5, W, 'store', 5.6],
     [-55, -57.5, E, 'home', 5.6],
-    [78.5, -104, S, 'inn', 5.6],
     [-24.5, -76.5, W, 'store', 5.6],
     [-33.5, -80.5, E, 'home', 5.6],
     [-24.5, -83.5, W, 'inn', 5.6],
@@ -329,11 +373,10 @@ export function region() {
     [-40.5, -93.5, S, 'inn', 5.6],
     [-47.5, -94.5, S, 'store', 5.6],
     [-39.5, -104, S, 'store', 5.6],
-    [-46.5, -104, S, 'home', 5.6],
-    [-57, -104, S, 'inn', 5.6],
-    [-73, -106, E, 'store', 5.6],
-    [-77.5, -99, E, 'home', 5.6],
-    [-80.5, -91, E, 'inn', 5.6],
+    [-57, -104, S + 0.47, 'inn', 5.6],
+    [-73, -105, E - 0.44, 'store', 5.6],
+    [-81, -102.5, E, 'home', 5.6],
+    [-81, -91, E, 'inn', 5.6],
     [-71.5, -86.5, W, 'store', 5.6],
     [-80.5, -84, E, 'home', 5.6],
     [-71.5, -79.5, W, 'inn', 5.6],
@@ -347,7 +390,6 @@ export function region() {
     [21.5, -81, W, 'store', 5],
     [-43, -71, W, 'store', 5],
     [-53.5, -67, E, 'home', 5],
-    [86.5, -105, W, 'inn', 5],
     [-4, -90.5, N, 'store', 5],
     [36, -75, E, 'store', 4.6],
     [-33, -62, S, 'home', 4.6],
@@ -434,6 +476,48 @@ export function region() {
     [-100, -48, E, 'home'],
   ])
     lot(x, z, yaw, kind, 5.4, 5.2);
+  // The orchard road links the grain yard, the timber court and the
+  // hillside gardens to the south road. Houses face their local bend.
+  road(
+    3.6,
+    [-76, -91],
+    [-76, -95.5],
+    [-84, -97],
+    [-97, -95],
+    [-108, -86],
+    [-111, -70],
+    [-107, -60],
+    [-107, -48],
+    [-110, -41],
+    [-114, -34],
+    [-110, -19],
+    [-104.5, -9],
+    [-98, 8],
+    [-92, 12],
+    [-80, 13],
+  );
+  road(3, [-107, -60], [-104, -67], [-94, -69], [-85, -65.5], [-76, -65]);
+  road(3, [-110, -41], [-102, -43], [-97, -43.4], [-94, -45]);
+  road(3, [-110, -19], [-99, -22], [-91, -17], [-85, -12], [-82, -12]);
+  const yard = (x, z, yaw, cottage, frontage) => {
+    const { w, d } = cottages[cottage];
+    Object.assign(lot(x, z, yaw, 'home', w, d), { cottage, frontage });
+  };
+  yard(-90, -103, S + 0.18, 'loft', 'garden');
+  lot(-91, -90, N + 0.2, 'store', 6.4, 6);
+  lot(-99, -85, N - 0.52, 'inn', 6.6, 6.4);
+  yard(-115, -86, E - 0.36, 'saw', 'garden');
+  yard(-103, -76, W + 0.21, 'timber', 'shade');
+  lot(-92, -76, S - 0.17, 'home');
+  lot(-117, -69, E + 0.26, 'store', 6.5, 6.7);
+  yard(-114, -57, E + 0.09, 'fruit', 'vines');
+  yard(-116, -47, E - 0.39, 'loft', 'shade');
+  lot(-106, -33, W - 0.25, 'home', 5.8, 6);
+  yard(-119, -24, E + 0.25, 'cellar', 'garden');
+  lot(-99, -15, N - 0.33, 'inn', 6, 6);
+  yard(-111, -3, E + 0.45, 'press', 'garden');
+  yard(-105, 8, E + 0.32, 'loft', 'garden');
+  yard(-99, 19, N + 0.5, 'fruit', 'shade');
   // Shipwrights reach the outer fish quay through a dogleg behind the stores.
   road(3, [-70, 99], [-59, 100], [-49, 105], [-50, 112], [-61, 121]);
   road(3, [-119, 72], [-115.7, 79], [-115.7, 84], [-111, 84]);

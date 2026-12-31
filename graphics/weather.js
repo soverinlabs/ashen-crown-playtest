@@ -93,7 +93,7 @@ export function weather(scene, sky, sun, sea, moisture, regional = false) {
     rain.visible = overcast > 0.55;
     moisture.value = T.MathUtils.smoothstep(u, 44, 69) * (1 - T.MathUtils.smoothstep(u, 78, 112));
     const dusk = 1 - T.MathUtils.smoothstep(Math.abs(u - 95), 0, 17);
-    sun.color.setRGB(1, 0.67 - 0.32 * dusk, 0.357 - 0.24 * dusk);
+    sun.color.setRGB(1, 0.79 - 0.41 * dusk, 0.566 - 0.42 * dusk);
     sun.intensity =
       (6.2 - 2.65 * dusk) * (1 - 0.93 * overcast) * (0.96 + 0.04 * Math.cos(t * 0.29));
     scene.environmentIntensity = 0.405 - 0.125 * overcast - 0.19 * dusk;
