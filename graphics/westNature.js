@@ -1,3 +1,4 @@
+import { eastField } from './eastFields.js';
 import { islandNature, canopy } from './islandNature.js';
 import { localStyle } from './localStyle.js';
 import * as T from 'three';
@@ -18,7 +19,7 @@ const key = (x, z) => x * 1000 + z;
 
 // Keep the actual path edges, frontages and work yards clear, even where
 // two roads cross in the same square. Query only the local 16-metre cell.
-function clearances(layout) {
+export function clearances(layout) {
   const cells = new Map();
   function add(x, z, u, v, r, test) {
     for (let i = floor((min(x, u) - r) / 16); i <= floor((max(x, u) + r) / 16); i++)
@@ -114,7 +115,7 @@ function terrain() {
 
 // Each patch reuses a GPU buffer as the camera travels. Never allocate
 // blades over the full island. Keep the same tuft, wind and foot response.
-function meadow(scene, time, clear, surface, layout) {
+export function meadow(scene, time, clear, surface, layout) {
   const slope = { x: 0, z: 0 };
   const walker = { value: new T.Vector3() },
     mat = tuftMaterial(time, walker);
@@ -138,17 +139,23 @@ function meadow(scene, time, clear, surface, layout) {
         if (outside ? layout.height(x, z) < 0 : !westLand(x, z)) continue;
         const gap = clear(x, z);
         if (gap < 0.12) continue;
-        const crop = !outside && gap > 0.75 && harvest(x, z);
+        const holding = outside && eastField(x, z);
+        const field = holding && gap > 0.9 && layout.woodland(x, z) < 0.44 ? holding : undefined;
+        const crop = field === 'grain' || (!outside && gap > 0.75 && harvest(x, z));
+        const bloom = field === 'flowers' || field === 'garden';
         const patch =
           sin(x * 0.5 + z * 0.21) + cos(z * 0.81 - x * 0.12) + 0.63 * sin(z * 1.7 + x * 0.91);
-        if (!crop && patch < rand() * 2 - 1.35) continue;
+        if (bloom && Math.abs(z + 0.31 * x) % 3.6 < 0.84) continue;
+        if (!crop && !bloom && patch < rand() * 2 - 1.35) continue;
         const y = outside ? layout.height(x, z) : surface(x, z, slope),
           h = crop
             ? 0.76 + rand() * 0.24
-            : 0.13 + (0.12 + 0.33 * rand()) * min(1, gap) + 0.04 * patch;
+            : bloom
+              ? 0.56 + 0.34 * rand()
+              : 0.13 + (0.12 + 0.33 * rand()) * min(1, gap) + 0.04 * patch;
         const kind = crop
           ? 3 + floor(rand() * 5)
-          : patch > 1 && rand() < 0.4
+          : bloom || (patch > 1 && rand() < 0.4)
             ? 2
             : rand() < 0.35
               ? 1
@@ -157,7 +164,10 @@ function meadow(scene, time, clear, surface, layout) {
           dz = outside ? layout.height(x, z + 1) - y : slope.z;
         const angle = rand() * PI;
         color.setRGB((kind + 0.5) / 8, 0.62 + 0.36 * rand(), 0);
-        scale.set(0.98 + 0.5 * rand(), h, 1);
+        const width = 0.98 + 0.5 * rand();
+        // Reserve the full .47 m foot bend and .078 card widths of gust.
+        if (outside && gap < 0.55) continue;
+        scale.set(outside ? min(width, 1.65 * (gap - 0.47)) : width, h, 1);
         for (let k = 0; k < 2; k++) {
           matrix
             .makeRotationY(angle + (k * PI) / 2)

@@ -38,11 +38,19 @@ export const sites = towns.map(([name, u, v, trade, trim, tree], i) => {
     major: i < 4,
   });
 });
+// In walking order. Site indices also key resident identities, so never reorder towns.
+export const eastRoad = ['riverside-church', 'cloth-market', 'epidaurus'].map((id) =>
+  sites.find((s) => s.id === id),
+);
 export const arteries = routes.roads.flatMap((points, id) =>
   id === 22 || westRoads.some((road) => road.id === id)
     ? []
     : [{ id, width: id < 12 ? 5.4 : 4.2, points: points.map(([u, v]) => surveyPoint(u, v)) }],
 );
+
+// The survey leaves a gap under the high-road junction symbol.
+// Continue the physical track through it so planting and the map agree.
+arteries.find((r) => r.id === 7).points.push(arteries.find((r) => r.id === 8).points[0]);
 
 // The shipping channel separates the textile road from the shipyards.
 // Both the navigation graph and the deck take their landings from this line.

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { coast } from './region.js';
+import { eastField, planting } from './eastFields.js';
 import { crossing } from './islandSites.js';
 import grid from './islandField.json' with { type: 'json' };
 import { elevation, woodDensity } from './westGeo.js';
@@ -159,14 +160,18 @@ function terrainMaterial(street, moisture, region, local, origin) {
       s.uniforms[name] = { value };
     s.uniforms.wet = moisture;
     s.vertexShader =
-      'attribute float trees; varying float woods;\n' +
-      s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nwoods=trees;');
+      'attribute vec4 planting; varying float woods; varying vec3 crops;\n' +
+      s.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nwoods=planting.a; crops=planting.rgb;',
+      );
     s.fragmentShader =
       `
 uniform sampler2D earth,earthN,pasture,pastureN,region,localPaths;
 uniform vec2 origin;
 uniform float wet;
 varying float woods;
+varying vec3 crops;
 float hashLand(vec2 p){vec3 x=fract(p.xyx*.1031);x+=dot(x,x.yzx+33.33);return fract((x.x+x.y)*x.z);}
 float landNoise(vec2 q){
  vec2 i=floor(q),f=fract(q); f=f*f*(3.-2.*f);
@@ -197,6 +202,11 @@ float landNoise(vec2 q){
  blades=mix(blades,mix(vec3(.3,.55,.29),vec3(1.06,1.02,.47),hedge),cultivated*.72);
  float tint=texture2D(pasture,tex*.123).r;
  vec3 grass=field*mix(vec3(.59,.94,.53)*(.46+2.*tint),blades,survey*.89);
+ // The meadow shortens at 27 m and disappears at 45 m. Keep its colour
+ // and the fallow strips in the ground as the camera pulls away.
+ float cropFade=.32+.68*smoothstep(20.,45.,length(wPos-cameraPosition));
+ vec3 harvest=crops.r*vec3(1.58,1.25,.54)+crops.g*vec3(.89,.95,.52)+crops.b*vec3(.34,.67,.31);
+ grass=grass*(1.-dot(crops,vec3(cropFade)))+field*harvest*cropFade*(.77+.45*soil);
  // At distance replace individual crowns with their projected clumps and gaps.
  float veil=smoothstep(.1,.9,woods+.38*(soil-.5));
  vec3 leaves=mix(vec3(.009,.022,.013),vec3(.051,.116,.048),smoothstep(.26,.79,crown));
@@ -264,7 +274,8 @@ function tile(scene, mat, i0, j0) {
     pos = new Float32Array(3 * count),
     normal = new Float32Array(3 * count),
     uv = new Float32Array(2 * count),
-    trees = new Uint8Array(count);
+    // One normalized RGBA attribute. RGB holds crops and A holds tree cover.
+    crops = new Uint8Array(count * 4);
   for (let j = 0; j <= nz; j++) {
     const z = top + (j0 + j) * step,
       edge = west(z);
@@ -288,14 +299,18 @@ function tile(scene, mat, i0, j0) {
       normal[a * 3 + 2] = v * r;
       uv[a * 2] = x / 3.5;
       uv[a * 2 + 1] = z / 3.5;
-      trees[a] = crowns[k];
+      crops[a * 4 + 3] = crowns[k];
+      if (samples[k] >= 0 && crowns[k] < 0.44 * 255) {
+        const field = eastField(x, z);
+        if (planting[field]) crops.set(planting[field], a * 4);
+      }
     }
   }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.BufferAttribute(pos, 3));
   g.setAttribute('normal', new T.BufferAttribute(normal, 3));
   g.setAttribute('uv', new T.BufferAttribute(uv, 2));
-  g.setAttribute('trees', new T.BufferAttribute(trees, 1, true));
+  g.setAttribute('planting', new T.BufferAttribute(crops, 4, true));
   g.setIndex(ids);
   const mesh = new T.Mesh(g, mat);
   mesh.name = 'Ardea survey';

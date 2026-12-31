@@ -50,7 +50,58 @@ export function tradeProps(village, i, w, kit) {
     board((x1 + x2) / 2, h, z, x2 - x1 + 0.15, 0.09, 0.11);
   }
 
-  if (village === 'olive') {
+  if (village === 'riverside-church') {
+    // A covered water station. Separate the drinking cups from the wash bowl.
+    frame(0.16, 1.84, 1.44);
+    plank(1, 0.74, 1.68);
+    jar(0.49, 0.74, 0.62, 0x547b78);
+    pot(
+      1.48,
+      0.74,
+      z,
+      [
+        [0.12, 0],
+        [0.194, 0.138],
+        [0.18, 0.15],
+        [0.11, 0.03],
+        [0, 0.03],
+      ],
+      0x9f5332,
+    );
+    ellipse(1.48, 0.81, z, 0.13, 0.009, 0.13, 0x527177);
+    for (const x of [0.86, 1.08]) {
+      pot(
+        x,
+        0.74,
+        z,
+        [
+          [0.054, 0],
+          [0.078, 0.12],
+          [0.066, 0.12],
+          [0.05, 0.02],
+          [0, 0.02],
+        ],
+        0xe1ba84,
+      );
+      band(x, 0.84, z, 0.074, 0.006, 0x426864);
+    }
+    for (const x of [0.58, 1.28]) jar(x, 0, 0.58, 0xb7653b);
+  } else if (village === 'epidaurus' && !i) {
+    // Ventilated trays hold sorted fruit below the arbour.
+    frame(0.16, 1.84, 1.32);
+    for (const y of [0.25, 0.67, 1.09]) {
+      plank(1, y, 1.68);
+      for (const side of [-1, 1]) {
+        board(1, y + 0.041, z + side * 0.195, 1.65, 0.082, 0.03, oak);
+        board(1 + side * 0.787, y + 0.055, z, 0.031, 0.11, 0.36, oak);
+        for (let k = 0; k < 10; k++) {
+          const x = 0.33 + k * 0.149;
+          const colour = y < 0.4 ? 0x91a23a : y > 1 ? 0xb23523 : 0xd69431;
+          ellipse(x, y + 0.065, z + side * 0.082, 0.067, 0.065, 0.069, colour);
+        }
+      }
+    }
+  } else if (village === 'olive' || village === 'epidaurus') {
     if (!i) {
       // The screw compresses woven mats between two heavy beams.
       frame(0.2, 1, 1.64);
@@ -118,7 +169,7 @@ export function tradeProps(village, i, w, kit) {
     for (let j = 0; j < 3; j++) cask(0.33 + j * 0.52, z, 0.69 - 0.06 * ((i + j) % 3));
     if (i) jar(1.82, 0, 0.49, 0x7d4233);
     else sack(1.8, z, 0.71, 0.14, rope);
-  } else if (village === 'crossing') {
+  } else if (village === 'crossing' || village === 'cloth-market') {
     // Dyed rolls stand in a slatted bin. Inner rings expose the winding.
     plank(1.03, 0.05, 1.8);
     for (const s of [-1, 1]) {
@@ -126,7 +177,10 @@ export function tradeProps(village, i, w, kit) {
       board(1.03, 0.11, z + s * 0.21, 1.79, 0.1, 0.04);
       board(1.03 + s * 0.86, 0.19, z, 0.06, 0.32, 0.41);
     }
-    const dyes = [0x385f75, 0xa14236, 0xc69045, 0x37685f, 0xc7a370];
+    const dyes =
+      village === 'cloth-market'
+        ? [0x842746, 0xdea746, 0x454574, 0x478875, 0x9f426d]
+        : [0x385f75, 0xa14236, 0xc69045, 0x37685f, 0xc7a370];
     for (let j = 0; j < 5; j++) {
       const x = 0.36 + 0.334 * j,
         h = 0.95 + ((i + j * 3) % 5) * 0.14;

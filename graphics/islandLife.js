@@ -31,12 +31,12 @@ const trades = {
     ['New handles for the miners’ picks.', 'Iron wedges for splitting rock.'],
   ),
   epidaurus: trade(
-    'olive',
+    'epidaurus',
     [30, 32],
     [0, 10],
     [11, 12, 13, 24],
     [
-      'We send the bruised fruit to the press.',
+      'We sell the firm apples here and send the bruised ones to the press.',
       'The spring feeds the orchards even in a dry month.',
     ],
     ['Apples from the upper rows.', 'Empty jars for the fruit press.'],
@@ -118,11 +118,14 @@ const trades = {
     ['New blades for the harvest.', 'Seed for the next field.'],
   ),
   'cloth-market': trade(
-    'tarentum',
+    'cloth-market',
     [28, 32],
     [23, 9],
     [8, 18, 19, 24],
-    ['The buyers check the dye in daylight.', 'We sort the wool by colour before spinning it.'],
+    [
+      'We hang samples outside so buyers can check the colour in daylight.',
+      'We sort the wool by colour before spinning it.',
+    ],
     ['Spools for the weavers.', 'Cloth samples for the buyers.'],
   ),
   shipyards: trade(
@@ -159,13 +162,13 @@ const trades = {
     ['Spare ropes for the ferry.', 'New pulleys for the ramp.'],
   ),
   'riverside-church': trade(
-    'olive',
+    'riverside-church',
     [28, 32],
     [20, 2],
     [12, 18, 17],
     [
-      'Travellers stop here to refill their water jars.',
-      'The church takes in families when the river rises.',
+      'We keep clean cups beside the water jars for travellers.',
+      'The church gives travellers a bed and the healer checks their feet.',
     ],
     ['Clean linen for the sickroom.', 'Cups for the pilgrims.'],
   ),
@@ -202,6 +205,73 @@ const trades = {
     ],
     ['Loaves for the abbey kitchen.', 'Seed for the lower fields.'],
   ),
+};
+
+// Only the people at the benches can speak for the current batch or patient.
+// Seller shifts use the same safe travel spans as the matching Aulon tables.
+const courts = {
+  epidaurus: {
+    gear: [
+      [-5.4, -3.55, 'press'],
+      [5.4, 4.3, 'fruit'],
+    ],
+    shifts: [
+      [27, 3, 1.29],
+      [34, 19, -1.34],
+    ],
+    voices: {
+      0: [
+        'I’m saving the last jug of spring water for the new trees.',
+        'We pick from the lower branches first. Then we bring the ladders round.',
+      ],
+      10: [
+        'The sharper apples go to the press. I save the sweet ones for eating.',
+        'I keep a clean cup for each person who wants a taste.',
+      ],
+      19: [
+        'I charge for the jug. You can fill it at the spring for free.',
+        'Keep the jug upright on the way back. The stopper can work loose.',
+      ],
+    },
+  },
+  'cloth-market': {
+    gear: [
+      [5.4, -5.7, 'dyer'],
+      [-5.4, 3.6, 'wool'],
+    ],
+    shifts: [[31, 10, 0.95]],
+    voices: {
+      23: [
+        'I measure the dye with the same cup every time. Otherwise the next roll comes out darker.',
+        'I leave a strip from the last roll beside the loom to match the colour.',
+      ],
+      9: [
+        'The weaver needs a cup with a straight rim. It makes the dye easier to measure.',
+        'Hold the cloth up to the light. You’ll see where the thread runs thin.',
+      ],
+    },
+  },
+  'riverside-church': {
+    gear: [
+      [5.4, 5.3, 'rest'],
+      [-5.4, 4.3, 'herbs'],
+    ],
+    shifts: [[29, 20, 0.95]],
+    voices: {
+      20: [
+        'I’ll need a clean cup for the next dose. Please leave the drinking cups here.',
+        'Most people who come in need a fresh bandage and a night off their feet.',
+      ],
+      2: [
+        'I count the beds before the evening meal so the baker knows how much bread to bring.',
+        'We keep a loaf aside for people who arrive after supper.',
+      ],
+      9: [
+        'The healer keeps a separate cup for medicine. These are for drinking.',
+        'I check the rims by hand. A chipped cup can cut your lip.',
+      ],
+    },
+  },
 };
 
 // Keep the parcel, work animation and reply consistent with the recipient.
@@ -271,6 +341,7 @@ export const islandMarkets = sites.map((site, i) => {
   return {
     ...site,
     ...t,
+    ...courts[site.id],
     village: site.id,
     start: first + i * span,
     notice: t.news.join(' '),
@@ -323,6 +394,16 @@ export function islandCounters(markets, baseStalls) {
           side,
           village: town.roof,
           town: site.id,
+          shift: town.shifts?.[i],
+          gear:
+            !i && town.gear
+              ? town.gear.map(([dx, dz, kind]) => ({
+                  x: x + dx,
+                  z: z + dz,
+                  kind,
+                  side: -Math.sign(dx),
+                }))
+              : undefined,
         });
       workstations.push([
         next(),

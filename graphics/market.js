@@ -627,7 +627,7 @@ export function market(scene, materials, cargo, locations) {
             ellipse(2.067, y, z * (w / 2 - 0.24), 0.009, 0.018, 0.018, 0x514942);
         }
         if (village === 'tarentum') drape(2.087, 0.88, 0, 0.87, 0.68, dye, edging);
-      } else if (village === 'crossing') {
+      } else if (village === 'crossing' || village === 'cloth-market') {
         for (const j of [-1, 0, 1])
           drape(
             front,
@@ -743,6 +743,63 @@ export function market(scene, materials, cargo, locations) {
     cask(1.72, 20.39, 0.92);
     cask(0.84, 20.59, 0.78);
     herbs(1.43, 21.42);
+  }
+  // Render the same fixtures the pedestrian layout reserves. The centre
+  // of each footprint is local (1,0), with the goods facing the aisle.
+  for (const site of locations ?? []) {
+    if (!site.gear) continue;
+    for (const fixture of site.gear) {
+      side = fixture.side;
+      center = fixture.z;
+      origin = fixture.x + side * 3.93;
+      const { kind } = fixture;
+      const oak = 0x825038;
+      contact(1, 0, 0, 1.4, 0.83, 0.78);
+      if (kind === 'dyer') {
+        for (const z of [-0.96, 0.96]) {
+          board(1, 1.06, z, 0.1, 2.12, 0.1, oak);
+          board(1, 0.054, z, 1.06, 0.108, 0.17, oak);
+          for (const d of [-1, 1]) bar(V(1, 0.64, z), V(1 + d * 0.41, 0.1, z), 0.042);
+        }
+        bar(V(1, 2.03, -1.056), V(1, 2.03, 1.056), 0.04, oak);
+        for (const j of [-1, 0, 1])
+          drape(
+            1.03,
+            2.046,
+            j * 0.59,
+            0.56,
+            1.42 + j * 0.12,
+            [0x842746, 0x365e84, 0xce8e32][j + 1],
+            0xebca84,
+          );
+      } else if (kind === 'wool') {
+        for (const j of [-1, 0, 1])
+          sack(0.89 + j * 0.56, 0, 0.77 + j * 0.1, 0.25, [0xe8d5ac, 0xb89069, 0xdbba91][j + 1]);
+      } else if (kind === 'rest') {
+        for (const x of [0.26, 1.74]) {
+          board(x, 0.21, 0, 0.12, 0.42, 0.49, oak);
+          board(x, 0.5, -0.23, 0.09, 1, 0.08, oak);
+        }
+        for (const h of [0.72, 0.9]) board(1, h, -0.19, 2, 0.149, 0.045);
+        for (const z of [-0.12, 0.12]) board(1, 0.46, z, 2, 0.08, 0.222);
+        drape(1.96, 0.502, 0, 0.42, 0.31, 0x42696e, 0xe2cc9e);
+      } else if (kind === 'herbs') {
+        herbs(0.29, 0.13);
+        herbs(0.94, -0.18);
+        cask(1.66, 0.11, 0.83);
+      } else if (kind === 'press') {
+        tradeProps('olive', 0, 0, { board, bar, V, ellipse, pot, band, contact, cask, sack });
+        cask(1.43, -0.28, 0.71);
+      } else if (kind === 'fruit') {
+        for (const j of [-1, 0, 1]) {
+          const x = 1 + j * 0.63;
+          const h = 0.68 + j * 0.09;
+          cask(x, 0, h);
+          hamper(x, h, 0, j + 1);
+        }
+      }
+    }
+    flush();
   }
   if (!locations) flush();
   function flush() {

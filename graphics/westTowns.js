@@ -263,7 +263,11 @@ export function streetPlanner(arteries, land) {
           // turn residential, with warehouses facing the sea channel.
           const outer =
             village === 'tarentum' && Math.hypot(t.x - x + t.c * run, t.z - z - t.s * run) > 78;
-          const row = outer ? (t.x + t.c * run > x + 34 ? port : housing) : frontage;
+          // Use the edge of the available lot to choose a trade before fitting its footprint.
+          let row = frontage;
+          if (outer) row = t.x + t.c * run > x + 34 ? port : housing;
+          else if (typeof frontage === 'function')
+            row = frontage(t.x + t.c * run - x, t.z - t.s * run - z);
           const type = row[i++ % row.length],
             cottage = cottages[type];
           const [w, d] = cottage

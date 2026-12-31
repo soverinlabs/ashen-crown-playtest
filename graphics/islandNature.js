@@ -1,3 +1,5 @@
+import { crownGeometry } from './grove.js';
+import { eastField } from './eastFields.js';
 import * as T from 'three';
 import { localStyle } from './localStyle.js';
 
@@ -14,8 +16,12 @@ export function islandNature(layout, clear) {
     const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
     for (let u = 0; u < 8; u++)
       for (let v = 0; v < 8; v++) {
-        const x = 48 * i + 6 * u + 1 + rand() * 4,
-          z = 48 * j + 6 * v + 1 + rand() * 4;
+        const a = 48 * i + 6 * u + 3,
+          b = 48 * j + 6 * v + 3;
+        // Align fruit trees without changing tile ownership or the number of instances.
+        const spread = eastField(a, b) === 'orchard' ? 0.65 : 4;
+        const x = a + (rand() - 0.5) * spread,
+          z = b + (rand() - 0.5) * spread;
         if (!layout.outer(x, z)) continue;
         const y = layout.height(x, z);
         if (y < -0.77) continue;
@@ -26,7 +32,22 @@ export function islandNature(layout, clear) {
           sin(x * 0.091 - z * 0.062) + cos(x * 0.073 + z * 0.11) + 0.61 * sin(x * 0.27 + z * 0.31);
         const scree = Math.min(1, y / 92);
         let kind, h;
-        if (y < -0.1 || rand() < 0.044 + scree * 0.48) {
+        const field = y >= 0 && woods < 0.44 ? eastField(x, z) : undefined;
+        if (field === 'orchard' && gap > 2.6 && rand() < 0.94) {
+          kind = 2;
+          h = 5.4 + 1.6 * rand() + 0.3 * patch;
+        } else if (field === 'hedge' || field === 'garden') {
+          if (gap > 2.7 && rand() < (field === 'hedge' ? 0.4 : 0.31)) {
+            kind = field === 'garden' ? 2 : 0;
+            h = 5.4 + 2.8 * rand();
+          } else {
+            kind = 4;
+            h = min(gap, 0.7 + 0.76 * rand());
+          }
+        } else if (field) {
+          // Keep cart paths, dye beds and grain plots open between shelter belts.
+          continue;
+        } else if (y < -0.1 || rand() < 0.044 + scree * 0.48) {
           kind = y < -0.1 ? 6 : 5;
           h = min(gap - 0.25, 0.38 + rand() ** 2 * (kind === 6 ? 3 : 1.1 + scree * 3));
         } else if (
@@ -66,7 +87,8 @@ export function islandNature(layout, clear) {
 
 // Bounded instance buffers share the western crown shader and its 37 m branch transition.
 export function canopy(scene, sources, tile) {
-  const groups = sources.map(({ geometry, material }) => {
+  const geometry = crownGeometry(true);
+  const groups = sources.map(({ material }) => {
     const mesh = new T.InstancedMesh(geometry, material, 16384);
     mesh.frustumCulled = false;
     mesh.name = 'Island canopies';

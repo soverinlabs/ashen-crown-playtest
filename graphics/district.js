@@ -40,6 +40,10 @@ export async function district(
   const ships = port(scene, mats, cargo, wave, quays(layout, workFor(player.root)));
   const city = blocks(scene, mats, cargo, [...layout.plots, ...towns.plots]);
   const breeze = clotheslines(scene, layout.plots);
+  const drying = clotheslines(
+    scene,
+    towns.plots.filter((p) => p.village === 'cloth-market'),
+  );
   layout.index();
   const trees = landscape(scene, mats, cargo, layout);
   layout.index();
@@ -57,6 +61,7 @@ export async function district(
       city(cam, t);
       landscapeFrame(cam, t);
       breeze(t);
+      drying(t);
       trees(cam, t, player.root.position);
       ships?.(t);
       crowd.update(t, Math.max(0, Math.min(0.05, t - previous)), conditions);

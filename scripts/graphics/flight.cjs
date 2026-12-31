@@ -76,11 +76,27 @@ require('node:fs').mkdirSync(output);
     });
     await snap('start');
     await p.keyboard.press('v');
+    const { sites, eastRoad } = await import('../../graphics/islandSites.js');
+    await nav.getByText('East', { exact: true }).click();
+    await p.waitForFunction(
+      (x) => Math.abs(cam.position.x - x) < 1 && cam.position.y > 1100,
+      (42 + eastRoad.at(-1).x) / 2,
+    );
+    await p.waitForTimeout(800);
+    await snap('east');
+    await p
+      .locator('.live-pin')
+      .getByText(eastRoad[0].name, { exact: true })
+      .click({ timeout: 4000 });
+    await p.waitForFunction(
+      (x) => Math.abs(cam.position.x - x) < 1 && cam.position.y < 34,
+      eastRoad[0].x,
+    );
     await nav.getByText('Island').click();
     await p.waitForFunction(() => cam.position.y > 4500);
     await p.waitForTimeout(600);
     await snap('island');
-    const { sites } = await import('../../graphics/islandSites.js');
+
     for (const [i, { name, id, x, z }] of sites.entries()) {
       if (i === 0)
         await p.locator('svg[aria-label=Ardea]').getByText(name, { exact: true }).click();
@@ -125,7 +141,7 @@ require('node:fs').mkdirSync(output);
       console.log(id, JSON.stringify(metrics));
       if (metrics.moving < 1) throw Error('No moving people in ' + name);
       await snap(id);
-      if (i === 0 || i === sites.length - 1) {
+      if (i === 0 || i === sites.length - 1 || eastRoad.some((s) => s.id === id)) {
         const closer = nav.getByText('+', { exact: true });
         for (let n = 0; n < 4 && (await closer.isEnabled()); n++) await closer.click();
         if (await closer.isEnabled()) throw Error('No tactical zoom limit');
@@ -142,10 +158,26 @@ require('node:fs').mkdirSync(output);
         await snap(id + '-close');
         await nav.getByText('Walk here').click();
         await p.waitForFunction(() => !cam.userData.survey);
+        const origin = await p.evaluate(() => traveller.position.toArray());
         await p.keyboard.down('w');
-        await p.waitForTimeout(850);
+        const pacing = await p.evaluate(async () => {
+          const times = [];
+          for (let i = 0; i <= 60; i++) times.push(await new Promise(requestAnimationFrame));
+          const gaps = times
+            .slice(1)
+            .map((t, i) => t - times[i])
+            .sort((a, b) => a - b);
+          return {
+            fps: Math.round(60000 / (times[60] - times[0])),
+            p95: Math.round(gaps[56]),
+            worst: Math.round(gaps[59]),
+          };
+        });
         await p.keyboard.up('w');
-        console.log('walk', id, await p.evaluate(() => traveller.position.toArray()));
+        const end = await p.evaluate(() => traveller.position.toArray());
+        console.log('walk', id, end, pacing);
+        if (Math.hypot(end[0] - origin[0], end[2] - origin[2]) < 0.5)
+          throw Error('Blocked walk in ' + name);
         await snap(id + '-walk');
         await p.keyboard.press('v');
       }

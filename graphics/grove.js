@@ -49,7 +49,7 @@ function fir() {
 // sections preserve the full trunk and three overlapping angled boughs
 // expose the leaf texture overhead without tilting the tree at the camera.
 export const crownPalette = [0x506a41, 0x947044, 0x77834a, 0x435f45];
-export function crownGeometry() {
+export function crownGeometry(inland = false) {
   const vertices = [],
     uv = [],
     tint = [],
@@ -72,10 +72,18 @@ export function crownGeometry() {
   }
   section(0, 1, 0, 1, 0, 0, 0, 1);
   section(PI / 2, 1, 0, 1, 0, 0, 0, 0.95);
-  for (let j = 0; j < 3; j++)
-    section((turn * j) / 3, 0.9, 0.36, 0.91 - 0.033 * j, 0.4, -0.17, 0.27, 0.95 - j * 0.065);
-  // A broad layer joins the divided boughs when seen from the map.
-  section(0.61, 1.08, 0.66, 0.91, 0.42, -0.44, 0.26, 1.04);
+  if (inland) {
+    // The baked ridge canopies end at v=.21. Keep that whole irregular
+    // edge and tuck the ends of the sloping sheets inside the crown.
+    for (let j = 0; j < 3; j++)
+      section((turn * j) / 3, 0.63, 0.39, 0.89 - 0.03 * j, 0.185, -0.14, 0.2, 0.95 - j * 0.065);
+    section(0.61, 0.69, 0.54, 0.81, 0.22, -0.24, 0.2, 1);
+  } else {
+    for (let j = 0; j < 3; j++)
+      section((turn * j) / 3, 0.9, 0.36, 0.91 - 0.033 * j, 0.4, -0.17, 0.27, 0.95 - j * 0.065);
+    // A broad layer joins the divided boughs when seen from the map.
+    section(0.61, 1.08, 0.66, 0.91, 0.42, -0.44, 0.26, 1.04);
+  }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));

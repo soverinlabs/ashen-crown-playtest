@@ -61,9 +61,10 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
     return { m, x, z, yaw, mode, low, contacts, offset: (id * 0.618034) % 1 };
   }
   const cast = await Promise.all([
-    ...stalls.map(async ({ id, job, x, z, side }) => {
+    ...stalls.map(async ({ id, job, x, z, side, shift }) => {
       const citizen = await character(id, x, z, (side * Math.PI) / 2, 'work', job);
       citizen.m.counterSide = side;
+      citizen.m.shift = shift;
       return citizen;
     }),
     ...workstations.map(([id, x, z, turn, job]) =>

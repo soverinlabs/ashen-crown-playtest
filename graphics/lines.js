@@ -53,11 +53,14 @@ export function clotheslines(scene, plots) {
     const market = [a, b].some(
       (p) => p.kind === 'store' || p.kind === 'inn' || p.kind === 'warehouse',
     );
-    const colors = market
-      ? quay
-        ? [0x2d5466, 0xdda454, 0xd9be8f]
-        : [0x8b3122, 0xe4b761, 0xaa5242]
-      : dye;
+    const bolt = a.village === 'cloth-market';
+    const colors = bolt
+      ? [0x932f42, 0xd9bb8c, 0x344d66, 0xa66438]
+      : market
+        ? quay
+          ? [0x2d5466, 0xdda454, 0xd9be8f]
+          : [0x8b3122, 0xe4b761, 0xaa5242]
+        : dye;
     const point = (u, v = 0, bend = 0) =>
       new T.Vector3(
         a.x + x * (start + u) - z * bend,
@@ -68,11 +71,11 @@ export function clotheslines(scene, plots) {
       Array.from({ length: 13 }, (_, i) => point((span * i) / 12)),
     );
     cord.push(new T.TubeGeometry(curve, 16, 0.022, 4, false));
-    const step = market ? 0.86 : 1.45;
+    const step = bolt ? 1.32 : market ? 0.86 : 1.45;
     for (let i = 0; i < Math.floor((span - 1.3) / step); i++) {
       const u = 0.66 + i * step;
-      const width = market ? 0.59 : 0.7 + 0.37 * Math.abs(Math.sin(i + a.x));
-      const height = market ? 0.78 : 0.61 + 0.48 * Math.abs(Math.sin(i + a.z));
+      const width = bolt ? 1.02 : market ? 0.59 : 0.7 + 0.37 * Math.abs(Math.sin(i + a.x));
+      const height = bolt ? 1.34 : market ? 0.78 : 0.61 + 0.48 * Math.abs(Math.sin(i + a.z));
       const g = new T.PlaneGeometry(1, 1, 6, 4),
         pos = g.attributes.position;
       const tint = new T.Color(colors[(i + Math.abs(Math.round(a.x))) % colors.length]);
@@ -81,7 +84,7 @@ export function clotheslines(scene, plots) {
         const t = 0.5 - pos.getY(j),
           s = pos.getX(j);
         const p = point(
-          u + width * (0.5 + s * (market ? 1 - 0.97 * t : 1)),
+          u + width * (0.5 + s * (market && !bolt ? 1 - 0.97 * t : 1)),
           t * height,
           t * (0.16 * Math.sin(i + a.z) + 0.08 * Math.cos(12 * s)),
         );

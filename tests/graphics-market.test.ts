@@ -2,14 +2,21 @@ import { expect, test } from 'vitest';
 import { Mesh, MeshStandardMaterial, Scene } from 'three';
 import { stalls } from '../graphics/rounds.js';
 import { westernMarkets } from '../graphics/westLife.js';
+import { islandMarkets, islandCounters } from '../graphics/islandLife.js';
 import { market } from '../graphics/market.js';
 
 test('markets differ in layout and built silhouette even without colour or stock labels', () => {
   const layouts = new Set<string>();
   const profiles = new Set<string>();
   const wood = new MeshStandardMaterial();
-  for (const site of westernMarkets) {
-    const shops = stalls.filter((s) => s.village === site.village);
+  const east = islandMarkets.filter((m) => m.shifts);
+  const extra = islandCounters(
+    east.map((site) => ({ site, x: site.x, z: site.z })),
+    stalls,
+  );
+  const markets = [...westernMarkets, ...east];
+  for (const site of markets) {
+    const shops = [...stalls, ...extra.stalls].filter((s) => s.village === site.village);
     const positions = shops.map((s) => [Math.round(s.x - site.x), Math.round(s.z - site.z)]);
     layouts.add(JSON.stringify(positions));
     const heights = [];
@@ -52,6 +59,6 @@ test('markets differ in layout and built silhouette even without colour or stock
     }
     profiles.add(heights.sort().join('/'));
   }
-  expect(layouts.size).toBe(westernMarkets.length);
-  expect(profiles.size).toBe(westernMarkets.length);
+  expect(layouts.size).toBe(markets.length);
+  expect(profiles.size).toBe(markets.length);
 });

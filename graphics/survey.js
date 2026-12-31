@@ -1,5 +1,5 @@
 import { MathUtils as M, Vector3 } from 'three';
-import { sites } from './islandSites.js';
+import { sites, eastRoad } from './islandSites.js';
 import { axis, clusters, scale, dx, dz } from './corridor.js';
 import { horizon, project } from './districtAtlas.js';
 
@@ -34,9 +34,10 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
   hud.id = 'survey';
   hud.hidden = true;
   hud.innerHTML =
-    '<nav aria-label="Live camera"><button>Return</button><button aria-label="Move farther away">−</button><button aria-label="Move closer">+</button><button>Aulon</button><button>South Docks</button><button>Region</button><button>Island</button><button>West</button><button hidden>Walk here</button></nav><small>Drag to pan · Scroll or pinch to zoom · Esc to return</small>';
+    '<nav aria-label="Live camera"><button>Return</button><button aria-label="Move farther away">−</button><button aria-label="Move closer">+</button><button>Aulon</button><button>South Docks</button><button>Region</button><button>Island</button><button>West</button><button>East</button><button hidden>Walk here</button></nav><small>Drag to pan · Scroll or pinch to zoom · Esc to return</small>';
   document.body.append(hud);
-  const [back, out, into, city, docks, region, all, western, walk] = hud.querySelectorAll('button');
+  const [back, out, into, city, docks, region, all, western, eastern, walk] =
+    hud.querySelectorAll('button');
   const pins = places.map(([name, x, z], i) => {
     const b = document.createElement('button');
     b.textContent = name;
@@ -193,6 +194,13 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
   docks.onclick = () => pins[4].click();
   region.onclick = () => fly((dx - 2) / 2, (dz + 50) / 2, Math.max(920, 820 / cam.aspect));
   western.onclick = () => fly(-1555, 14, overview());
+  eastern.onclick = () => {
+    const end = eastRoad.at(-1);
+    const [startX, startZ] = surveyPoint(602, 434);
+    // Include both town edges and leave room for the pin labels.
+    const fit = Math.max(startZ - end.z + 410, (end.x - startX + 410) / cam.aspect);
+    fly((startX + end.x) / 2, (startZ + end.z) / 2, fit / span);
+  };
   all.onclick = () => fly(...island, maximum());
   canvas.addEventListener(
     'wheel',

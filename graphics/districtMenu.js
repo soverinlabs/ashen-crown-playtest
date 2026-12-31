@@ -1,3 +1,4 @@
+import { eastRoad } from './islandSites.js';
 import { islandMarkets, nearestIslandMarket } from './islandLife.js';
 import { westernMarkets, localMarket } from './westLife.js';
 import { workFor, workplaces } from './districtWork.js';
@@ -478,15 +479,22 @@ export function districtMenu(layout, player, cam) {
       const inn = doors
         .filter((p) => p !== door && p.village === door.village && p.localWork)
         .sort((a, b) => distance(door, a) - distance(door, b))[0];
-      choices = [
-        market,
-        ...nearby,
-        inn,
-        ...markets
-          .filter((m) => m !== market)
-          .sort((a, b) => distance(a, door) - distance(b, door))
-          .slice(0, 2),
-      ].filter(Boolean);
+      const stop = eastRoad.findIndex((site) => site.id === market.id);
+      // Straight-line proximity can point across the shipping channel.
+      // Keep the stops along the through road available from every doorway.
+      const onward = markets
+        .filter((m) => m !== market)
+        .sort((a, b) => distance(a, door) - distance(b, door))
+        .slice(0, 2);
+      if (stop >= 0) {
+        for (const next of [
+          stop ? eastRoad[stop - 1] : { x: 42, z: -44, name: 'Aulon' },
+          eastRoad[stop + 1],
+        ]) {
+          if (next && !onward.some((m) => m.id === next.id)) onward.push(next);
+        }
+      }
+      choices = [market, ...nearby, inn, ...onward].filter(Boolean);
     } else if (door?.kind === 'store')
       choices = [...counters]
         .sort((a, b) => distance(a, door) - distance(b, door))

@@ -1,4 +1,6 @@
 import { expect, test } from 'vitest';
+import { Group } from 'three';
+import { place } from '../graphics/life.js';
 import { region } from '../graphics/region.js';
 import { height, outer } from '../graphics/islandGround.js';
 import { sites, arteries } from '../graphics/islandSites.js';
@@ -96,6 +98,31 @@ test('reused fitted walkers take clear routes and keep conversations local when 
       expect(layout.open(c.x, c.z)).toBe(true);
       expect(islandResident(c.m.visitId)).toBe(town);
     }
+    if (town.gear) {
+      const customers = locals.filter(
+        (c) => c.m.visitId >= town.start + 16 && c.m.visitId < town.start + 20,
+      );
+      expect(customers, town.name).toHaveLength(4);
+      const faces = new Set(customers.map((c) => identity(c.m.person.id).base));
+      expect(faces.size, town.name).toBe(4);
+      expect(new Set(customers.map((c) => c.m.job)).size, town.name).toBeGreaterThanOrEqual(3);
+      expect(
+        customers.every((c) => town.errands.includes(c.m.job)),
+        town.name,
+      ).toBe(true);
+      for (const c of customers) {
+        expect(Math.abs(c.x - town.x)).toBeCloseTo(3);
+        for (let step = 0; step <= 7.05; step += 0.15)
+          expect(layout.open(c.x, c.z + step)).toBe(true);
+      }
+      const gear = layout.stalls.find((s) => s.town === town.id).gear;
+      expect(gear).toHaveLength(2);
+      for (const { x, z } of gear) {
+        expect(layout.open(x, z)).toBe(false);
+        for (const a of [-1, 1])
+          for (const b of [-0.5, 0.5]) expect(height(x + a, z + b)).toBeCloseTo(0);
+      }
+    }
     const id = locals[0].m.visitId;
     const context = { x: town.x, z: town.z, mode: 'walk', job: locals[0].m.job };
     const [question, answer] = line(id, 'ask', 1, 'day', context);
@@ -132,3 +159,49 @@ test('all island markets connect to Aulon through the live road graph', () => {
   }
   expect(gaps).toEqual([]);
 }, 20000);
+
+test('eastern sellers check both ends of the counter without moving the furniture or leaving the stall', () => {
+  const sellers = layout.stalls.filter((s) => s.shift);
+  expect(sellers).toHaveLength(4);
+  for (const { id, x, z, side, width, shift } of sellers) {
+    const [period, start, span] = shift;
+    expect(Math.abs(span) + 0.45).toBeLessThan(width / 2);
+    const root = new Group(),
+      station = new Group();
+    new Group().add(root);
+    root.add(station);
+    const m = {
+      root,
+      work: { station },
+      shift,
+      person: identity(id),
+      motion: { stride: 1, period: 1 },
+    };
+    for (const [t, dz] of [
+      [0, 0],
+      [4.1, span],
+      [8.2, 0],
+      [period + 4.1, -span],
+    ]) {
+      place(m, x, z, (side * Math.PI) / 2, 'work', start + t);
+      expect(root.position.z).toBeCloseTo(z + dz);
+      expect(station.position.z).toBeCloseTo(z);
+      expect(layout.open(x + 2 * side, z + dz)).toBe(true);
+    }
+  }
+});
+
+test('all eastern job holders speak about their work and rotate answers', () => {
+  const line = dialogue(14, district);
+  for (const town of islandMarkets.filter((m) => m.voices)) {
+    const staff = layout.workstations
+      .filter((w) => w[5] === town.id)
+      .map((w) => ({ id: w[0], job: w[4] }));
+    for (const { id, job } of [...staff, ...layout.stalls.filter((s) => s.town === town.id)]) {
+      const context = { x: town.x, z: town.z, mode: 'work', job };
+      const answer = line(id, 'ask', 1, 'day', context)[1];
+      expect(town.voices[job], town.name + ' ' + job).toContain(answer);
+      expect(line(id, 'ask', 2, 'day', context)[1]).not.toBe(answer);
+    }
+  }
+});

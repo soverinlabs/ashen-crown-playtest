@@ -192,7 +192,8 @@ export function place(m, x, z, yaw, mode, time, player, cast, open) {
   const trip = m.errand ?? errands[person.id];
   if (trip) errand(m, r, time, trip);
   else if (mode === 'walk' || mode === 'carry') rounds(m, r, x, z, time);
-  else if (shifts[person.id]) restock(m, r, x, z, yaw, time, shifts[person.id]);
+  else if (m.shift || shifts[person.id])
+    restock(m, r, x, z, yaw, time, m.shift ?? shifts[person.id]);
   else {
     root.position.set(x, 0, z);
     root.rotation.y = yaw;

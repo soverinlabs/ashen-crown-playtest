@@ -3,6 +3,9 @@ import * as T from 'three';
 // West side first. Each pair describes the work done under cover, independently
 // of who owns the stock. Keep the colour choices stable when sellers change.
 export const shelters = {
+  epidaurus: ['arbour', 'tiles', 0x48662e, 0xe9b458],
+  'cloth-market': ['linen', 'stripes', 0x862652, 0xe8b769],
+  'riverside-church': ['gable', 'shingles', 0x3d576b, 0xe5d5ad],
   olive: ['arbour', 'linen', 0x526435, 0xe2c880],
   grain: ['shingles', 'gable', 0xcc9237, 0x7e4526],
   potters: ['open', 'tiles', 0x9e492e, 0xecbe78],

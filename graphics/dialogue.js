@@ -97,6 +97,8 @@ export function dialogue(seed, district) {
       const island = islandResident(id);
       const town = island ?? localMarket(context);
       if (context.mode === 'carry') return ['What’s in the crate?', pick(town.cargo)];
+      const voice = town.voices?.[context.job];
+      if (voice && context.mode === 'work') return ['What are you working on here?', pick(voice)];
       if (island || context.mode === 'work' || previous === undefined || context.job === 0)
         return ['What keeps you busy around ' + town.name + '?', pick(town.news)];
     }

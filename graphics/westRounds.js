@@ -1,3 +1,4 @@
+import { identity } from './residents/people.mjs';
 import { islandMarket, islandResident, nearestIslandMarket } from './islandLife.js';
 import { neighbours, lane } from './neighbours.js';
 import { westernMarkets, localMarket } from './westLife.js';
@@ -83,14 +84,36 @@ export function westPool(layout, cast, trips) {
   const homes = new Map(trips.map((t) => [t[0], t]));
   const pool = cast
     .filter((c) => c.m.person.id >= 400 && c.m.person.id < 600)
-    .map((c) => ({ c, routes: [midpoint(homes.get(c.m.person.id))] }));
+    .map((c) => ({
+      c,
+      base: c.m.person.base ?? identity(c.m.person.id).base,
+      routes: [midpoint(homes.get(c.m.person.id))],
+    }));
   const routes = westernMarkets
     .flatMap((m) => neighbours(layout, [], m))
     .concat(countryRounds(layout));
   const streets = { roads: layout.islandRoads, open: layout.open };
   for (const { site } of layout.markets ?? []) {
     const market = islandMarket(site);
-    const trips = neighbours(streets, [], market, site.major ? 132 : 78);
+    // Customers stop facing the goods at each end of the court. Reserve
+    // their lanes before assigning the longer deliveries through town.
+    const queue = [];
+    if (market.gear) {
+      for (const side of [-1, 1])
+        for (const half of [-1, 1]) {
+          const x = market.x + side * 3;
+          const start = half < 0 ? -8.4 : 1.35;
+          const end = half < 0 ? -1.35 : 8.4;
+          let clear = true;
+          for (let z = start; z <= end + 0.01; z += 0.15)
+            if (!layout.open(x, market.z + z)) {
+              clear = false;
+              break;
+            }
+          if (clear) queue.push([0, x, market.z + start, x, market.z + end, side]);
+        }
+    }
+    const trips = queue.concat(neighbours(streets, queue, market, site.major ? 132 : 78));
     for (const [i, trip] of trips.entries()) {
       trip[0] = market.start + 16 + i;
       routes.push(trip);
@@ -109,12 +132,29 @@ export function westPool(layout, cast, trips) {
     passages.set(market, n + 1);
     routes.push(trip);
   }
+  // A job determines a fitted outfit. Prefer different customers at
+  // nearby counters, including a different face from the staff on duty.
+  const courts = new Map();
+  for (const { site } of layout.markets ?? []) {
+    const market = islandMarket(site);
+    if (!market.gear) continue;
+    const staff = (layout.workstations ?? [])
+      .filter((w) => w[5] === market.id)
+      .map(([id, x, z, , job]) => ({ x, z, id, job }));
+    const sellers = (layout.stalls ?? []).filter((s) => s.town === market.id);
+    courts.set(
+      market,
+      [...staff, ...sellers].map(({ x, z, id, job }) => ({ x, z, job, base: identity(id).base })),
+    );
+  }
   let id = 1000;
   for (const trip of routes) {
     trip[0] ||= id++;
     const route = midpoint(trip);
     const town = islandResident(trip[0]);
     const jobs = town?.errands ?? occupations[localMarket(route).village];
+    const court = courts.get(town);
+    const nearby = court?.filter((c) => (route.x - c.x) ** 2 + (route.z - c.z) ** 2 < 18 ** 2);
     let chosen,
       best = -Infinity;
     for (const slot of pool) {
@@ -133,16 +173,26 @@ export function westPool(layout, cast, trips) {
             other.radius,
         );
       }
+      let repeat = 0;
+      if (nearby)
+        for (const c of nearby) {
+          if (c.job === trade) repeat += 17;
+          if (c.base === slot.base) repeat += c.job === trade ? 70 : 9;
+        }
       const score =
         Math.min(space, 155) +
         (jobs.includes(trade) ? (town ? 35 : 9) : 0) -
-        slot.routes.length * 1.5;
+        slot.routes.length * 1.5 -
+        repeat;
       if (space > 110 && score > best) {
         best = score;
         chosen = slot;
       }
     }
-    if (chosen) chosen.routes.push(route);
+    if (chosen) {
+      chosen.routes.push(route);
+      court?.push({ x: route.x, z: route.z, job: chosen.c.m.job, base: chosen.base });
+    }
   }
   let lastX = Infinity,
     lastZ = Infinity;

@@ -52,18 +52,68 @@ const mining = [
   [3.8, [-49, 81], [2, 122], [31, 74]],
 ];
 
-// The press sits between orchards. Split cart traffic around the long garden plots.
-const orchard = [
-  [6, [-122, 17], [-54, 0], [40, 0], [119, 35]],
-  [6, [-39, -111], [0, -37], [0, 49], [-46, 113]],
-  [4, [-54, 0], [-55, -44], [0, -37], [40, -34], [82, -52], [105, -74]],
-  [3.4, [-122, 17], [-98, -38], [-69, -76], [-19, -74], [18, -94]],
-  [3.7, [40, 0], [40, -34], [18, -94], [54, -114]],
-  [3.5, [82, -52], [73, 15], [57, 66], [84, 94]],
-  [4, [-83, 7], [-79, 57], [-37, 46], [0, 49], [57, 66], [119, 35]],
-  [3.6, [40, 0], [29, 57], [32, 119]],
-  [3, [-37, 46], [-54, 0]],
-];
+// The main approaches keep their surveyed bends. Local lanes meet those roads
+// rather than crossing every town at the same angle. Coordinates are local metres.
+const lodging = ['inn', 'home', 'store', 'inn', 'timber', 'home', 'loft'];
+const clothHouses = ['store', 'timber', 'home', 'loft', 'store', 'timber'];
+const clothYards = ['warehouse', 'loft', 'store', 'warehouse', 'timber'];
+const pressing = ['press', 'cellar', 'fruit', 'press', 'loft', 'cellar', 'home'];
+const east = {
+  'riverside-church': {
+    // Two passages from the Aulon road serve the church and pilgrims’ lodgings.
+    // Narrow footpaths descend through the gardens behind the guest houses.
+    frontage: (x, z) => (z < 14 ? lodging : abbey),
+    landmarks: [['church', -18, -11, 0]],
+    streets: [
+      [4.5, [-39, -32], [-38, 0], [29, 0], [54, 12]],
+      [4.5, [0, -29], [0, 24], [-12, 52]],
+      [3.4, [22, -29], [29, 0], [24, 32], [7, 57]],
+      [3.2, [-38, 0], [-62, -10], [-58, -42]],
+      [3, [-38, 0], [-50, 26], [-12, 52], [7, 57]],
+      [3.1, [-50, 26], [0, 24], [24, 32], [54, 12], [55, -40]],
+      [3, [-22, -28], [-24, -57], [21, -53], [55, -40]],
+    ],
+  },
+  'cloth-market': {
+    // The cloth hall faces the road to the shipyards. Freight yards line that
+    // approach and the weavers work along narrower streets behind the hall.
+    frontage: (x, z) => (x > 29 ? clothYards : z > 16 || z < -22 ? clothHouses : exchange),
+    landmarks: [['hall', 18, 13.5, Math.PI]],
+    streets: [
+      [5.2, [-36, -5], [-15, 0], [55, 0]],
+      [4.4, [-5, -52], [0, -15], [0, 15], [7, 51]],
+      [4.2, [-3, 4], [4, -9]],
+      [3.3, [-57, -36], [-29, -30], [-5, -52], [30, -33], [56, -27], [55, 0]],
+      [3, [-29, -30], [-36, -5], [-42, 19], [-21, 50]],
+      [3.4, [-42, 19], [-9, 22], [30, 24], [55, 0]],
+      [3.2, [-21, 50], [7, 51], [35, 43], [30, 24], [31, 0], [30, -33]],
+    ],
+  },
+  epidaurus: {
+    // Orchard carts arrive from the southwest. Fruit presses and cellars face
+    // the loading streets. A second, quieter route runs past the church.
+    frontage: (x, z) =>
+      x < -22 && z > -22 ? pressing : Math.hypot(x, z) < 48 ? exchange : gardens,
+    landmarks: [['church', 12, 21, -Math.PI / 2]],
+    streets: [
+      [5.2, [-122, 20], [-63, 0], [46, 0], [112, 28]],
+      [4.6, [-32, -119], [-27, -70], [0, -30], [0, 40], [26, 111]],
+      [4.3, [-121, 64], [-98, 17], [-93, -40], [-68, -86], [-27, -70]],
+      [3.5, [-93, -40], [-44, -32], [0, -30], [15, -25], [53, -37], [115, -23]],
+      [3.3, [-27, -70], [-44, -32], [-35, 0], [-42, 22], [-30, 76], [-49, 112]],
+      [4.1, [-121, 64], [-84, 69], [-30, 76], [13, 77], [65, 66], [112, 28]],
+      [3.4, [-84, 69], [-68, 36], [0, 40], [42, 37], [84, 8], [115, -23]],
+      [3.2, [65, 66], [42, 37], [46, 0], [53, -37], [38, -94]],
+      [3.4, [18, -63], [67, -71], [104, -72], [115, -23]],
+      [3, [-68, -86], [-32, -119], [25, -80]],
+      [3, [-84, 69], [-49, 112], [26, 111], [65, 66]],
+      [4, [-6, 3], [0, 0]],
+      [4, [0, -14], [9, -14]],
+      [3.3, [-68, -86], [-69, -36], [-63, 0], [-68, 36]],
+      [3.1, [67, -71], [78, -32], [84, 8], [97, 39]],
+    ],
+  },
+};
 
 // The caravan terminus has two wide freight lanes joined by loading courts.
 // Lodging and workshops sit in narrower alleys off those courts.
@@ -103,7 +153,6 @@ const courts = [
 const profiles = {
   Naupactos: [quay, fishing, 'hall'],
   Orestis: [ridge, mining, 'hall'],
-  Epidaurus: [gardens, orchard, 'church'],
   Sabratha: [exchange, caravan, 'hall'],
   'Salt pans': [quay, farm],
   'Grain market': [grain, courts, 'hall'],
@@ -112,7 +161,6 @@ const profiles = {
   'West landing': [quay, ports],
   'Hill church': [abbey, slope, 'church'],
   'Parish farms': [gardens, farm],
-  'Cloth market': [exchange, courts],
   Shipyards: [['timber', 'warehouse', 'saw', 'store', 'inn'], ports],
   'Horse market': [
     pasture,
@@ -123,15 +171,6 @@ const profiles = {
     ],
   ],
   'Ferry port': [quay, ports, 'hall'],
-  'Riverside church': [
-    abbey,
-    [
-      [4, [-47, 0], [-53, -28], [-20, -43], [0, -39], [49, -21]],
-      [3.4, [-47, 0], [-21, 28], [0, 39], [37, 47], [47, 0], [49, -21]],
-      [3.2, [-20, -43], [-21, 28]],
-    ],
-    'church',
-  ],
   'Sheep market': [pasture, slope],
   'Salt warehouses': [
     quay,
@@ -179,6 +218,7 @@ export function islandTowns(sites, height, arteries = []) {
             [landmark, offset, -11, 0],
           ])
         : [],
+      ...east[id],
     });
     markets.push({ x, z, name, site });
   }

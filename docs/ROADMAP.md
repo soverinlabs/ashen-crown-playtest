@@ -1,5 +1,12 @@
 # Ashen Crown development checklist
 
+## Eastern road graphics preview
+
+- [x] Connect Aulon, Riverside church, Cloth market and Epidaurus in the East survey view and on foot.
+- [x] Give the three settlements distinct streets, trades, equipment, customer routes and surrounding fields.
+- [x] Test navigation in both directions, grass placement, market clearance and headroom below hanging textiles.
+- [ ] Extend this level of street and countryside detail beyond the eastern route.
+
 ## Aulon and South Docks graphics preview
 
 - [x] Connect the two settlements, farms and quays in the standalone third-person walk at `/graphics`.

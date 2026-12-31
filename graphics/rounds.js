@@ -389,6 +389,9 @@ export function reserve(layout) {
     layout.obstacles.push({ x, z, w, d, yaw, height });
   for (const { x, z, width, side, village } of layout.stalls)
     solid(x + side * 0.2, z + side * 0.26, 2.12, width + 0.58, 0, village ? 4.1 : 3.6);
+  for (const { gear } of extra.stalls)
+    for (const { x, z, kind } of gear ?? [])
+      solid(x, z, 2.16, 1.16, 0, kind === 'dyer' ? 2.2 : kind === 'press' ? 1.9 : 1.35);
   for (const [x, z, w, box] of landings) solid(x, z, w * 0.7, box ? w : w * 0.69);
   for (const [x, z] of tethers) solid(x, z, 0.92, 2.47);
   for (const [, x, z, turn, job] of layout.workstations) {
