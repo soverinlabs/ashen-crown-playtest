@@ -5,6 +5,7 @@ import * as T from 'three';
 export function port(
   scene,
   materials,
+  cargo,
   wave = (x, z, t) => 0.045 * Math.sin(x + t) + 0.034 * Math.cos(z * 0.8 - t * 0.9),
 ) {
   const P = (...p) => new T.Vector3(...p),
@@ -158,57 +159,9 @@ export function port(
     box(5.24 + 0.402 * j, -0.09 - j * 0.19, 0.42, 0.42, 0.21, 2.14, 0xad9f85, stone);
   for (const z of [-9, -2, 2, 9, 14]) pole(5.17, z, 0.48);
   // Dockside staves, iron hoops, braced crates and coiled hawsers.
-  function cask(x, z, h) {
-    const r = h * 0.35,
-      staves = 16;
-    const at = (t, f) => [
-      x + cos(t) * r * (0.86 + 0.14 * sin(f * PI)),
-      0.01 + h * f,
-      z + sin(t) * r * (0.86 + 0.14 * sin(f * PI)),
-    ];
-    for (let i = 0; i < staves; i++) {
-      const t = (i * 2 * PI) / staves,
-        u = ((i + 0.976) * 2 * PI) / staves,
-        col = rand() < 0.5 ? 0xc49560 : 0xdfc99f;
-      for (const f of [0, 0.25, 0.5, 0.75])
-        quad(wood, col, at(t, f), at(u, f), at(u, f + 0.25), at(t, f + 0.25), 0.14, h * 0.25);
-    }
-    for (const f of [0.06, 0.235, 0.738, 0.92]) {
-      const R = r * (0.86 + 0.14 * sin(f * PI)) + 0.007;
-      bar([x, h * f, z], [x, h * f + 0.042, z], R, iron, flat, 16);
-    }
-    bar([x, h - 0.046, z], [x, h - 0.016, z], r * 0.834, oak, wood, 16);
-  }
-  function crate(x, z, w, y = 0) {
-    const d = w * 0.8,
-      h = w * 0.85;
-    box(x, y + h / 2, z, w, h, d, 0xc3a577);
-    for (const k of [-1, 1]) {
-      const X = x + k * w * 0.5,
-        Z = z + k * d * 0.5;
-      for (const v of [0.05, h - 0.05]) {
-        box(X, y + v, z, 0.039, 0.073, d, 0xe3cda6);
-        box(x, y + v, Z, w, 0.073, 0.039, 0xe3cda6);
-      }
-      for (const a of [-1, 1]) box(X, y + h * 0.5, z + a * (d * 0.5 - 0.05), 0.053, h, 0.083);
-      bar(
-        [X, y + 0.08, z - d * 0.5 + 0.08],
-        [X, y + h - 0.08, z + d * 0.5 - 0.08],
-        0.055,
-        oak,
-        wood,
-        4,
-      );
-      bar(
-        [x - w * 0.5 + 0.08, y + 0.08, Z],
-        [x + w * 0.5 - 0.08, y + h - 0.08, Z],
-        0.055,
-        oak,
-        wood,
-        4,
-      );
-    }
-  }
+  const { barrel: cask, crate, bucket } = cargo;
+  bucket(6.04, 6.24);
+  bucket(3.24, -7.13);
   for (const [x, z, h] of [
     [4.19, 6.2, 1.04],
     [3.58, 6.37, 0.86],
@@ -223,12 +176,12 @@ export function port(
     cask(x, z, h);
   for (const data of [
     [4.1, 8.18, 0.92],
-    [4.1, 8.18, 0.66, 0.782],
+    [4.1, 8.18, 0.66, 0.92 * 0.52],
     [3.13, 8.17, 0.88],
     [4.07, 4.17, 0.71],
     [6.21, 5.18, 0.78],
     [4.15, -2.13, 0.97],
-    [4.1, -2, 0.68, 0.824],
+    [4.1, -2, 0.68, 0.97 * 0.52],
     [4.04, -2.95, 0.92],
     [3.16, -2.24, 0.84],
     [4.21, -8.15, 1.02],
@@ -299,7 +252,7 @@ export function port(
     [4, 14.53, 0.99],
   ]) {
     crate(x, z, w);
-    if (x < 0 || x === 2.92) crate(x, z, w * 0.87, w * 0.85);
+    if (x < 0 || x === 2.92) crate(x, z, w * 0.87, w * 0.52);
   }
   for (const [x, z, h] of [
     [-2.76, 13.78, 0.98],
@@ -581,6 +534,14 @@ export function port(
       const t = (PI * i) / 5;
       box(x + 2.04 * cos(t), h - 0.72, z + 2.04 * sin(t), 0.25, 0.77, 0.25, tar, flat);
     }
+  }
+  // Continue the quay behind the orchard. The bank hides the ends of the
+  // distant tree cards from the lower dock sightline.
+  box(18, -0.79, -24, 17, 1.9, 25, 0x686440, stone);
+  for (let j = 0; j < 18; j++) {
+    const x = 10 + j * 0.81;
+    forest.ridge(x, 0, -12.5 - 0.46 * sin(x), 1.8 + 0.85 * cos(x * 3));
+    box(x, 0.22, -11.94, 0.81, 0.39 + 0.08 * cos(j), 0.82, 0x958361, stone);
   }
   box(49, 2.89, -13.35, 50, 6.12, 2.22, 0xbfb6a0, stone);
   for (let j = 0; j < 47; j++)

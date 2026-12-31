@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { hewnProfile, weather, streetReflection } from './facade.js';
 
 // Dimensions in metres. Build in frontage space (+Z toward road), bake colours,
 // grain direction and contact shade into one indexed batch per surface per block.
@@ -11,7 +12,7 @@ export function town(scene, materials) {
   const mats = {
     ...materials,
     iron: new T.MeshStandardMaterial({ roughness: 0.48, metalness: 0.53 }),
-    pane: new T.MeshStandardMaterial({ roughness: 0.17, metalness: 0.48 }),
+    pane: new T.MeshStandardMaterial({ roughness: 0.22, metalness: 0.12, envMapIntensity: 1.1 }),
     fire: new T.MeshStandardMaterial({ emissive: 0xffa141, emissiveIntensity: 1.6 }),
   };
   const surfaces = {};
@@ -19,10 +20,11 @@ export function town(scene, materials) {
     surfaces[k] = mats[k].clone();
     surfaces[k].vertexColors = true;
   }
+  const hew = hewnProfile();
   const cube = new T.BoxGeometry(),
     pole = new T.CylinderGeometry(0.5, 0.5, 1, 12),
     spire = new T.ConeGeometry(0.5, 1, 12);
-  const timber = 0x785e4f,
+  const timber = 0x917966,
     dark = 0x43362f,
     recess = 0x241f1d;
   const m = new T.Matrix4(),
@@ -51,7 +53,8 @@ export function town(scene, materials) {
       .premultiply(orient);
     normal.getNormalMatrix(m);
     const tile = { wood: 1.5, plaster: 2.7, stone: 2.6, roof: 2.15 }[key] || 1;
-    const u = rand(),
+    // Reserve negative U for glass. Pottery shares this batch.
+    const u = rand() - (g === glass ? 4 : 0),
       q = rand();
     shade.set(tint).multiplyScalar(0.85 + rand() * 0.22);
     for (let j = 0; j < a.position.count; j++) {
@@ -93,8 +96,14 @@ export function town(scene, materials) {
     batches = {};
   }
   const box = (...a) => draw(cube, ...a);
-  const beam = (x, y, z, w, h, d, roll = 0, t = timber) =>
-    box('wood', t, x, y, z, w, h, d, 0, 0, roll);
+  function dressed(key, tint, x, y, z, w, h, d, roll = 0) {
+    draw(hew(w, h, d), key, tint, x, y, z, 1, 1, 1, 0, 0, roll);
+  }
+  function beam(x, y, z, w, h, d, roll = 0, t = timber) {
+    if (Math.max(w, h) > 0.8 && Math.min(w, h, d) > 0.095 && z >= -0.4)
+      dressed('wood', t, x, y, z, w, h, d, roll);
+    else box('wood', t, x, y, z, w, h, d, 0, 0, roll);
+  }
   function span(x, y, X, Y, z, size, t = timber) {
     beam(
       (x + X) / 2,
@@ -265,52 +274,107 @@ export function town(scene, materials) {
     beam(0, y + 0.97, z + 1, width + 0.24, 0.12, 0.16);
     flowerbox(width * 0.29, y + 0.58, z + 1.18, 1.26);
   }
-  function windowBay(x, y, z, w, h, paint, shutters) {
-    box('wood', recess, x, y, z, w + 0.13, h + 0.16, 0.11);
-    box('pane', rand() < 0.16 ? 0x987045 : 0x253133, x, y, z + 0.065, w, h, 0.035);
+  const glass = new T.PlaneGeometry();
+  function windowBay(x, y, z, w, h, paint, shutters, punched = false) {
+    // The dormers and watch room have applied lights. On the street the wall
+    // stops at the reveals and the sash sits behind the plaster.
+    const depth = punched ? z - 0.123 : z + 0.087;
+    const open = punched && rand() < 0.32;
+    const warm = rand() < 0.24;
+    if (punched) {
+      // Deep jambs and worn mouldings. The interior is visible through an open leaf.
+      for (const s of [-1, 1]) {
+        beam(x + s * w * 0.5, y, z - 0.063, 0.078, h + 0.13, 0.27);
+        beam(x, y + s * h * 0.5, z - 0.054, w + 0.1, 0.076, 0.24);
+      }
+      if (open) {
+        box('wood', dark, x, y - 0.18, z - 0.411, w, 0.063, 0.41);
+        for (let i = 0; i < 4; i++) {
+          const height = 0.17 + 0.22 * rand();
+          draw(
+            pole,
+            'pane',
+            i % 2 ? 0xc99260 : 0x849a85,
+            x + w * (i - 1.5) * 0.21,
+            y - 0.15 + height / 2,
+            z - 0.383,
+            0.112,
+            height,
+            0.112,
+          );
+        }
+      }
+    } else box('wood', recess, x, y, z, w + 0.13, h + 0.16, 0.11);
     for (const s of [-1, 1]) {
       beam(x + (s * w) / 2, y, z + 0.09, 0.075, h + 0.1, 0.12);
       beam(x, y + (s * h) / 2, z + 0.1, w + 0.23, 0.09, 0.18);
       if (shutters) {
-        const a = x + s * w * 0.746;
-        for (let j = -1; j <= 1; j++)
-          beam(a + j * w * 0.152, y, z + 0.082, w * 0.142, h - 0.03, 0.061, 0, paint);
-        for (const side of [-1, 1])
-          box('iron', 0x443830, a, y + side * h * 0.32, z + 0.12, w * 0.45, 0.048, 0.033);
-        span(a - w * 0.19 * s, y - h * 0.3, a + w * 0.19 * s, y + h * 0.3, z + 0.12, 0.05, paint);
-      }
-    }
-    // Stained-glass slivers break up the reflected sky behind the leadwork.
-    for (let p = 0; p < 2; p++)
-      for (let j = 0; j < 4; j++) {
-        const cx = x + (p - 0.5) * w * 0.5,
-          cy = y + (j - 1.5) * h * 0.24;
-        if (rand() < 0.52)
+        // Hinges are against the frame. Uneven opening angles keep the open leaves attached.
+        const angle = 0.045 + 0.26 * rand();
+        const stride = 0.151 * w;
+        const pivot = x + s * w * 0.544;
+        for (let j = 0; j < 3; j++) {
+          const reach = (j + 0.5) * stride;
           box(
-            'pane',
-            rand() < 0.17 ? 0x71644c : 0x17242a,
-            cx,
-            cy,
-            z + 0.088,
-            w * 0.456,
-            h * 0.223,
-            0.012,
+            'wood',
+            paint,
+            pivot + s * reach * Math.cos(angle),
+            y,
+            z + 0.095 + reach * Math.sin(angle),
+            stride - 0.006,
+            h - 0.03,
+            0.061,
+            0,
+            -s * angle,
           );
-        if (w < 1.3)
-          span(
-            cx - w * 0.218,
-            cy - h * 0.116,
-            cx + w * 0.218,
-            cy + h * 0.116,
-            z + 0.103,
-            0.016,
-            dark,
+        }
+        const a = pivot + s * 1.5 * stride * Math.cos(angle),
+          front = z + 0.14 + 1.5 * stride * Math.sin(angle);
+        for (const side of [-1, 1])
+          box(
+            'iron',
+            0x443830,
+            a,
+            y + side * h * 0.32,
+            front,
+            w * 0.45,
+            0.048,
+            0.033,
+            0,
+            -s * angle,
           );
       }
-    beam(x, y, z + 0.11, 0.047, h, 0.058, 0, dark);
-    for (let i = -1; i <= 1; i++) beam(x, y + i * h * 0.24, z + 0.103, w, 0.025, 0.046, 0, dark);
-    box('stone', 0xae9b84, x, y - h / 2 - 0.08, z + 0.115, w + 0.29, 0.1, 0.31);
+      if (open && s === 1) continue;
+      const cx = x + s * w * 0.25;
+      // Glass laid in separate, slightly tilted small panes catches broken reflections.
+      const cols = w > 1.24 ? 2 : 1;
+      const rows = h > 2 ? 6 : 4;
+      for (let j = 0; j < rows; j++) {
+        const cy = y + ((j + 0.5) / rows - 0.5) * h;
+        for (let i = 0; i < cols; i++) {
+          const cxp = cx + ((i + 0.5) / cols - 0.5) * w * 0.5;
+          draw(
+            glass,
+            'pane',
+            warm ? 0x846036 : 0x354040,
+            cxp,
+            cy,
+            depth,
+            (w * 0.5) / cols - 0.009,
+            h / rows - 0.009,
+            1,
+            (rand() - 0.5) * 0.048,
+            (rand() - 0.5) * 0.035,
+          );
+        }
+        if (j) beam(cx, cy - (h / rows) * 0.5, depth + 0.012, w * 0.5, 0.022, 0.034, 0, dark);
+      }
+      if (cols === 2) beam(cx, y, depth + 0.017, 0.023, h, 0.037, 0, dark);
+    }
+    beam(x, y, depth + 0.02, 0.055, h, 0.071, 0, dark);
+    dressed('stone', 0xcdbfa8, x, y - h / 2 - 0.08, z + 0.083, w + 0.29, 0.115, 0.41);
   }
+  const pull = new T.TorusGeometry(0.07, 0.011, 5, 16);
   function entry(x, w, z, paint) {
     box('wood', recess, x, 1.26, z, w + 0.31, 2.52, 0.16);
     for (let j = 0; j < 9; j++)
@@ -332,10 +396,12 @@ export function town(scene, materials) {
           Math.PI / 2,
         );
     }
-    box('iron', 0xbf9758, x + w * 0.32, 1.09, z + 0.17, 0.095, 0.17, 0.068);
+    dressed('iron', 0xbf9758, x + w * 0.32, 1.09, z + 0.16, 0.108, 0.22, 0.068);
+    draw(pole, 'iron', 0xad8651, x + w * 0.32, 1.149, z + 0.202, 0.049, 0.075, 0.049, Math.PI / 2);
+    draw(pull, 'iron', 0xcda064, x + w * 0.32, 1.079, z + 0.228, 1, 1, 1);
     beam(x, 2.49, z + 0.14, w + 0.72, 0.23, 0.34);
-    box('stone', 0xb9b1a1, x, 0.08, z + 0.25, w + 0.55, 0.16, 0.62);
-    box('stone', 0xa69b85, x, 0.035, z + 0.65, w + 0.68, 0.07, 0.27);
+    dressed('stone', 0xb9b1a1, x, 0.08, z + 0.25, w + 0.55, 0.16, 0.62);
+    dressed('stone', 0xa69b85, x, 0.035, z + 0.65, w + 0.68, 0.07, 0.27);
   }
   function sign(x, y, paint, variant) {
     beam(x, y, 0.75, 0.13, 0.14, 1.65);
@@ -377,24 +443,77 @@ export function town(scene, materials) {
   }
   function house(side, center, width, levels, peak, id, paint, wall, setback) {
     place(side * (5 + setback), center, (-side * Math.PI) / 2);
+    // Lock the original footprint and cantilever independently of detail choices.
+    const [d, off] = [
+      [7.734, 0.319],
+      [7.85, 0.376],
+      [7.591, 0.346],
+      [7.912, 0.294],
+      [7.394, 0.385],
+      [8.192, 0.295],
+      [7.318, 0.244],
+      [8.102, 0.357],
+      [7.686, 0.352],
+      [6.829, 0.234],
+    ][id];
     const w = width,
-      d = 6.8 + rand() * 1.4,
       b = 3.05,
-      h = b + levels * 2.55,
-      off = 0.23 + rand() * 0.17;
-    box('stone', 0xd3c6af, 0, b / 2 - 0.04, -d / 2, w, b + 0.08, d);
+      h = b + levels * 2.55;
+    // Leave enough room for deep timber reveals and a short interior shelf.
+    // Stop the backing behind the openings and cut the front skin separately.
+    const backingDepth = d - 0.66;
+    box('wood', recess, 0, h / 2, -d + backingDepth / 2, w - 0.17, h, backingDepth);
+    for (const s of [-1, 1]) {
+      box('stone', 0xd3c6af, s * (w / 2 - 0.052), b / 2, -(d + 0.15) / 2, 0.105, b, d - 0.15);
+      box(
+        'plaster',
+        wall,
+        s * (w / 2 - 0.052),
+        (b + h) / 2,
+        (off - d - 0.15) / 2,
+        0.105,
+        h - b,
+        d + off - 0.15,
+      );
+    }
+    function skin(y0, y1) {
+      const shape = new T.Shape();
+      shape.moveTo(-w / 2, y0);
+      shape.lineTo(-w / 2, y1);
+      shape.lineTo(w / 2, y1);
+      shape.lineTo(w / 2, y0);
+      shape.closePath();
+      return shape;
+    }
+    function cut(shape, x, y, width, height) {
+      const hole = new T.Path(),
+        a = width / 2,
+        c = height / 2;
+      hole.moveTo(x - a, y - c);
+      hole.lineTo(x + a, y - c);
+      hole.lineTo(x + a, y + c);
+      hole.lineTo(x - a, y + c);
+      hole.closePath();
+      shape.holes.push(hole);
+    }
+    const lower = skin(0, b),
+      upper = skin(b, h);
     box('stone', 0x928173, 0, 0.23, -d / 2, w + 0.2, 0.46, d + 0.21);
-    box('plaster', wall, 0, (b + h) / 2, -d / 2 + off / 2, w, h - b, d + off);
+    box('wood', dark, 0, b - 0.039, (off - 0.66) / 2, w, 0.077, off + 0.66);
     const n = Math.floor(w / 2.15),
       step = w / n;
     const door = -w / 2 + step * (id % 2 === 0 ? 0.5 : n - 0.5);
     entry(door, Math.min(1.56, step * 0.6), 0, paint);
     for (let i = 0; i < n; i++) {
       const x = -w / 2 + step * (i + 0.5);
-      if (Math.abs(x - door) > 0.1) windowBay(x, 1.62, 0, step * 0.62, 1.61, paint, false);
+      if (Math.abs(x - door) > 0.1) {
+        cut(lower, x, 1.62, step * 0.62, 1.61);
+        windowBay(x, 1.62, 0, step * 0.62, 1.61, paint, false, true);
+      }
       for (let f = 0; f < levels; f++) {
         const y = b + f * 2.55;
-        windowBay(x, y + 1.32, off, step * 0.397, 1.4, paint, (id + f) % 3 !== 2);
+        cut(upper, x, y + 1.32, step * 0.397, 1.4);
+        windowBay(x, y + 1.32, off, step * 0.397, 1.4, paint, (id + f) % 3 !== 2, true);
         if ((id + f) % 3 === 2)
           for (const s of [-1, 1])
             span(
@@ -408,6 +527,27 @@ export function town(scene, materials) {
         else
           for (const s of [-1, 1])
             span(x + s * (step * 0.5 - 0.09), y + 0.11, x + s * 0.21, y + 0.58, off + 0.061, 0.094);
+      }
+    }
+    extrusion(lower, 'stone', 0xd3c6af, 0, 0, -0.235, 0.235);
+    extrusion(upper, 'plaster', wall, 0, 0, off - 0.235, 0.235);
+    // The ground courses are bedded independently of the timber uprights.
+    for (let i = 0; i < 2; i++) {
+      const count = Math.round(w / 0.755);
+      for (let j = 0; j < count + i; j++) {
+        const left = Math.max(-w / 2, -w / 2 + ((j - i * 0.5) * w) / count);
+        const right = Math.min(w / 2, -w / 2 + ((j + 1 - i * 0.5) * w) / count);
+        if (Math.abs((left + right) / 2 - door) < step * 0.3 + (right - left) / 2) continue;
+        dressed(
+          'stone',
+          0xc6b9a0,
+          (left + right) / 2,
+          0.121 + i * 0.23,
+          0.072,
+          right - left - 0.016,
+          0.219,
+          0.117 + 0.03 * rand(),
+        );
       }
     }
     for (let i = 0; i <= n; i++) {
@@ -625,6 +765,7 @@ export function town(scene, materials) {
   house(1, -23.7, 7.42, 2, 3.68, 7, 0x926547, 0xecd4b1, 0.39);
   house(1, -31.69, 8.23, 1, 4.15, 8, 0x546a6a, 0xddd2be, 0.13);
   finish('East market');
+  weather(surfaces, streetReflection(root.children));
   place(0, -35, 0);
   const gate = new T.Shape();
   gate.moveTo(-8, 0);
@@ -637,21 +778,36 @@ export function town(scene, materials) {
   gate.lineTo(-2.55, 0);
   gate.closePath();
   extrusion(gate, 'stone', 0xc3b8aa, 0, 0, -2.4, 2.4);
+  // Cut each stone radially. The inner courses return through the full
+  // depth of the opening, so the vault holds up when turning back.
   for (let i = 0; i < 23; i++) {
-    const a = (Math.PI * (i + 0.5)) / 23;
-    box(
-      'stone',
-      0xe7dcca,
-      2.84 * Math.cos(a),
-      3 + 2.84 * Math.sin(a),
-      0.08,
-      0.56,
-      0.379,
-      0.31,
-      0,
-      0,
-      a,
-    );
+    const a = (i * Math.PI) / 23 + 0.005,
+      b = ((i + 1) * Math.PI) / 23 - 0.005;
+    const wedge = new T.Shape();
+    const key = i === 11;
+    const inner = key ? 2.34 : 2.46 + rand() * 0.032;
+    const outer = key ? 3.27 : 3.09 + rand() * 0.035;
+    wedge.moveTo(inner * Math.cos(a), inner * Math.sin(a));
+    wedge.lineTo(outer * Math.cos(a), outer * Math.sin(a));
+    wedge.lineTo(outer * Math.cos(b), outer * Math.sin(b));
+    wedge.lineTo(inner * Math.cos(b), inner * Math.sin(b));
+    wedge.closePath();
+    const geom = new T.ExtrudeGeometry(wedge, {
+      depth: 1,
+      bevelSegments: 1,
+      bevelSize: 0.01,
+      bevelThickness: 0.012,
+    });
+    for (const [front, back] of [
+      [0.184 + rand() * 0.064, -0.39],
+      [-0.434, -1.147],
+      [-1.19, -1.986],
+      [-2.03, -2.59],
+    ]) {
+      const lip = key && front > 0 ? 0.078 : 0;
+      draw(geom, 'stone', key ? 0xf3ebd8 : 0xd8cdb8, 0, 3, back, 1, 1, front - back + lip);
+    }
+    geom.dispose();
   }
   for (let i = -7; i <= 7; i++) box('stone', 0xd4d0bf, i, 8.42, -0.39, 0.57, 0.89, 0.76);
   box('stone', 0xb4aa9a, 0, 7.84, -0.1, 16, 0.34, 0.72);
@@ -685,9 +841,30 @@ export function town(scene, materials) {
     box('iron', 0xdfb963, 0, 6.58, 0.463, 0.072, 0.86, 0.05, 0, 0, i * 0.3927);
   for (const s of [-1, 1]) {
     const x = 3.67 * s;
-    for (let j = 0; j < 7; j++)
-      box('stone', 0xd3c2a5, s * 2.84, 0.216 + j * 0.425, 0.085, 0.55, 0.4, 0.325);
-    box('stone', 0x9b8b73, s * 2.89, 0.19, 0.14, 0.65, 0.38, 0.5);
+    for (let j = 0; j < 7; j++) {
+      const y = 0.211 + j * 0.425;
+      for (const z of [-2.24, -1.55, -0.855, -0.16]) {
+        dressed('stone', 0xd9cab5, s * 2.786, y, z, 0.635 + rand() * 0.024, 0.406, 0.671);
+      }
+      for (let i = 0; i < 3; i++) {
+        const width = 0.78 + 0.063 * (j % 2);
+        dressed(
+          'stone',
+          0xcbbfa8,
+          s * (3.12 + width * (i + 0.5)),
+          y,
+          0.013,
+          width - 0.016,
+          0.405,
+          0.081 + 0.048 * rand(),
+        );
+      }
+    }
+    for (const z of [0.06, -2.46]) {
+      dressed('stone', 0xaa9c86, s * 2.83, 0.204, z, 0.91, 0.4, 0.64);
+      dressed('stone', 0xc9bcab, s * 2.83, 0.431, z, 0.82, 0.068, 0.52);
+      dressed('stone', 0xdecdb6, s * 2.83, 2.964, z, 0.856, 0.177, 0.554);
+    }
     beam(x, 7.36, 0.93, 1.61, 0.102, 0.11);
     for (const side of [-1, 1]) beam(x + 0.5 * side, 7.36, 0.46, 0.11, 0.12, 1.04);
     linen(x, 7.39, 0.99, 1.24, 4.25, 0x992625, true);

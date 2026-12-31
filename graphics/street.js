@@ -1,9 +1,10 @@
 import * as T from 'three';
-export function wear(scene, material) {
+export function wear(scene, material, relief) {
   let seed = 74531;
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   // Patches of old mud and wet tracks remain anchored to the same stones.
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.cobbleHeight = { value: relief };
     shader.vertexShader =
       'varying vec2 lane;\n' +
       shader.vertexShader.replace(
@@ -12,6 +13,7 @@ export function wear(scene, material) {
       );
     shader.fragmentShader =
       `
+ uniform sampler2D cobbleHeight;
  varying vec2 lane;
  float h(vec2 p){vec3 x=fract(p.xyx*.1031);x+=dot(x,x.yzx+33.33);return fract((x.x+x.y)*x.z);}
  float n(vec2 q){
@@ -21,13 +23,41 @@ export function wear(scene, material) {
  ` +
       shader.fragmentShader
         .replace(
+          '#include <map_fragment>',
+          `// Trace through the scanned 26 mm relief. Fade to the original sample
+          // before the grazing angle makes the displaced UVs unstable.
+          vec2 st = vMapUv;
+          vec2 gx = dFdx(st), gy = dFdy(st);
+          vec2 eye = cameraPosition.xz - lane;
+          float nearWeight = 1.-smoothstep(3.,11.,length(eye));
+          if(nearWeight>0.){
+            vec2 stepUv = eye * (.026 / (3.5*10.)) * nearWeight / max(abs(cameraPosition.y),1.);
+            float gap = 1.-textureGrad(cobbleHeight,st,gx,gy).r;
+            for(int i=1;i<=10;i++){
+              st-=stepUv;
+              float nextGap=1.-float(i)*.1-textureGrad(cobbleHeight,st,gx,gy).r;
+              if(nextGap<=0.){st+=stepUv*(-nextGap/max(gap-nextGap,.0001));break;}
+              gap=nextGap;
+            }
+          }
+          float crown = textureGrad(cobbleHeight,st,gx,gy).r;
+          ` + T.ShaderChunk.map_fragment.replaceAll('vMapUv', 'st'),
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          T.ShaderChunk.normal_fragment_maps.replaceAll('vNormalMapUv', 'st'),
+        )
+        .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
  float grit=n(lane*.67)*.52+n(lane*3.)*.3+n(lane*15.)*.18;
  float offset=.2*sin(lane.y*.51)+.32*sin(lane.y*.19);
  float track=1.-smoothstep(.03,.26,abs(abs(lane.x-offset)-.77));
  float bank=smoothstep(2.6,5.,abs(lane.x)+grit*1.2);
- float wet=smoothstep(.40,.74,grit+track*.11+bank*.06);
+ float pool=smoothstep(.64,.75,grit+track*.09+bank*.08-crown*.095);
+ float wet=smoothstep(.33,.7,grit+track*.15+bank*.09);
+ diffuseColor.rgb*=mix(vec3(.30,.245,.19),vec3(.83,.86,.89),smoothstep(.09,.44,crown));
+ diffuseColor.rgb*=mix(vec3(1.),vec3(.50,.57,.64),pool);
  diffuseColor.rgb*=mix(vec3(.77,.78,.76),vec3(.26,.25,.207),wet);
  diffuseColor.rgb*=mix(vec3(1.),vec3(.51,.405,.26),bank);
  `,
@@ -35,8 +65,15 @@ export function wear(scene, material) {
         .replace(
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
- roughnessFactor=mix(.92,.28,wet);
+ roughnessFactor=mix(mix(.84,.38,wet),.23,pool);
  `,
+        )
+        .replace(
+          '#include <clearcoat_normal_fragment_begin>',
+          `
+          normal = normalize(mix(normal,viewMatrix[1].xyz,pool*.92));
+          #include <clearcoat_normal_fragment_begin>
+        `,
         );
   };
   const p = [],
@@ -59,9 +96,9 @@ export function wear(scene, material) {
         0.004,
         z + (rand() - 0.5) * 0.14,
         0.05 + rand() * 0.12,
-        0.008 + rand() * 0.015,
+        0.003 + rand() * 0.006,
         rand() * 6.28,
-        0.045 + rand() ** 2 * 0.23,
+        0.032 + rand() ** 2 * 0.15,
         rand() < 0.6 ? 0x666523 : 0x494923,
       );
   }

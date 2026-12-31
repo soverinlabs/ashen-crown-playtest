@@ -1,8 +1,10 @@
+import { loadCargo } from './cargo.js';
 import { positions, place } from './life.js';
 import * as T from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { Water } from 'three/addons/objects/Water.js';
 import { make } from './residents/model.js';
+import { daylight, shadeStreet } from './daylight.js';
 import { wear } from './street.js';
 import { compact } from './residents/low.js';
 import { town } from './town.js';
@@ -16,7 +18,7 @@ const params = new URLSearchParams(location.search),
 r.shadowMap.enabled = true;
 r.shadowMap.type = T.PCFShadowMap;
 r.toneMapping = T.AgXToneMapping;
-r.toneMappingExposure = 1.3;
+r.toneMappingExposure = 1.22;
 function resize() {
   r.setPixelRatio(Math.min(1, Math.sqrt(2073600 / (innerWidth * innerHeight))));
   r.setSize(innerWidth, innerHeight, false);
@@ -26,11 +28,11 @@ document.body.appendChild(r.domElement);
 const scene = new T.Scene(),
   cam = new T.PerspectiveCamera(53, innerWidth / innerHeight, 0.045, 360);
 const skyLoader = new HDRLoader();
-scene.fog = new T.FogExp2(0xabbccc, 0.0105);
-const sun = new T.DirectionalLight(0xffe2bc, 5.1);
-sun.position.set(14, 41, -42);
+scene.fog = new T.FogExp2(0xcbd4d9, 0.012);
+const sun = new T.DirectionalLight(0xffe6c2, 4.45);
+sun.position.set(21, 34, -42);
 sun.target.position.set(0, 0, -10);
-scene.add(sun, sun.target, new T.HemisphereLight(0xdbe9ff, 0xffd7ab, 0.36));
+scene.add(sun, sun.target, new T.HemisphereLight(0xc4dcff, 0xffc79b, 0.42));
 sun.castShadow = true;
 sun.shadow.mapSize.setScalar(2048);
 sun.shadow.normalBias = 0.023;
@@ -39,7 +41,9 @@ Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 33, bottom: -33, n
 sun.shadow.camera.updateProjectionMatrix();
 const mats = {},
   loader = new T.TextureLoader();
-const [sky] = await Promise.all([
+const [cargo, baked, sky] = await Promise.all([
+  loadCargo(scene),
+  daylight(loader, r.getContext()),
   skyLoader.loadAsync('/graphics-art/maps/sky.hdr'),
   ...['roof', 'plaster', 'wood', 'stone', 'street'].map(async (name) => {
     const [map, normalMap, roughnessMap] = await Promise.all(
@@ -63,7 +67,7 @@ sky.mapping = T.EquirectangularReflectionMapping;
 scene.environment = sky;
 scene.background = sky;
 scene.backgroundIntensity = 0.66;
-scene.environmentIntensity = 0.3;
+scene.environmentIntensity = 0.46;
 let random = () => T.MathUtils.seededRandom();
 T.MathUtils.seededRandom(7256);
 function ground(x, z, w, h) {
@@ -91,7 +95,7 @@ function ground(x, z, w, h) {
   m.receiveShadow = true;
   scene.add(m);
 }
-wear(scene, mats.street);
+wear(scene, mats.street, baked.relief);
 ground(-10, -13, 30, 94);
 ground(40, -36, 70, 50);
 const wave = (x, z, t) =>
@@ -120,8 +124,8 @@ ripples.minFilter = T.LinearMipMapLinearFilter;
 ripples.generateMipmaps = true;
 ripples.needsUpdate = true;
 const sea = new Water(new T.PlaneGeometry(220, 170, 285, 220), {
-  textureWidth: 448,
-  textureHeight: 252,
+  textureWidth: 640,
+  textureHeight: 360,
   waterNormals: ripples,
   sunDirection: sun.position.clone().sub(sun.target.position).normalize(),
   waterColor: 0x0f5858,
@@ -138,12 +142,26 @@ sea.material.vertexShader = sea.material.vertexShader
  worldPosition=mirrorCoord;`,
   )
   .replace('modelViewMatrix * vec4( position, 1.0 )', 'viewMatrix * worldPosition');
+// The hull and quay shelter the water from the sky.
+sea.material.fragmentShader = sea.material.fragmentShader.replace(
+  'vec3 outgoingLight = albedo;',
+  `
+  vec2 q = worldPosition.xz;
+  float hull = length((q-vec2(13.31,1.23))/vec2(2.28,7.65));
+  float wall = min(abs(q.x-5.),abs(q.y+11.));
+  float shelter = min(smoothstep(.85,1.45,hull),smoothstep(.0,2.4,wall));
+  float wake = 1.-smoothstep(.01,.07,abs(hull-1.+noise.x*.08));
+  vec3 outgoingLight = albedo*mix(vec3(.44,.53,.56),vec3(1.),shelter)
+    +vec3(.19,.24,.22)*wake*smoothstep(.13,.48,noise.z);
+`,
+);
 sea.rotation.x = -Math.PI / 2;
 sea.position.set(35, -1.2, 74);
 scene.add(sea);
 const city = town(scene, mats);
-const ships = port(scene, mats, wave),
-  stalls = market(scene, mats);
+const ships = port(scene, mats, cargo, wave),
+  stalls = market(scene, mats, cargo);
+shadeStreet(scene, baked, mats.street);
 const cast = [];
 const canvas = document.createElement('canvas');
 canvas.width = canvas.height = 64;

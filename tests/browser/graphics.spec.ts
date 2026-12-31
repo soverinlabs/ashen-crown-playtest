@@ -3,6 +3,17 @@ import type { PerspectiveCamera, WebGLRenderer } from 'three';
 
 test('waterfront starts, walks, releases controls and leaves saves alone', async ({ page }) => {
   const errors: string[] = [];
+  const required = new Set([
+    'barrel.glb',
+    'crate.glb',
+    'bucket.glb',
+    'pavement.png',
+    'skyfield.png',
+    'relief.webp',
+  ]);
+  page.on('response', (response) => {
+    if (response.ok()) required.delete(new URL(response.url()).pathname.split('/').pop()!);
+  });
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text());
@@ -24,6 +35,7 @@ test('waterfront starts, walks, releases controls and leaves saves alone', async
   });
   await page.goto('/graphics/');
   await expect(page.locator('#hint')).toBeVisible({ timeout: 30000 });
+  expect([...required]).toEqual([]);
   const z = () => page.evaluate(() => (window as Window & { walkZ: number }).walkZ);
   await page.keyboard.down('w');
   await expect.poll(z).toBeLessThan(8);

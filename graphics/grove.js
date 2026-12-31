@@ -16,103 +16,38 @@ function map(ctx) {
   texture.colorSpace = T.SRGBColorSpace;
   return texture;
 }
-function stroke(ctx, x, y, u, v, r) {
-  ctx.lineWidth = r;
-  ctx.beginPath();
-  ctx.moveTo(x, y);
-  ctx.lineTo(u, v);
-  ctx.stroke();
-}
-
-// Draw a spray from the stem out. A single connected twig is the unit of
-// repetition in the yard. The ridge uses whole crowns made from these sprays.
-function spray(seed) {
-  const ctx = canvas(256),
-    rand = randomStream(seed);
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = '#76603e';
-  for (let j = 0; j < 11; j++) {
-    const side = j % 2 ? 1 : -1,
-      y = 235 - j * 16;
-    const x = 128 + side * (103 - 3.8 * j) * (0.64 + 0.36 * rand()),
-      v = y - 53 - rand() * 21;
-    stroke(ctx, 128, y, x, v, 1.8);
-    stroke(ctx, 128, y + 20, 128, y - 6, 3 - j * 0.17);
-    for (let i = 0; i < 8; i++) {
-      const u = 128 + ((x - 128) * i) / 8,
-        w = y + ((v - y) * i) / 8;
-      const a = i % 2 ? -0.19 : 1.07,
-        r = 17 + rand() * 26;
-      const dx = side * cos(a) * r,
-        dy = -sin(a) * r;
-      stroke(ctx, u, w, u + dx, w + dy, 1);
-      for (let k = 0; k < 6; k++) {
-        const d = 0.2 + k * 0.16,
-          e = a + (k % 2 ? 0.96 : -0.71) + rand() * 0.35;
-        const l = 4 + rand() * 5,
-          shade = Math.floor(84 + rand() * 111 + (1 - w / 256) * 50);
-        ctx.fillStyle =
-          'rgb(' + Math.floor(shade * 0.92) + ',' + shade + ',' + Math.floor(shade * 0.68) + ')';
-        ctx.beginPath();
-        ctx.ellipse(
-          u + d * dx + side * cos(e) * l,
-          w + d * dy - sin(e) * l,
-          l,
-          1.5 + rand() * 2.7,
-          -e * side,
-          0,
-          turn,
-        );
-        ctx.fill();
-      }
-    }
-  }
-  return ctx;
-}
-
-function ridgeCrown(index, sprays) {
-  const ctx = canvas(256),
-    rand = randomStream(814 + index);
-  ctx.strokeStyle = '#423b2d';
-  const lean = rand() * 26 - 13;
-  stroke(ctx, 128, 256, 128 + lean, 76, 6);
-  const branches = [];
-  for (let i = 0; i < 62; i++) {
-    const t = i / 62,
-      y = 201 - t * 116,
-      a = i * 2.4;
-    const spread = (index === 1 ? 49 : 76) * (0.54 + rand() * 0.46) * (1 - t * t * 0.72);
-    const x = 128 + lean * t + spread * sin(a),
-      end = y - 17 - rand() * 12;
-    stroke(ctx, 128 + (lean * (256 - y)) / 180, y + 8, x, end, 1.5);
-    branches.push([x, end, a]);
-  }
-  for (const [x, end, a] of branches) {
-    ctx.save();
-    ctx.translate(x, end + 11);
-    ctx.rotate(0.83 * sin(a));
-    const w = 34 + rand() * 33;
-    ctx.drawImage(sprays[Math.floor(rand() * 3)].canvas, -w * 0.5, -w * 0.83, w, w * 0.95);
-    ctx.restore();
-  }
-  return new T.MeshBasicMaterial({
-    map: map(ctx),
-    alphaTest: 0.31,
-    side: T.DoubleSide,
-    vertexColors: true,
-  });
-}
-
+// botany.py bakes the distant crowns and individual near twigs with fixed seeds.
 export function grove({ quad, bar, box, finish, flat, wood, stone }) {
-  const sprays = [71, 573, 23].map(spray);
-  const crowns = sprays.map((_, i) => ridgeCrown(i, sprays));
+  const loader = new T.TextureLoader();
+  function tile(name, color = true) {
+    const texture = loader.load('/graphics-art/botany/' + name + '.webp');
+    if (color) texture.colorSpace = T.SRGBColorSpace;
+    texture.anisotropy = 4;
+    return texture;
+  }
+  const crowns = [0, 1, 2].map(
+    (i) =>
+      new T.MeshBasicMaterial({
+        map: tile('ridge' + i),
+        alphaTest: 0.3,
+        alphaToCoverage: true,
+        side: T.DoubleSide,
+        vertexColors: true,
+      }),
+  );
   let rand = randomStream(13849);
   function ridge(x, y, z, h) {
-    const w = h * (0.35 + rand() * 0.27),
+    // Nearby scrub grows in patches. Leave the skyline uneven at larger distances.
+    const density = 0.5 + 0.26 * sin(0.49 * x + 0.22 * z) + 0.24 * sin(0.55 * z - 0.33 * x);
+    h *= 0.67 + density * 0.54;
+    const w = h * (0.37 + rand() * 0.29),
       length = Math.hypot(x, z),
       ax = (-z * w) / length,
       az = (x * w) / length;
-    const tint = [0x797947, 0x556d44, 0x938351, 0x6e884b, 0x55684f][Math.floor(rand() * 5)];
+    const tint = new T.Color(
+      [0x839048, 0x536d44, 0x948b52, 0x7f9448, 0x566f51][Math.floor(rand() * 5)],
+    );
+    tint.multiplyScalar(0.64 + density * 0.54);
     quad(
       crowns[Math.floor(rand() * 3)],
       tint,
@@ -141,30 +76,39 @@ export function grove({ quad, bar, box, finish, flat, wood, stone }) {
   const coast = randomStream(784);
   // A band of broken rock and low scrub anchors the tree line at the tide.
   function strand(sample) {
-    for (let i = 0; i < 3; i++) {
-      const [x, y, z] = sample(0.05 + coast() * 0.118);
-      const r = 0.43 + coast() * 0.97,
-        cap = 0.24 + coast() * 0.78,
-        skew = sin(x * 3.7 + z * 1.41),
-        taper = 0.33 + 0.17 * skew;
-      // Squat shelves and narrow outcrops share a dark, submerged base.
-      const at = (a, t) => [
-        x + r * (cos(a) * (1 - t * taper) + t * 0.13 * skew),
-        y - 1.42 + t * (1.42 + cap + 0.21 * sin(a * 2 + x)),
-        z + r * sin(a) * (1 - t * taper) * (0.97 - 0.3 * skew),
-      ];
+    const [sx, , sz] = sample(0.1);
+    // Place the lowest outcrop at the waterline even in shallow coves.
+    let wet = 0;
+    while (wet < 0.33 && sample(wet)[1] < -1.25) wet += 0.009;
+    const exposure = 0.45 + 0.31 * sin(sx * 0.42 + sz * 0.15) + 0.22 * sin(sz * 0.5);
+    // Scoured coves alternate with outcrops. Each slab narrows into a broken,
+    // leaning shoulder instead of ending with a vertical face at the waterline.
+    for (let i = 0; i < 2 + exposure * 2; i++) {
+      const [x, y, z] = sample(wet + coast() * 0.086);
+      const r = 0.14 + (0.31 + exposure) * coast(),
+        cap = r * (0.21 + coast() * 0.47),
+        skew = sin(x * 3.7 + z * 1.41);
+      const at = (a, t) => {
+        const f = r * (1 - t * (0.46 + 0.16 * cos(a * 3 + z)) + 0.11 * sin(a * 2 + x));
+        return [
+          x + f * cos(a) + t * r * 0.22 * skew,
+          y - 0.77 + t * (0.77 + cap + r * 0.16 * sin(a * 2 + x)),
+          z + f * sin(a) * (0.88 - 0.35 * skew),
+        ];
+      };
       const tint = [0x736a60, 0x655e52, 0x867d69, 0x59544e][Math.floor(coast() * 4)];
       const face = new T.Color(tint).multiplyScalar(0.68 + skew * 0.09);
-      for (let j = 0; j < 5; j++) {
-        const a = (j * turn) / 5 + skew,
-          b = a + turn / 5,
+      const top = [x + r * skew * 0.22, y + cap + r * 0.17, z];
+      for (let j = 0; j < 6; j++) {
+        const a = (j * turn) / 6 + skew,
+          b = a + turn / 6,
           p = at(a, 1),
-          q = at(b, 1),
-          top = [x + r * skew * 0.13, y + cap + 0.19, z];
+          q = at(b, 1);
         quad(stone, face, at(b, 0), at(a, 0), p, q, 1.2, 1.6);
         quad(stone, tint, q, p, top, top, 1, 1);
       }
-      ridge(...sample(0.138 + coast() * 0.148), 1.9 + coast() * 2.78);
+      ridge(...sample(wet + 0.025 + coast() * 0.117), 1.3 + coast() * 3.7);
+      ridge(...sample(wet + coast() * 0.035), 0.66 + coast() * 1.26);
     }
   }
   for (let x = -42; x < 48; x += 1.5) {
@@ -199,25 +143,43 @@ export function grove({ quad, bar, box, finish, flat, wood, stone }) {
         `
    #include <begin_vertex>
    float phase=position.x*.85+position.z*.47;
-   float gust=sin(groveTime*1.51+phase);
+   float gust=sin(groveTime*1.31+phase)*(.75+.25*sin(groveTime*.58+position.z*.31));
+   float bend=smoothstep(.6,4.,position.y);
    float flutter=sin(groveTime*4.91+phase*3.1+position.y*2.8);
-   transformed+=uv.y*vec3(.052*gust+.017*flutter,.014*flutter,.024*gust);
+   transformed+=uv.y*(.46+.54*bend)*vec3(.072*gust+.014*flutter,.016*flutter,.032*gust);
   `,
       );
   }
-  const leaves = sprays.map((ctx) => {
+  const leaves = [0, 1, 2].map((i) => {
     const m = new T.MeshStandardMaterial({
-      map: map(ctx),
-      alphaTest: 0.34,
+      map: tile('spray' + i),
+      alphaTest: 0.31,
+      alphaToCoverage: true,
       side: T.DoubleSide,
       vertexColors: true,
       roughness: 0.89,
     });
-    m.onBeforeCompile = breeze;
+    m.onBeforeCompile = (shader) => {
+      breeze(shader);
+      // Thin leaves pass a fraction of light through the back of the blade.
+      // The same shadowed direct light already drives the front in Three.
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+        #if NUM_DIR_LIGHTS == 1 && NUM_RECT_AREA_LIGHTS == 0
+        float through = max(-dot(normal,directLight.direction),0.);
+        reflectedLight.directDiffuse += through * directLight.color * diffuseColor.rgb * vec3(.087,.073,.038);
+        #endif`,
+      );
+    };
     return m;
   });
   const bark = wood.clone();
-  bark.map = new T.TextureLoader().load('/ride/bark.jpg');
+  bark.map = loader.load('/ride/bark.jpg');
+  bark.normalMap = tile('bark', false);
+  bark.normalMap.wrapS = bark.normalMap.wrapT = T.RepeatWrapping;
+  bark.roughnessMap = null;
+  bark.roughness = 0.96;
   bark.map.colorSpace = T.SRGBColorSpace;
   bark.map.wrapS = bark.map.wrapT = T.RepeatWrapping;
   // Sweep the bark around the whole fork in one run so the texture and
@@ -245,14 +207,17 @@ export function grove({ quad, bar, box, finish, flat, wood, stone }) {
         next.push({
           v: p
             .clone()
-            .addScaledVector(normal, r * (1 + 0.07 * sin(a * 3 + i * 0.45)))
+            .addScaledVector(
+              normal,
+              r * (1 + 0.084 * sin(a * 3 + i * 0.45) + 0.047 * cos(a * 5 - 0.6 * i)),
+            )
             .toArray(),
-          uv: [(j * circumference * 0.74) / n, height * 0.85],
+          uv: [j / n, height / Math.max(0.7, circumference * 1.27)],
           normal: normal.toArray(),
         });
         if (i && j) {
           const vertices = [ring[j - 1], ring[j], next[j], next[j - 1]];
-          quad(bark, 0xa38a71, ...vertices.map((o) => o.v));
+          quad(bark, 0xdbccae, ...vertices.map((o) => o.v));
           for (const item of vertices) {
             barkUV.push(...item.uv);
             radials.push(...item.normal);
@@ -316,53 +281,65 @@ export function grove({ quad, bar, box, finish, flat, wood, stone }) {
   function offset([x, y, z], a, r, h) {
     return [x + cos(a) * r, y + h, z + sin(a) * r];
   }
-  const palette = [0x9db642, 0xbfc451, 0x8ba647, 0x94a845, 0xe0c561, 0x88a94e];
+  const palette = [0x9eae57, 0xc1b965, 0x82a152, 0x94a846, 0xc6ac59, 0x7ea663];
   function tree(x, z, height, colour, spread = 1) {
-    const r = 0.028 * height,
+    const r = height * (0.019 + rand() * 0.013),
       az = rand() * turn,
       base = [x, -0.04, z];
     shade(x, z, 2.15);
-    const knee = offset(base, az, 0.12, height * 0.18),
-      fork = offset(knee, az + 1.5, 0.18, height * 0.2);
-    const leader = offset(fork, az, 0.34, height * 0.32);
-    limb([base, knee, fork, leader], [1.57 * r, r, r * 0.81, 0.029], 11);
-    // Sink the root tips below grade. Keep the canopy seed stable.
-    for (let j = 0; j < 9; j++) {
+    const knee = offset(base, az, 0.07 + rand() * 0.17, height * 0.16),
+      fork = offset(knee, az + 1.5, 0.06 + rand() * 0.3, height * (0.15 + rand() * 0.14)),
+      shoulder = offset(fork, az - 0.76, 0.12 + rand() * 0.33, height * 0.19),
+      leader = offset(shoulder, az + 0.61, 0.2 + rand() * 0.45, height * 0.18);
+    limb([base, knee, fork, shoulder, leader], [1.65 * r, r, 0.82 * r, 0.56 * r, 0.032], 12);
+    for (let j = 0; j < 6; j++) {
       const lift = rand(),
-        reach = r * (2.2 + rand() * 1.04);
-      if (j >= 4) continue;
-      const a = az + (j * turn) / 4 + lift * 0.61;
+        reach = r * (2.2 + rand() * 1.06),
+        a = az + (j * turn) / 6 + lift * 0.58;
       limb(
         [
-          [x, 0.32 + lift * 0.17, z],
+          [x, 0.33 + lift * 0.22, z],
           offset(base, a, reach * 0.54, 0.14 + lift * 0.055),
           offset(base, a + 0.16, reach, -0.045),
         ],
-        [r * 0.69, r * 0.41, 0.02],
+        [r * 0.59, r * 0.38, 0.02],
         5,
       );
     }
-    for (let i = 0; i < 8; i++) {
-      const a = az + i * 2.4,
-        u = i / 8,
-        reach = spread * height * (0.21 - 0.14 * u) * (0.75 + rand() * 0.5);
-      const bend = offset(fork, a, reach * 0.52, height * (0.049 + u * 0.276));
-      const tip = offset(bend, a + 0.68 - rand() * 1.36, reach * 0.58, height * (0.11 + 0.108 * u));
-      const junction = fork.map((v, j) => v + (leader[j] - v) * u * 0.73);
-      limb([junction, bend, tip], [0.51 * r, 0.27 * r, 0.023], 6);
-      for (let j = 0; j < 5; j++) {
-        const b = a + j * 2.4,
+    // Split low limbs into a rising leader and short, downward facing sprays.
+    // Keep the underside more open along the street than in the sheltered court.
+    const count = 7 + Math.floor(rand() * 4);
+    for (let i = 0; i < count; i++) {
+      const a = az + i * 2.4 + rand() * 0.87,
+        u = i / count,
+        reach = spread * height * (0.21 - 0.13 * u) * (0.72 + rand() * 0.53),
+        start = u < 0.5 ? fork : shoulder,
+        end = u < 0.5 ? shoulder : leader,
+        junction = start.map((v, j) => v + (end[j] - v) * ((u * 2) % 1));
+      const bend = offset(junction, a, reach * 0.42, height * (0.04 + rand() * 0.11)),
+        kink = offset(
+          bend,
+          a + 0.61 - rand() * 1.22,
+          reach * 0.29,
+          height * (0.057 - rand() * 0.064),
+        ),
+        tip = offset(kink, a + 0.6 - rand() * 1.2, reach * 0.37, height * (0.058 + rand() * 0.09));
+      limb([junction, bend, kink, tip], [0.5 * r, 0.31 * r, 0.19 * r, 0.018], 6);
+      for (let j = 0; j < 6; j++) {
+        const b = a + j * 2.4 + rand(),
+          stem = j === 0 ? bend : j < 3 ? kink : tip,
           twig = offset(
-            tip,
+            stem,
             b,
-            height * (0.054 + 0.063 * rand()) * spread,
-            height * (rand() * 0.136 - 0.032),
+            height * (0.035 + 0.07 * rand()) * spread,
+            height * (rand() * 0.15 - (j < 3 ? 0.054 : 0.028)),
           );
-        bar(tip, twig, 0.115 * r, 0x523d2c, wood, 4, 0.005);
-        const tint = new T.Color(palette[colour]).multiplyScalar(0.57 + rand() * 0.38 + 0.44 * u);
-        for (let k = 0; k < 6; k++) {
-          const l = height * (0.097 + rand() * 0.078) * Math.sqrt(spread);
-          fan(twig, b + k * 2.4, l, l * (0.77 + rand() * 0.56), rand() * 1.32 + 0.026, tint);
+        bar(stem, twig, 0.094 * r, 0x664f31, wood, 4, 0.005);
+        const tint = new T.Color(palette[colour]).multiplyScalar(0.63 + rand() * 0.48 + 0.37 * u);
+        const length = height * (0.071 + rand() * 0.069) * Math.sqrt(spread);
+        for (let k = 0; k < 5; k++) {
+          const slope = rand() * 1.55 - (k === 0 && twig[1] > 3.6 ? 0.72 : 0.13);
+          fan(twig, b + k * 2.4, length, length * (0.68 + rand() * 0.42), slope, tint);
         }
       }
     }
@@ -371,7 +348,11 @@ export function grove({ quad, bar, box, finish, flat, wood, stone }) {
   // see the opposite hillside above it from the street.
   box(-23.5, 2.58, -2.2, 0.94, 5.16, 69.3, 0x957c65, stone);
   box(-9.52, 0.97, 32, 28.8, 2.05, 0.96, 0xac957a, stone);
-  box(-9.52, 2.07, 32, 28.85, 0.21, 1.21, 0xccc1ad, stone);
+  for (let i = 0; i < 27; i++) {
+    const x = 4.36 - i * 1.068;
+    box(x, 2.07, 32, 1.056, 0.21 + sin(6 * x) * 0.018, 1.21, i % 3 ? 0xccc1ad : 0xb7ac9d, stone);
+    box(x, 1.959, 32, 1.059, 0.055, 1.11, 0x88775e, stone);
+  }
   box(-9.52, 0.21, 32, 28.92, 0.43, 1.28, 0x80745b, stone);
   for (let i = 0; i < 10; i++) {
     const x = 4.21 - i * 3;
@@ -466,20 +447,83 @@ export function grove({ quad, bar, box, finish, flat, wood, stone }) {
       quad(
         flat,
         [0x896337, 0x745b2c, 0xbc8b42, 0x827236][j % 4],
-        offset(p, a + 1.57, 0.018, 0),
-        offset(p, a - 1.57, 0.018, 0),
+        p,
+        offset(offset(p, a, 0.032, 0.008), a + 1.22, 0.02, 0),
         tip,
-        tip,
+        offset(offset(p, a, 0.042, 0.013), a - 1.57, 0.021, 0),
       );
     }
   }
-  // A slatted seat at the protected end of the lane.
-  for (const x of [-1.43, 0, 1.43]) {
-    box(x, 0.22, 28.13, 0.29, 0.44, 0.58, 0x9e907b, stone);
-    box(x, 0.73, 28.41, 0.1, 0.94, 0.1, 0x715237, wood);
+  // Chamfered oak slats with mortised stone seats and iron through-bolts.
+  const iron = 0x56504b;
+  function stud(x, y, z, radius, front) {
+    const rim = (a) => [
+      x + radius * cos(a),
+      y + (front ? radius * sin(a) : 0),
+      z + (front ? 0 : radius * sin(a)),
+    ];
+    const tip = [x, y + (front ? 0 : 0.004), z - (front ? 0.009 : 0)];
+    for (let j = 0; j < 8; j++)
+      quad(flat, iron, rim((j * PI) / 4), rim(((j + 1) * PI) / 4), tip, tip);
   }
-  for (let j = 0; j < 4; j++) box(0, 0.49, 27.91 + j * 0.15, 3.64, 0.1, 0.138, 0xaf9366, wood);
-  for (const y of [0.89, 1.11]) box(0, y, 28.32, 3.64, 0.19, 0.07, 0x9d7c52, wood);
+  function plank(y, z, h, d, length, col) {
+    const section = [
+      [-h + 0.014, -d],
+      [h - 0.015, -d],
+      [h, -d + 0.015],
+      [h, d - 0.015],
+      [h - 0.015, d],
+      [-h + 0.014, d],
+      [-h, d - 0.014],
+      [-h, -d + 0.014],
+    ];
+    const corner = (x, j) => [x, y + section[j][0], z + section[j][1]];
+    for (let j = 0; j < 8; j++) {
+      const k = (j + 1) % 8;
+      const tint = j === 1 ? 0xe4cc9e : j === 7 ? 0x94755a : col;
+      quad(
+        wood,
+        tint,
+        corner(-length, j),
+        corner(length, j),
+        corner(length, k),
+        corner(-length, k),
+        2 * length,
+        Math.hypot(section[j][0] - section[k][0], section[j][1] - section[k][1]),
+      );
+      for (const x of [-length, length]) {
+        const centre = [x, y, z];
+        quad(wood, 0xa88966, corner(x, j), corner(x, k), centre, centre, 0.12, 0.12);
+      }
+    }
+  }
+  for (const x of [-1.43, 0, 1.43]) {
+    shade(x, 28.13, 0.72);
+    box(x, 0.075, 28.13, 0.38, 0.15, 0.66, 0xa0917c, stone);
+    box(x, 0.239, 28.13, 0.25, 0.22, 0.53, 0x91836d, stone);
+    box(x, 0.39, 28.13, 0.33, 0.1, 0.61, 0xc5b899, stone);
+    box(x, 0.73, 28.452, 0.118, 0.95, 0.116, 0x715237, wood);
+    box(x, 0.66, 28.452, 0.125, 0.078, 0.126, iron, flat);
+    box(x, 1.206, 28.452, 0.127, 0.033, 0.132, iron, flat);
+    for (const y of [0.89, 1.11]) {
+      stud(x, y, 28.314, 0.025, true);
+    }
+    for (let j = 0; j < 4; j++) {
+      const z = 27.91 + j * 0.15;
+      stud(x, 0.541, z, 0.013, false);
+    }
+  }
+  for (let j = 0; j < 4; j++)
+    plank(
+      0.49,
+      27.91 + j * 0.15,
+      0.05,
+      0.069,
+      1.82 + 0.013 * cos(3 * j),
+      j % 2 ? 0xbfa677 : 0xb19a7a,
+    );
+  plank(0.89, 28.355, 0.095, 0.04, 1.822, 0xb49b78);
+  plank(1.11, 28.355, 0.095, 0.04, 1.837, 0xc9ab89);
   const quay = complete('Quay orchard');
   rand = randomStream(17774);
   // The side enclosure joins the main keep to the two gate towers. Without
@@ -555,7 +599,7 @@ export function grove({ quad, bar, box, finish, flat, wood, stone }) {
       const { color, uv } = m.geometry.attributes;
       // Darker leaf bases and brighter tips give depth on both sides of the sprays.
       for (let i = 0; i < color.count; i++) {
-        const v = 0.61 + 0.62 * uv.getY(i);
+        const v = 0.52 + 0.83 * uv.getY(i);
         color.setXYZ(i, color.getX(i) * v, color.getY(i) * v, color.getZ(i) * v);
       }
       m.customDepthMaterial = new T.MeshDepthMaterial({

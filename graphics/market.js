@@ -2,7 +2,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Local x runs out from the wall. Vendor space runs from x=.27 to 1.22.
-export function market(scene, materials) {
+export function market(scene, materials, cargo) {
   const { sin, cos, PI } = Math,
     tau = PI * 2;
   let seed = 77413;
@@ -103,28 +103,7 @@ export function market(scene, materials) {
   }
   function cask(x, z, h) {
     contact(x, 0, z, h * 0.47, h * 0.47, 0.8);
-    const r = h * 0.36;
-    pot(
-      x,
-      0,
-      z,
-      [
-        [r * 0.87, 0],
-        [r, 0.47 * h],
-        [r, 0.56 * h],
-        [r * 0.88, h],
-        [0, h],
-      ],
-      0x744328,
-    );
-    for (let i = 0; i < 14; i++) {
-      const a = (tau * i) / 14,
-        pt = (k, t) => V(x + r * k * sin(a), h * t, z + r * k * cos(a));
-      bar(pt(0.87, 0.01), pt(1, 0.51), 0.005, 0x342420, 4);
-      bar(pt(1, 0.51), pt(0.88, 1), 0.005, 0x342420, 4);
-    }
-    for (const t of [0.06, 0.23, 0.75, 0.94])
-      band(x, h * t, z, r * (0.88 + 0.28 * Math.min(t, 1 - t)), 0.019, 0x393531);
+    cargo.barrel(side * (x - 4.93), center + side * z, h);
   }
   function herbs(x, z) {
     contact(x, 0, z, 0.42, 0.42, 0.8);

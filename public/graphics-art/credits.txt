@@ -12,3 +12,9 @@ The study uses the [MakeHuman system assets](https://files.makehumancommunity.or
 Motion from Mesh2Motion (CC0), revision 342da14956893dab0d2a4687588c2ce09f423e01, retimed and adapted for the waterfront.
 [Poly Haven CC0 assets](https://polyhaven.com/license) supply [paving](https://polyhaven.com/a/cobblestone_floor_08), [plaster](https://polyhaven.com/a/white_plaster_rough_01) and [slate](https://polyhaven.com/a/roof_slates_02) by Rob Tuytel, [oak](https://polyhaven.com/a/oak_wood_planks) by Dimitrios Savva, [stone](https://polyhaven.com/a/old_stone_wall_02) by Charlotte Baglioni and [sky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) by Greg Zaal and Jarod Guest.
 See /ride/CREDITS.txt for shared outdoor assets.
+
+Poly Haven CC0 models, simplified and re-encoded for the waterfront
+https://polyhaven.com/a/wine_barrel_01
+https://polyhaven.com/a/wooden_crate_01
+https://polyhaven.com/a/wooden_bucket_01
+Pavement height from https://polyhaven.com/a/cobblestone_floor_08
