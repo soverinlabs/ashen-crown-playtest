@@ -5,6 +5,7 @@
 - [x] Connect the two settlements, farms and quays in the standalone third-person walk at `/graphics`.
 - [x] Include five selectable leads, resident routines, trading, horses, building services and map directions. Keep campaign saves separate.
 - [x] Retain the waterfront study at `/graphics?walk=harbour`.
+- [x] Extend baked sky lighting, wet stone relief, staffed storefronts and planted side streets across the connected district.
 
 ## Vera and Riverside
 

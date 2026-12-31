@@ -6,9 +6,20 @@ import { districtMenu } from './districtMenu.js';
 import { ground, plan, quays } from './ground.js';
 import { port } from './port.js';
 import { shadeStreet } from './daylight.js';
-export async function district(scene, mats, cargo, wave, moisture, pad, layout, player, cam) {
+export async function district(
+  scene,
+  mats,
+  cargo,
+  wave,
+  moisture,
+  pad,
+  layout,
+  player,
+  cam,
+  baked,
+) {
   reserve(layout);
-  const surface = ground(scene, mats, layout, moisture);
+  const surface = ground(scene, mats, layout, moisture, baked.relief);
   const ships = port(scene, mats, cargo, wave, quays(layout));
   const city = blocks(scene, mats, cargo, layout.plots);
   const trees = landscape(scene, mats, cargo, layout);
@@ -16,7 +27,7 @@ export async function district(scene, mats, cargo, wave, moisture, pad, layout, 
   const crowd = await citizens(scene, pad, layout, player, cam, mats, cargo);
   await surface;
   const menu = districtMenu(layout, player, cam);
-  shadeStreet(scene, { region: plan(layout, true) }, mats.street, moisture);
+  shadeStreet(scene, { ...baked, region: plan(layout, true) }, mats.street, moisture);
   let previous = 0;
   return {
     crowd,

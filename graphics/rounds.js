@@ -37,7 +37,7 @@ export const paths = [
   [27, 64, -85, 15, -85, 1],
   [49, 78, -45, 88, -45, -1],
   [19, 86, -40, 86, -64, -1],
-  [23, 68, -55.5, 87, -55.5, 1],
+  [23, 69, -55.5, 87, -55.5, 1],
   [45, -24, -45, -15, -45, -1],
   [8, 54, -24, 43, -20, -1],
   // Traders between the city and the docks
@@ -46,7 +46,7 @@ export const paths = [
   [0, 2, 22, -12, 39, -1],
   [46, -14, 41, -25, 50, -1],
   [35, -27, 51, -43, 59, 1],
-  [70, 5, -6, 22, -6, 1],
+  [70, 5, -6, 20, -6, 1],
   [72, -21, 5, -28, 8, -1],
   [1, -54, 17.6, -35, 29.4, -1],
   [40, -56, 18, -73, 43, 1],
@@ -68,11 +68,38 @@ export const paths = [
   [67, -75, 69, -49, 69, 1],
   [33, -63, 70, -63, 77, 1],
   [41, -119, 73, -111, 78, -1],
-  [65, -74, 45, -55, 52, -1],
+  [65, -72, 45.7, -55, 52, -1],
   [17, -41, 98, -25, 98, 1],
   [50, -48, 67.5, -29, 67.5, -1],
   [52, 83, -61, 103, -61, 1, 'carry'],
+  // Market deliveries from the outer wards and north harbour
+  [60, 13, -31, 13, -55, 1],
+  [85, 87, -42, 100, -42, -1, 'carry'],
+  [103, 26, -33, 26, -51, -1],
+  [144, 55.5, -26, 55.5, -41.6, 1, 'carry'],
+  [129, 41, -72, 41, -100, -1],
+  [111, 74, -69, 54, -69, 1, 'carry'],
+  // Food and supplies along the shore. Leave room for the opposite lane.
+  [106, 27, -7, 41, -17, -1, 'carry'],
+  [126, 17.3, 12, 23.4, -5, 1],
+  [109, 16, 13, 4, 21, 1, 'carry'],
+  [121, -12, 40.3, 3, 22.5, -1],
+  [77, -44, 58.5, -27, 50, -1, 'carry'],
+  // Farm lanes and the western approaches
+  [75, -54, 16, -29, 7, -1, 'carry'],
+  [148, -24, -43, -8, -23, -1],
+  [122, -45, -60, -24, -44, -1],
+  [147, -21, 6, 1, -5, 1],
+  [114, -54, 52, -54, 68, 1],
+  // Wharf stores, timber yard and doorstep deliveries
+  [100, -71, 86.5, -71, 97.3, 1, 'carry'],
+  [97, -112, 84.6, -98, 84.6, -1, 'carry'],
+  [117, -60, 67, -76, 67, 1],
+  [90, -90, 100, -107, 113, -1],
 ];
+
+// These east–west routes end beside matching loading stands to the south.
+export const deliveries = new Set([10, 85, 97, 111]);
 
 export const workstations = [
   // id, x, z, yaw (turns)
@@ -86,6 +113,12 @@ export const workstations = [
   [71, 17, -42, 0.5],
   [54, 31, -51, 0],
   [22, -56, 97, 0.25],
+  [105, 20, 10, -0.25],
+  [139, -29, 46.5, 0],
+  [112, -53, 13, 0],
+  [145, -15, -36.5, -0.25],
+  [110, -77, 51, -0.25],
+  [99, -68, 94, -0.25],
 ];
 
 // Goods sit along the sides of the landing. Reserve their actual footprints
@@ -133,5 +166,6 @@ export function reserve(layout) {
       1.51,
       turn * Math.PI * 2,
     );
-  for (const x of [-35, -17]) solid(x, 85, 1.04, 0.5);
+  for (const [id, x, z, u] of paths)
+    if (deliveries.has(id)) for (const end of [x, u]) solid(end, z + 0.6, 1.04, 0.5);
 }

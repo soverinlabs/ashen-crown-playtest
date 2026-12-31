@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { identity, people } from './residents/people.mjs';
 import { make } from './residents/model.js';
 import { compact } from './residents/low.js';
 import { market } from './market.js';
@@ -7,7 +8,7 @@ import { place } from './life.js';
 import { visits } from './visits.js';
 import { exchange } from './exchange.js';
 import { handoff } from './handoff.js';
-import { reserve, stalls, landings, tethers, paths, workstations } from './rounds.js';
+import { reserve, stalls, landings, tethers, paths, deliveries, workstations } from './rounds.js';
 import { district } from './districtVoices.js';
 
 export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
@@ -26,6 +27,9 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
     progress.value = 0;
   }
   async function character(id, x, z, yaw, mode, job) {
+    // Each additional group of three shares an occupation, never a face,
+    // gait or dialogue history. The second roster uses already loaded rigs.
+    people[id] ??= { ...identity(id), job: Math.floor(id / 3) % district.length };
     const m = await make(id, job, mode === 'work');
     const low = await compact(m.actor);
     m.root.position.set(x, 0, z);
@@ -71,6 +75,7 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
         yaw + (side * Math.PI) / 2,
       ];
       m.errandMode = mode;
+      m.delivers = deliveries.has(id);
       return citizen;
     }),
   ]);
@@ -94,7 +99,8 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
     talk,
     transfer,
     seed,
-    district,
+    // Dialogue looks up each group of three by its resident IDs.
+    district.concat(district),
   );
   const action = document.querySelector('#action');
   const busy = () => !!(visit.paused() || talk.active);

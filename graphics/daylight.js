@@ -61,16 +61,23 @@ export function shadeStreet(scene, baked, road, moisture) {
       }
       if (baked.region) {
         shader.uniforms.localShade = { value: baked.region };
+        shader.uniforms.shelter = { value: floor ? baked.pavement : baked.sky };
         shader.fragmentShader =
+          (floor ? 'uniform sampler2D shelter;\n' : 'uniform highp sampler3D shelter;\n') +
           'uniform sampler2D localShade;\n' +
           shader.fragmentShader.replace(
             '#include <aomap_fragment>',
             `
        #include <aomap_fragment>
        vec3 site=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
-       float cover=texture2D(localShade,site.xz/300.+.5).r*(1.-smoothstep(.2,7.,site.y));
-       reflectedLight.indirectDiffuse*=1.-.55*cover;
-       reflectedLight.indirectSpecular*=1.-.66*cover;`,
+       vec3 sampleAt=site+(vec4(geometryNormal,0.)*viewMatrix).xyz*.38;
+       vec3 districtUV=sampleAt/vec3(256.,16.,256.)+vec3(.5,0.,.5);
+       float openness=${floor ? 'texture2D(shelter,site.xz/256.+.5).r' : 'texture(shelter,districtUV).r'};
+       openness=mix(openness,1.,smoothstep(.94,1.,districtUV.y));
+       float cover=texture2D(localShade,site.xz/300.+.5).r*(1.-smoothstep(.2,5.,site.y));
+       float share=sqrt(openness)*(1.-.36*cover);
+       reflectedLight.indirectDiffuse*=mix(vec3(.22,.155,.12),vec3(1.,1.06,1.13),share);
+       reflectedLight.indirectSpecular*=mix(.16,1.,openness*(1.-.48*cover));`,
           );
         return;
       }
@@ -93,4 +100,34 @@ export function shadeStreet(scene, baked, road, moisture) {
         );
     };
   });
+}
+
+// Same cosine-weighted sky visibility as the harbour. The 256 m survey
+// spans both ports. Keep slice order in sync with scripts/graphics/sky.cpp.
+export async function districtLight(loader, gl) {
+  const [volume, pavement, relief] = await Promise.all(
+    ['district-sky.png', 'district-road.png', 'relief.webp'].map((n) =>
+      loader.loadAsync('/graphics-art/maps/' + n),
+    ),
+  );
+  const canvas = document.createElement('canvas');
+  canvas.width = 2048;
+  canvas.height = 4096;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(volume.image, 0, 0);
+  const rgba = ctx.getImageData(0, 0, 2048, 4096).data;
+  const step = gl.getParameter(gl.MAX_3D_TEXTURE_SIZE) < 512 ? 2 : 1;
+  const width = 512 / step;
+  const data = new Uint8Array(width * 32 * width);
+  for (let z = 0, i = 0; z < 512; z += step)
+    for (let y = 0; y < 32; y++)
+      for (let x = 0; x < 512; x += step) data[i++] = rgba[4 * ((z * 32 + y) * 512 + x)];
+  volume.dispose();
+  const sky = new T.Data3DTexture(data, width, 32, width);
+  sky.format = T.RedFormat;
+  sky.minFilter = sky.magFilter = T.LinearFilter;
+  sky.needsUpdate = true;
+  pavement.flipY = false;
+  relief.wrapS = relief.wrapT = T.RepeatWrapping;
+  return { sky, pavement, relief };
 }

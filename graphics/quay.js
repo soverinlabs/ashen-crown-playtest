@@ -16,7 +16,7 @@ import * as T from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { Water } from 'three/addons/objects/Water.js';
 import { make } from './residents/model.js';
-import { daylight, shadeStreet } from './daylight.js';
+import { daylight, districtLight, shadeStreet } from './daylight.js';
 import { wear } from './street.js';
 import { compact } from './residents/low.js';
 import { town } from './town.js';
@@ -41,7 +41,7 @@ function resize() {
 resize();
 document.body.appendChild(r.domElement);
 const scene = new T.Scene(),
-  cam = new T.PerspectiveCamera(53, innerWidth / innerHeight, 0.045, 360);
+  cam = new T.PerspectiveCamera(53, innerWidth / innerHeight, layout ? 0.45 : 0.045, 360);
 const skyLoader = new HDRLoader();
 scene.fog = new T.FogExp2(0xcbd4d9, 0.012);
 const sun = new T.DirectionalLight(0xffd6a1, 5.95);
@@ -65,7 +65,7 @@ const residents = Promise.all(
 );
 const [cargo, baked, sky, models] = await Promise.all([
   loadCargo(scene, layout ? 512 : 32),
-  layout ? null : daylight(loader, r.getContext()),
+  (layout ? districtLight : daylight)(loader, r.getContext()),
   skyLoader.loadAsync('/graphics-art/maps/sky.hdr'),
   residents,
   ...['roof', 'plaster', 'wood', 'stone', 'street'].map(async (name) => {
@@ -245,7 +245,7 @@ await Promise.all(
 const area = layout
   ? await (
       await import('./district.js')
-    ).district(scene, mats, cargo, wave, moisture, pad, layout, player, cam)
+    ).district(scene, mats, cargo, wave, moisture, pad, layout, player, cam, baked)
   : null;
 if (area) cast.push(...area.crowd.cast);
 else shadeStreet(scene, baked, mats.street, moisture);

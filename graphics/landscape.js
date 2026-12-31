@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { batchKit } from './port.js';
+import { paths } from './rounds.js';
 import { grove } from './grove.js';
 const { sin, cos, abs, min, max, PI } = Math;
 const smooth = T.MathUtils.smoothstep;
@@ -54,7 +55,7 @@ function margins({ coast, roads, obstacles }) {
   return (x, z) => min(dist[index(x, z)], coast(z) - x - 1.2);
 }
 
-function hills(scene, layout, { ridge, rangeMaterial }, kit, pasture) {
+function hills(scene, layout, { ridge, rangeMaterial, rubble }, kit, pasture, fringe) {
   const rnd = stream(5188);
   const island = new T.PlaneGeometry(600, 600, 150, 150).rotateX(-PI / 2);
   const { position } = island.attributes;
@@ -104,6 +105,34 @@ function hills(scene, layout, { ridge, rangeMaterial }, kit, pasture) {
     if (top < 0) continue;
     const group = top < 7 ? meadow : rock;
     group.push(a, b, c);
+  }
+  // Sample the *triangles* at the woodland edge. Trees and shrubs share a
+  // root height even on the steep faces between the four-metre grid points.
+  const edge = stream(1183);
+  for (let i = 0; i < meadow.length; i += 3) {
+    const a = meadow[i],
+      b = meadow[i + 1],
+      c = meadow[i + 2];
+    for (let j = 0; j < 3; j++) {
+      const u = edge(),
+        v = (1 - u) * edge();
+      const at = (k) =>
+        position.array[a * 3 + k] * u +
+        position.array[b * 3 + k] * v +
+        position.array[c * 3 + k] * (1 - u - v);
+      const x = at(0),
+        y = at(1),
+        z = at(2);
+      if (y < 0 || layout.coast(z) < x + 2 || x < -156 || z < -140 || z > 149) continue;
+      const patch = sin(x * 0.31 + z * 0.27) + cos(x * 0.48 - z * 0.42);
+      if (j === 0 && y < 3.2 && patch < -0.72) {
+        rubble([x, y - 0.22, z], 0.81 + 1.52 * edge(), edge() * PI);
+      } else if (j === 1 && patch > -0.22 && y > 0.34) {
+        ridge(x, y - 0.19, z, 2.6 + edge() * 2.9);
+      } else if (y < 3.8 && patch > -1.45) {
+        fringe.push([x, y - 0.11, z, 0.67 + edge() * 1.1]);
+      }
+    }
   }
   island.setIndex(meadow.concat(rock));
   island.addGroup(0, meadow.length, 0);
@@ -353,10 +382,10 @@ function grain(x, z) {
     (abs(x + 102) < 14 && abs(z - 33) < 9)
   );
 }
-function forest(scene, layout, margin, nursery) {
+function forest(scene, layout, margin, nursery, stands) {
   const { tree, complete, dress, crowns } = nursery;
   const rng = stream(323);
-  const stands = [];
+  const habit = stream(136);
   const sets = [2, 1, 3, 5].map((species, i) => {
     tree(0, 0, 8, species, [1, 0.89, 1.25, 0.84][i]);
     const group = dress(complete('Tree prototype'));
@@ -367,12 +396,20 @@ function forest(scene, layout, margin, nursery) {
     if (!layout.open(x, z) || margin(x, z) < 1.6 || grain(x, z)) return;
     if (stands.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < (0.37 * (p.h + h)) ** 2)) return;
     const scale = h / 8;
+    // Separate stream preserves the exact trunks, collision and planted rows.
+    const breadth = scale * (0.87 + habit() * 0.49);
+    const crownTint = new T.Color(0xffffff)
+      .lerp(new T.Color(habit() < 0.4 ? 0xe05d1c : 0x8bc09b), habit() * 0.61)
+      .multiplyScalar(0.83 + habit() * 0.42);
     const matrix = new T.Matrix4()
       .makeRotationY(2 * PI * rng())
-      .scale(new T.Vector3(scale, scale, scale))
+      .scale(new T.Vector3(breadth, scale, breadth * (0.78 + 0.4 * habit())))
       .setPosition(x, 0, z);
-    const card = new T.Matrix4().makeScale(h * 0.85, h * 0.95, h * 0.85).setPosition(x, -0.44, z);
-    const p = { x, z, h, matrix, card, range: (33 + rng() * 7) ** 2 };
+    const card = new T.Matrix4()
+      .makeRotationY(PI * habit())
+      .scale(new T.Vector3(breadth * 6.7, h * 0.95, breadth * 6.7))
+      .setPosition(x, -0.44, z);
+    const p = { x, z, h, matrix, card, crownTint, range: (33 + rng() * 7) ** 2 };
     stands.push(p);
     sets[species].trees.push(p);
     layout.obstacles.push({ x, z, w: 0.56 * scale, d: 0.56 * scale, yaw: 0 });
@@ -431,17 +468,24 @@ function forest(scene, layout, margin, nursery) {
       for (const t of trees) {
         const d = (p.x - t.x) ** 2 + (p.z - t.z) ** 2 + p.y * p.y;
         if (d < t.range) {
-          for (const m of near) m.setMatrixAt(a, t.matrix);
+          for (const m of near) {
+            m.setMatrixAt(a, t.matrix);
+            if (m.customDepthMaterial) m.setColorAt(a, t.crownTint);
+          }
           a++;
         } else {
+          far.setColorAt(b, t.crownTint);
+          far.setColorAt(b + 1, t.crownTint);
           far.setMatrixAt(b++, t.card);
           far.setMatrixAt(b++, tmp.multiplyMatrices(t.card, rotate));
         }
       }
       for (const m of near) {
+        if (m.instanceColor) m.instanceColor.needsUpdate = true;
         m.count = a;
         m.instanceMatrix.needsUpdate = true;
       }
+      if (far.instanceColor) far.instanceColor.needsUpdate = true;
       far.count = b;
       far.instanceMatrix.needsUpdate = true;
     }
@@ -511,7 +555,7 @@ function paddocks(layout, kit, margin) {
   finish('Orchard and field rails');
 }
 
-function scrub(scene, layout, margin, kit, { fan, dress }) {
+function scrub(scene, layout, margin, kit, { fan, dress, shade }, stands, fringe) {
   const rnd = stream(873);
   // A crown of bent lower sprays and more upright shoots. A single instanced
   // prototype shares the same wind, translucency and leaf depth as the trees.
@@ -527,15 +571,20 @@ function scrub(scene, layout, margin, kit, { fan, dress }) {
       0xb6be7e,
     );
   }
+  shade(0, 0, 0.85);
   const group = dress(kit.finish('Bramble prototype'));
   scene.remove(group);
   const shrubs = [];
-  function bush(x, z, h, tint) {
-    if (margin(x, z) < 0.3 + h * 0.55 || grain(x, z)) return;
+  function bush(x, z, h, tint, y = 0, width = 1) {
+    if (
+      y === 0 &&
+      (x < -125 || z < -110 || z > 122 || margin(x, z) < 0.3 + h * 0.55 || grain(x, z))
+    )
+      return;
     const pose = new T.Matrix4()
       .makeRotationY(6.28 * rnd())
-      .scale(new T.Vector3(h, h * (0.65 + rnd() * 0.5), h))
-      .setPosition(x, 0, z);
+      .scale(new T.Vector3(h * width, h * (0.65 + rnd() * 0.5), h))
+      .setPosition(x, y, z);
     shrubs.push([pose, tint]);
   }
   const palette = [0x9ea542, 0x698345, 0xa4b563, 0xb88336, 0x607d3e].map((v) => new T.Color(v));
@@ -561,10 +610,52 @@ function scrub(scene, layout, margin, kit, { fan, dress }) {
       );
     }
   }
+  // The waterfront's understorey has low shoots in front of woody clumps,
+  // broken up by bare roots and flowers. Preserve gaps beside doors.
+  for (const [x, y, z, h] of fringe) {
+    bush(x, z, h, palette[Math.floor(rnd() * palette.length)], y, 1.38);
+  }
+  for (const { x, z, h } of stands) {
+    const lush = sin(0.22 * x + 0.16 * z) + cos(0.37 * z - 0.21 * x);
+    const side = rnd() * 2 * PI;
+    for (let j = 0; j < 9 + 3 * lush; j++) {
+      const a = side + j * 2.4,
+        r = 0.34 + rnd() * min(1.65, h * 0.2);
+      const height = (0.31 + rnd() * 0.69) * (1.28 - 0.4 * r);
+      const colour = palette[Math.floor(rnd() * palette.length)];
+      bush(x + r * cos(a), z + r * sin(a), height, colour, 0, 1.42);
+    }
+  }
+  for (const { points, width } of layout.roads) {
+    for (let i = 1; i < points.length; i++) {
+      const [x, z] = points[i - 1],
+        [u, v] = points[i];
+      const span = Math.hypot(u - x, v - z);
+      const dx = (u - x) / span,
+        dz = (v - z) / span;
+      for (const dir of [-1, 1]) {
+        for (let t = rnd(); t < span; t += 0.54 + rnd()) {
+          const off = dir * (width * 0.5 + 0.72 + rnd() * 1.43);
+          const a = x + dx * t + dz * off,
+            b = z + dz * t - dx * off;
+          const patch = sin(a * 0.85 - b * 0.57) + cos(a * 0.25 + b * 0.34);
+          if (patch < -0.43) continue;
+          bush(
+            a,
+            b,
+            0.35 + 0.55 * rnd() + 0.11 * patch,
+            palette[Math.floor(rnd() * palette.length)],
+            0,
+            1.32,
+          );
+        }
+      }
+    }
+  }
   const layers = group.children.map(({ material, geometry }) => {
     const m = new T.InstancedMesh(geometry, material, shrubs.length);
     m.frustumCulled = false;
-    m.receiveShadow = true;
+    m.receiveShadow = !material.transparent;
     scene.add(m);
     return m;
   });
@@ -572,21 +663,120 @@ function scrub(scene, layout, margin, kit, { fan, dress }) {
   return (p) => {
     if (p.distanceToSquared(old) < 4) return;
     old.copy(p);
-    let n = 0;
+    let n = 0,
+      ground = 0;
     for (const [matrix, tint] of shrubs) {
       const e = matrix.elements;
-      if ((e[12] - p.x) ** 2 + (e[14] - p.z) ** 2 > 54 ** 2) continue;
+      if ((e[12] - p.x) ** 2 + (e[14] - p.z) ** 2 > 40 ** 2) continue;
       for (const layer of layers) {
-        layer.setMatrixAt(n, matrix);
-        layer.setColorAt(n, tint);
+        if (layer.material.transparent && e[13] !== 0) continue;
+        layer.setMatrixAt(layer.material.transparent ? ground++ : n, matrix);
+        if (!layer.material.transparent) layer.setColorAt(n, tint);
       }
       n++;
     }
     for (const layer of layers) {
-      layer.count = n;
-      layer.instanceMatrix.needsUpdate = true;
-      if (layer.instanceColor) layer.instanceColor.needsUpdate = true;
+      layer.count = layer.material.transparent ? ground : n;
+      if (layer.count === 0) continue;
+      // Only the local patch changed. Leave distant, unused slots on the GPU.
+      for (const attr of [layer.instanceMatrix, layer.instanceColor]) {
+        if (!attr) continue;
+        attr.clearUpdateRanges();
+        attr.addUpdateRange(0, attr.itemSize * layer.count);
+        attr.needsUpdate = true;
+      }
     }
+  };
+}
+
+// Low stone herb beds sit beside the windows, leaving the front and rear
+// entries, freight access and occupied market lanes entirely open.
+function gardens(layout, kit, { fan, dress, offset }) {
+  const { stone, flat, bar, quad, box, finish } = kit;
+  const rnd = stream(491);
+  const beds = [];
+  for (const { x, z, w, d, kind, yaw } of layout.plots) {
+    if (yaw !== 0 || ['warehouse', 'gate'].includes(kind)) continue;
+    if (!((x > 0 && z < -21) || (x > -94 && z > 60))) continue;
+    const civic = kind === 'hall' || kind === 'church';
+    for (const side of [-1, 1]) {
+      if (!civic && rnd() < 0.52) continue;
+      const u = x + side * (w / 2 + (civic ? 1.34 : 0.95));
+      const v = z + d * (civic ? (x < 0 ? 0.12 : -0.12) : rnd() < 0.5 ? -0.19 : 0.19);
+      const length = civic ? 5.25 : 2.35;
+      // Keep a walkable strip around the whole outside of each bed.
+      let clear = true;
+      for (let t = -length / 2 - 0.5; t <= length / 2 + 0.5; t += 0.25) {
+        if (![0, 0.65, 1.45].every((r) => layout.open(u + side * r, v + t))) clear = false;
+      }
+      if (
+        !clear ||
+        paths.some(
+          ([, a, b, c, e]) =>
+            u >= min(a, c) - 1.36 &&
+            u <= max(a, c) + 1.36 &&
+            v >= min(b, e) - length / 2 - 1 &&
+            v <= max(b, e) + length / 2 + 1,
+        )
+      )
+        continue;
+      beds.push([u, v]);
+      layout.obstacles.push({ x: u, z: v, w: 0.64, d: length, yaw: 0 });
+      box(u, 0.085, v, 0.59, 0.17, length - 0.07, 0x5b3b29, stone);
+      const course = Math.ceil(length / 0.58);
+      for (const sign of [-1, 1]) {
+        for (let j = 0; j < course; j++) {
+          const h = 0.093 + 0.018 * rnd();
+          box(
+            u + sign * 0.275,
+            h,
+            v + length * ((j + 0.5) / course - 0.5),
+            0.105,
+            h * 2,
+            length / course - 0.008,
+            rnd() < 0.5 ? 0xbeb295 : 0x9a8d79,
+            stone,
+          );
+        }
+        box(u, 0.102, v + sign * (length * 0.5 - 0.05), 0.45, 0.204, 0.1, 0xb2a58b, stone);
+      }
+      const blossom = [0xeec555, 0xd15337, 0x9575ad, 0xf5eecc][Math.floor(rnd() * 4)];
+      for (let j = 0; j < length * 7; j++) {
+        const base = [
+          u + (rnd() - 0.5) * 0.34,
+          0.14,
+          v + (length - 0.23) * (j / (length * 7) - 0.5),
+        ];
+        const height = 0.24 + 0.31 * rnd();
+        for (let k = 0; k < 5; k++)
+          fan(
+            base,
+            2.4 * k,
+            height,
+            0.76 * height,
+            0.65 + 0.97 * rnd(),
+            [0x8baf44, 0xb9ba46, 0x739942, 0x6a8a48, 0x568c31][k],
+          );
+        const bud = offset(base, j * 2.4, 0.09, height + 0.085);
+        bar(base, bud, 0.007, 0x586632, flat, 3);
+        for (let k = 0; k < 5; k++) {
+          const a = (k * 2 * PI) / 5;
+          const mid = offset(bud, a, 0.042, 0.02);
+          quad(
+            flat,
+            j % 4 ? blossom : 0xffefd5,
+            bud,
+            offset(mid, a + 1.57, 0.029, 0),
+            offset(bud, a, 0.071, 0.029),
+            offset(mid, a - 1.57, 0.029, 0),
+          );
+        }
+      }
+    }
+  }
+  const garden = dress(finish('Hall and market herb gardens'));
+  return (p) => {
+    garden.visible = beds.some(([x, z]) => (p.x - x) ** 2 + (p.z - z) ** 2 < 55 ** 2);
   };
 }
 
@@ -596,10 +786,12 @@ export function landscape(scene, mats, cargo, layout) {
   const { time, rubble } = nursery;
   for (const m of nursery.crowns) m.alphaToCoverage = false;
   const margin = margins(layout);
-  hills(scene, layout, nursery, kit, mats.street);
-  const trees = forest(scene, layout, margin, nursery);
+  const stands = [],
+    fringe = [];
+  hills(scene, layout, nursery, kit, mats.street, fringe);
+  const trees = forest(scene, layout, margin, nursery, stands);
   paddocks(layout, kit, margin);
-  const undergrowth = scrub(scene, layout, margin, kit, nursery);
+  const undergrowth = scrub(scene, layout, margin, kit, nursery, stands, fringe);
   const walker = { value: new T.Vector3(500, 0, 500) };
   const grass = fields(scene, margin, time, walker);
   const rnd = stream(6201);
@@ -623,10 +815,12 @@ export function landscape(scene, mats, cargo, layout) {
     outcrop(layout.coast(z) - 2.5 - rnd() * 4, z, 0.26 + rnd() * 0.77);
   }
   kit.finish('Fieldstones');
+  const flowers = gardens(layout, kit, nursery);
   return (cam, t, feet) => {
     if (feet) walker.value.copy(feet);
     const p = cam.position ?? cam;
     time.value = t;
+    flowers(p);
     trees(p);
     undergrowth(p);
     grass(p);

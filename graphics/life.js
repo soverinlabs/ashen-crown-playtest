@@ -72,15 +72,15 @@ function errand(m, r, time, [x, z, length, walk, wait, offset, yaw, face]) {
   r.attention = t < -1 ? 3.5 * ease((t + wait - 0.15) / (wait - 1.2)) : 0;
   r.side = outbound ? 1 : -1;
   r.style = m.errandMode ?? (m.person.id === 10 ? 'carry' : 'walk');
-  if (r.style === 'carry' && m.person.id === 10) {
-    // The two trestles belong to the pier. Release the crate only when it is on one.
+  if (r.style === 'carry' && (m.delivers || m.person.id === 10)) {
+    // Keep the trestles in world space. Release the crate only when supported.
     if (!m.platforms) {
       m.platforms = m.motion.stands.clone();
       m.platforms.visible = true;
       m.platforms.position.set(x, 0, z + 0.56 * m.root.scale.z);
       m.platforms.scale.copy(m.root.scale);
       m.platforms.children.forEach((stand, i) => {
-        stand.position.set((i * length) / m.root.scale.x, 0, 0);
+        stand.position.set((i * length * Math.sin(yaw)) / m.root.scale.x, 0, 0);
         stand.rotation.y = 0;
       });
       m.root.parent.add(m.platforms);

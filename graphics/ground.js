@@ -47,6 +47,24 @@ export function plan(layout, shade = false) {
     g.fillRect(-p.w * 0.5, -p.d * 0.5, p.w, p.d);
     g.restore();
   }
+  if (!shade) {
+    // Blue stores cart wheel tracks, following actual bends through both ports.
+    g.globalCompositeOperation = 'lighter';
+    g.strokeStyle = '#0000ff';
+    g.lineWidth = 0.32;
+    for (const { points } of layout.roads)
+      for (const side of [-0.77, 0.77]) {
+        g.beginPath();
+        for (let i = 1; i < points.length; i++) {
+          const [a, b] = points[i - 1],
+            [x, z] = points[i],
+            k = side / Math.hypot(x - a, z - b);
+          g.lineTo(a + (b - z) * k, b + (x - a) * k);
+          g.lineTo(x + (b - z) * k, z + (x - a) * k);
+        }
+        g.stroke();
+      }
+  }
   const blur = document.createElement('canvas');
   blur.width = blur.height = canvas.width;
   const dest = blur.getContext('2d');
@@ -56,7 +74,7 @@ export function plan(layout, shade = false) {
   tex.flipY = false;
   return tex;
 }
-export async function ground(scene, mats, layout, moisture) {
+export async function ground(scene, mats, layout, moisture, relief) {
   const layer = plan(layout);
   const loader = new T.TextureLoader();
   const maps = await Promise.all(
@@ -72,6 +90,7 @@ export async function ground(scene, mats, layout, moisture) {
   m.onBeforeCompile = (s) => {
     for (const [name, value] of Object.entries({
       track: layer,
+      cobbleHeight: relief,
       earth: maps[0],
       earthN: maps[1],
       pasture: maps[2],
@@ -80,7 +99,7 @@ export async function ground(scene, mats, layout, moisture) {
       s.uniforms[name] = { value };
     s.uniforms.wet = moisture;
     s.fragmentShader =
-      'uniform sampler2D track,earth,earthN,pasture,pastureN; uniform float wet;\n' +
+      'uniform sampler2D cobbleHeight,track,earth,earthN,pasture,pastureN; uniform float wet;\n' +
       s.fragmentShader
         .replace(
           '#include <map_fragment>',
@@ -90,27 +109,53 @@ export async function ground(scene, mats, layout, moisture) {
  vec2 tex=q*vec2(.33,-.33);
  vec3 bed=texture2D(earth,tex).rgb;
  vec2 wear=texture2D(pasture,tex*.24).rg;
- vec2 lanes=texture2D(track,q/300.+.5+(bed.rg-.18)*.005+(wear-.17)*.008).rg;
+ vec3 lanes=texture2D(track,q/300.+.5+(bed.rg-.18)*.005+(wear-.17)*.008).rgb;
  float paved=smoothstep(.05,.92,lanes.r);
  float path=smoothstep(.06,.94,lanes.g);
  float tint=texture2D(pasture,tex*.123).r;
  vec3 grass=texture2D(pasture,tex*.83).rgb*vec3(.59,.94,.53)*(.46+2.*tint);
- vec3 stones=texture2D(map,vMapUv).rgb*vec3(.73,.68,.59)*(.58+1.35*tint+.38*bed.r);
- diffuseColor.rgb*=mix(mix( grass,mix(bed*.72,vec3(.195,.134,.077),.43),path),stones,paved)*(1.-.34*wet);
+ // Trace through the scanned 26 mm relief. Fade to the original sample
+          // before the grazing angle makes the displaced UVs unstable.
+          vec2 st = vMapUv;
+          vec2 gx = dFdx(st), gy = dFdy(st);
+          vec2 eye = cameraPosition.xz - q;
+          float nearWeight = 1.-smoothstep(3.,11.,length(eye));
+          if(nearWeight>0. && paved>.01){
+            vec2 stepUv = eye * (.026 / (3.5*10.)) * nearWeight / max(abs(cameraPosition.y),1.);
+            float gap = 1.-textureGrad(cobbleHeight,st,gx,gy).r;
+            for(int i=1;i<=10;i++){
+              st-=stepUv;
+              float nextGap=1.-float(i)*.1-textureGrad(cobbleHeight,st,gx,gy).r;
+              if(nextGap<=0.){st+=stepUv*(-nextGap/max(gap-nextGap,.0001));break;}
+              gap=nextGap;
+            }
+          }
+          float crown = textureGrad(cobbleHeight,st,gx,gy).r;
+
+ vec3 stones=textureGrad(map,st,gx,gy).rgb;
+ float grit=clamp(.18+wear.r*1.1+tint*.48+bed.r*.54,0.,1.);
+ float rut=smoothstep(.01,.17,lanes.b);
+ float pool=smoothstep(.64,.75,grit+wet*.135+rut*.09-crown*.095)*max(paved,path*.4);
+ float damp=smoothstep(.33,.7,grit+wet*.15+rut*.15);
+ stones*=mix(vec3(.30,.245,.19),vec3(.83,.86,.89),smoothstep(.09,.44,crown));
+ stones*=mix(vec3(1.),vec3(.50,.57,.64),pool);
+ stones*=mix(vec3(.77,.78,.76),vec3(.26,.25,.207),damp);
+ bed*=1.-rut*.45;
+ diffuseColor.rgb*=mix(mix( grass,mix(bed*.53,vec3(.155,.092,.044),.33)*(1.-.34*rut),path),stones,paved)*(1.-.34*wet);
  `,
         )
         .replace(
           '#include <roughnessmap_fragment>',
           `
  #include <roughnessmap_fragment>
- roughnessFactor=mix(mix(.89,roughnessFactor,paved),.23+bed.r,wet*.9);
+ roughnessFactor=mix(mix(.89,mix(.84,.38,damp),paved),.23,max(pool,wet*.72));
  `,
         )
         .replace(
           '#include <normal_fragment_maps>',
           `
- vec3 relief=mix(mix(texture2D(pastureN,tex*.83).xyz,texture2D(earthN,tex).xyz,path),texture2D(normalMap,vNormalMapUv).xyz,paved)*2.-1.;
- normal=normalize(tbn*relief);
+ vec3 relief=mix(mix(texture2D(pastureN,tex*.83).xyz,texture2D(earthN,tex).xyz,path),textureGrad(normalMap,st,gx,gy).xyz,paved)*2.-1.;
+ normal=normalize(mix(tbn*relief,viewMatrix[1].xyz,pool*.92));
  `,
         );
   };
@@ -120,7 +165,7 @@ export async function ground(scene, mats, layout, moisture) {
   for (let i = 0; i < shore.length; i++) {
     const [z, x] = shore[i];
     pos.push(-164, 0, z, x, 0, z);
-    uv.push(-82, -z * 0.5, x * 0.5, -z * 0.5);
+    uv.push(-164 / 3.5, z / 3.5, x / 3.5, z / 3.5);
     const a = i * 2;
     if (i) indices.push(a - 2, a, a - 1, a - 1, a, a + 1);
   }

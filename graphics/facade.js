@@ -87,7 +87,8 @@ export function weather(surfaces, street) {
     if (glazed>.5) {
       vec2 plane=vec2(windowPoint.x+windowPoint.z,windowPoint.y);
       vec3 N=(vec4(normal,0.)*viewMatrix).xyz;
-      vec3 E=normalize(cameraPosition-windowPoint);
+      // District templates have translated and rotated roots. Use the world view ray.
+      vec3 E=normalize((vec4(vViewPosition,0.)*viewMatrix).xyz);
       vec3 R=reflect(-E,N);
       vec2 wave=vec2(texture2D(patina,plane*.054).r,texture2D(patina,plane.yx*.043).r)-.5;
       R.yz+=wave*.034;
@@ -291,4 +292,40 @@ export function courtCloth(clock) {
       );
   };
   return mat;
+}
+
+// Far houses retain the same per-face UVs and scanned colours as the close
+// model. Skip normal and roughness maps here and keep the entire house in one draw.
+export function distantMasonry(surfaces) {
+  const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.91 });
+  material.onBeforeCompile = (shader) => {
+    for (const key of ['wood', 'stone', 'plaster', 'roof'])
+      shader.uniforms[key + 'Surface'] = { value: surfaces[key].map };
+    shader.vertexShader =
+      'attribute vec3 finishUV; varying vec3 distantUV;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\ndistantUV=finishUV;',
+      );
+    shader.fragmentShader =
+      `
+    varying vec3 distantUV;
+    uniform sampler2D woodSurface,stoneSurface,plasterSurface,roofSurface;
+    ` +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `
+      #include <color_fragment>
+      vec2 coord=distantUV.xy;
+      vec2 dx=dFdx(coord),dy=dFdy(coord);
+      vec3 grain=vec3(0.83);
+      if(distantUV.z>2.5)grain=textureGrad(roofSurface,coord,dx,dy).rgb;
+      else if(distantUV.z>1.5)grain=textureGrad(plasterSurface,coord,dx,dy).rgb;
+      else if(distantUV.z>.5)grain=textureGrad(stoneSurface,coord,dx,dy).rgb;
+      else if(distantUV.z>-.5)grain=textureGrad(woodSurface,coord,dx,dy).rgb;
+      diffuseColor.rgb*=grain;
+    `,
+      );
+  };
+  return material;
 }

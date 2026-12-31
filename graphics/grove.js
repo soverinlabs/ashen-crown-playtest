@@ -466,7 +466,8 @@ export function grove({ quad, bar, box, finish, flat, wood, stone, roof }, nurse
     });
     return batch;
   }
-  if (nursery) return { tree, complete, dress, ridge, crowns, time, fan, ...geologyKit };
+  if (nursery)
+    return { tree, complete, dress, ridge, crowns, time, fan, shade, offset, ...geologyKit };
   // Weathered perimeter of the quay. Keep the southern wall low enough to
   // see the opposite hillside above it from the street.
   box(-23.5, 2.58, -2.2, 0.94, 5.16, 69.3, 0x957c65, stone);

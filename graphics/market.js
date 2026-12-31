@@ -621,6 +621,7 @@ export function market(scene, materials, cargo, locations) {
     [shade, new T.MeshBasicMaterial({ transparent: true, depthWrite: false, vertexColors: true })],
   ]) {
     const mesh = new T.Mesh(mergeGeometries(parts), mat);
+    mesh.name = 'Market stall';
     mesh.castShadow = mesh.receiveShadow = parts !== shade;
     scene.add(mesh);
     for (const p of parts) p.dispose();
