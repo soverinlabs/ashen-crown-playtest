@@ -25,6 +25,7 @@ export async function district(
   const ships = port(scene, mats, cargo, wave, quays(layout, workFor(player.root)));
   const city = blocks(scene, mats, cargo, layout.plots);
   const breeze = clotheslines(scene, layout.plots);
+  layout.index();
   const trees = landscape(scene, mats, cargo, layout);
   layout.index();
   const crowd = await citizens(scene, pad, layout, player, cam, mats, cargo);

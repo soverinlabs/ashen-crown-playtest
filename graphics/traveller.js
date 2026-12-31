@@ -1,4 +1,4 @@
-import { elevation } from './corridor.js';
+import { elevation } from './westGeo.js';
 import { boarding } from './boarding.js';
 import { districtBoom, distance as streetDistance, clearance, eyeHeight } from './boom.js';
 import sprint from './motion/veyra.json';

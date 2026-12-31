@@ -1,3 +1,4 @@
+import { openMarkets } from './westLife.js';
 import { countryRoads, move } from './corridor.js';
 
 // Each stall faces a specific side of the street, independent of world origin.
@@ -374,6 +375,8 @@ export const landings = [
   [88.32, -59.56, 0.95, true],
   [89.16, -59.61, 0.98, true],
 ].map(([x, z, ...goods]) => [...move(x, z), ...goods]);
+openMarkets(stalls, workstations);
+
 const reserved = new WeakSet();
 export function reserve(layout) {
   if (reserved.has(layout)) return;

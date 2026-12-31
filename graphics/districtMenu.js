@@ -1,3 +1,4 @@
+import { westernMarkets, localMarket } from './westLife.js';
 import { workFor, workplaces } from './districtWork.js';
 import { atlas, bindAtlas } from './districtAtlas.js';
 import { stalls } from './rounds.js';
@@ -42,6 +43,20 @@ export function entrance(p) {
     c = Math.cos(p.yaw),
     u = doorOffset(p),
     v = p.kind === 'gate' ? 0 : p.d / 2 + 1.2;
+  if (p.western) {
+    const market = localMarket(p);
+    const publicDoor = !['home', 'store'].includes(p.kind);
+    const name = p.kind === 'church' ? 'Church' : title[p.kind];
+    return {
+      x: p.x + c * u + s * v,
+      z: p.z - s * u + c * v,
+      name: p.village === 'hamlet' ? 'Wayside ' + name.toLowerCase() : market.name + ' · ' + name,
+      village: market.village,
+      kind: publicDoor ? 'western' : p.kind,
+      notice: publicDoor ? market.notice : notes[p.kind],
+      localWork: publicDoor ? market.work : undefined,
+    };
+  }
   const kind =
     p.kind === 'warehouse' && p.z > start && p.z < end
       ? 'timber'
@@ -54,10 +69,10 @@ export function entrance(p) {
 // Flood only once per destination. Follow the gradient from the current
 // position, so taking a different lane never requires reselecting the route.
 export function navigation(layout) {
-  const left = Math.floor(dx) - 132,
-    top = zMin - 2;
+  const left = -4000,
+    top = -875;
   const stride = 134 - left,
-    n = stride * (Math.ceil(zMax) - top + 3),
+    n = stride * (1100 - top + 1),
     steps = new Int32Array(n),
     links = new Int16Array(n),
     road = new Uint8Array(n),
@@ -84,46 +99,66 @@ export function navigation(layout) {
       const [ax, az] = points[j - 1],
         [bx, bz] = points[j];
       const length = Math.hypot(bx - ax, bz - az);
-      const r = (width - 1) * 0.5;
+      if (!length) continue;
+      const centre = (width - 1) * 0.5;
+      const r = centre + 3;
       for (let z = Math.floor(Math.min(az, bz) - r); z <= Math.max(az, bz) + r; z++) {
         for (let x = Math.floor(Math.min(ax, bx) - r); x <= Math.max(ax, bx) + r; x++) {
           const t = Math.min(
             1,
             Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (length * length)),
           );
-          if ((ax + t * (bx - ax) - x) ** 2 + (az + t * (bz - az) - z) ** 2 <= r * r)
-            road[cell({ x, z })] = 1;
+          const d2 = (ax + t * (bx - ax) - x) ** 2 + (az + t * (bz - az) - z) ** 2;
+          if (d2 <= r * r) {
+            const i = cell({ x, z });
+            road[i] = d2 <= centre * centre ? 2 : road[i] || 1;
+          }
         }
       }
     }
   }
   // Only expand as far as the current walker. Keep the frontier so a turn
   // off the route costs a few more cells instead of a new kilometre search.
-  let pending, cost;
+  // Only search roads and their shoulders first. Clear the visited cells
+  // on a new destination rather than touching eight million cells per click.
+  let pending, cost, last;
+  const touched = [];
   function mark(goal) {
-    steps.fill(0);
+    for (const i of touched) steps[i] = 0;
+    touched.length = 0;
     pending = [];
     cost = 1;
-    const p = nearest(goal);
+    last = nearest(goal);
+    const p = last;
     if (p === undefined) return;
     steps[p] = 1;
+    touched.push(p);
     pending[cost] = [p];
   }
   function reach(point) {
     for (; cost < pending.length && (!steps[point] || cost < steps[point]); cost++) {
       const cells = pending[cost];
       if (!cells) continue;
+      pending[cost] = undefined;
       for (const from of cells) {
         if (steps[from] !== cost) continue;
         for (const d of dirs) {
           const next = from + d;
+          // Allow the last few steps onto piers, yards and unpaved porches.
+          if (
+            !road[next] &&
+            (Math.abs(next - last) > stride * 36 ||
+              Math.abs((next % stride) - (last % stride)) > 36)
+          )
+            continue;
           const diagonal = Math.abs(d) > 1 && Math.abs(d) !== stride;
-          const score = cost + (diagonal ? 7 : 5) * (road[next] ? 1 : 3);
+          const score = cost + (diagonal ? 7 : 5) * (road[next] === 2 ? 1 : 3);
           if ((steps[next] && steps[next] <= score) || !walkable(next)) continue;
           if (diagonal) {
             const dz = Math.sign(d) * stride;
             if (!walkable(from + dz) || !walkable(next - dz)) continue;
           }
+          if (!steps[next]) touched.push(next);
           links[next] = -d;
           steps[next] = score;
           (pending[score] ??= []).push(next);
@@ -131,11 +166,49 @@ export function navigation(layout) {
       }
     }
   }
+  // Forest walkers rejoin the network via the nearest connected lane.
+  // Cache their access path as well, so following it costs no second search.
+  function approach(p) {
+    if (road[p]) reach(p);
+    if (steps[p]) return;
+    const queue = [p],
+      previous = new Map([[p, 0]]);
+    for (const i of queue) {
+      if (road[i] && !steps[i]) reach(i);
+      if (steps[i]) {
+        let next = i;
+        while (next !== p) {
+          const from = previous.get(next);
+          // reach() can visit our access trail while looking for the lane.
+          // Preserve that shorter trail so its next hop cannot point back.
+          if (steps[from]) {
+            next = from;
+            continue;
+          }
+          links[from] = next - from;
+          steps[from] = steps[next] + 21;
+          touched.push(from);
+          next = from;
+        }
+        return;
+      }
+      for (const d of dirs) {
+        const next = i + d;
+        if (previous.has(next) || !walkable(next)) continue;
+        if (Math.abs(d) > 1 && Math.abs(d) !== stride) {
+          const dz = Math.sign(d) * stride;
+          if (!walkable(i + dz) || !walkable(next - dz)) continue;
+        }
+        previous.set(next, i);
+        queue.push(next);
+      }
+    }
+  }
   function path(point, max = n) {
     const result = [];
     let p = nearest(point);
-    if (p === undefined || !pending) return result;
-    reach(p);
+    if (p === undefined || last === undefined || !pending) return result;
+    approach(p);
     while (steps[p] > 1 && result.length < max) {
       p += links[p];
       result.push(location(p));
@@ -197,7 +270,7 @@ function chart(layout) {
    .join('')}
  ${hamlets.map(({ x, z, name }) => `<g transform="translate(${x - 146} ${z})" class="hamlets"><g class="waypoint">${text(0, 0, name, 19)}</g></g>`).join('')}
  </g>
- <g class="towns">${hamlets.map(({ x, z, name }) => `<g transform="translate(${x - 30} ${z - 22})"><g class="waypoint">${text(0, 0, name, 22)}</g></g>`).join('')}</g>
+ <g class="towns">${[...hamlets, ...westernMarkets].map(({ x, z, name }) => `<g transform="translate(${x - 30} ${z - 22})"><g class="waypoint">${text(0, 0, name, 22)}</g></g>`).join('')}</g>
  <g class="towns">${text(34, -101, 'AULON', 8)}${text(dx - 69, dz + 118, 'SOUTH DOCKS', 7)}</g>
  <g class="lanes">
  ${text(55, -75, 'Church')}${text(31, -57, 'Hall')}${text(44, -25, 'Gate')}
@@ -215,6 +288,7 @@ export function districtMenu(layout, player, cam) {
     { x: 98, z: -61, name: 'Aulon pier' },
     { x: dx - 22, z: dz + 84, name: 'Deep pier' },
     ...hamlets,
+    ...westernMarkets,
   );
   const sellers = {
     30: 'Fruit stand',
@@ -280,11 +354,11 @@ export function districtMenu(layout, player, cam) {
   function show(door) {
     if (document.querySelector('dialog[open]') && !panel.open) return;
     const map = !door;
-    query('h2').textContent = door?.name || 'Aulon & South Docks';
+    query('h2').textContent = door?.name || 'Aulon, South Docks & the western roads';
     query('section div').hidden = !map;
     query('p').textContent = map
-      ? 'Streets shows the full walk between Aulon and South Docks. Choose either town for a closer look. Blue shows your direction, red your route and gold the traders.'
-      : notes[door.kind];
+      ? 'Choose a place to follow the roads on foot. Blue shows your direction, red your route and gold the traders.'
+      : (door.notice ?? notes[door.kind]);
     const list = query('nav');
     list.replaceChildren();
     function option(name, cb) {
@@ -331,7 +405,22 @@ export function districtMenu(layout, player, cam) {
       }
     }
     let choices = destinations;
-    if (door?.kind === 'store')
+    if (door?.village) {
+      const market = westernMarkets.find((m) => m.village === door.village);
+      const nearby = counters.filter((p) => Math.hypot(p.x - market.x, p.z - market.z) < 12);
+      const inn = doors
+        .filter((p) => p !== door && p.village === door.village && p.localWork)
+        .sort((a, b) => distance(door, a) - distance(door, b))[0];
+      choices = [
+        market,
+        ...nearby,
+        inn,
+        ...westernMarkets
+          .filter((m) => m !== market)
+          .sort((a, b) => distance(a, door) - distance(b, door))
+          .slice(0, 2),
+      ].filter(Boolean);
+    } else if (door?.kind === 'store')
       choices = [...counters]
         .sort((a, b) => distance(a, door) - distance(b, door))
         .filter((p, i, all) => all.findIndex((a) => a.name === p.name) === i);

@@ -5,9 +5,10 @@ import { identity } from './residents/people.mjs';
 
 // Divide the quieter stretches between existing trips into errands. Keep the
 // centre free for the player, and face the houses during each stop.
-export function neighbours(layout, paths) {
+export function neighbours(layout, paths, market) {
   const candidates = [];
   for (const road of layout.roads) {
+    if (market ? road.village !== market.village : road.western) continue;
     if (road === countryRoads[0] || road === countryRoads[1]) continue;
     const { width, points } = road;
     const first = candidates.length;
@@ -42,7 +43,9 @@ export function neighbours(layout, paths) {
             ];
             const mx = (route[1] + route[3]) / 2,
               mz = (route[2] + route[4]) / 2;
-            const distance = Math.sqrt(Math.min(...paths.map((p) => gapSquared(p, mx, mz))));
+            const distance = market
+              ? -0.08 * Math.hypot(mx - market.x, mz - market.z)
+              : Math.sqrt(Math.min(...paths.map((p) => gapSquared(p, mx, mz))));
             candidates.push({ route, score: distance + 0.25 * span, priority: 0 });
           }
           start = i + 4;
@@ -50,7 +53,7 @@ export function neighbours(layout, paths) {
       }
     }
     // Give each road its strongest route before filling the longer streets.
-    if (candidates.length > first) {
+    if (!market && candidates.length > first) {
       const best = candidates.slice(first).reduce((a, b) => (a.score > b.score ? a : b));
       best.priority = 1;
     }
@@ -64,16 +67,20 @@ export function neighbours(layout, paths) {
     const [, x, z, u, v] = route;
     // City shoulders can extend slightly across the seam. Only count
     // residents by the farm crossings against the rural allocation.
-    const area = clusters.findIndex((c) => Math.abs(c - z) < 20);
+    const area = market ? -1 : clusters.findIndex((c) => Math.abs(c - z) < 20);
     const rural = area !== -1;
     if (rural && workers[area] >= 6) continue;
-    if (!rural && urban >= 126) continue;
+    if (!market && !rural && urban >= 126) continue;
     if (added.some((p) => gapSquared(p, (x + u) / 2, (z + v) / 2) < 5)) continue;
     let clear = true;
     for (let i = 0; i <= 32 && clear; i++) {
       clear = !added.some((p) => gapSquared(p, x + ((u - x) * i) / 32, z + ((v - z) * i) / 32) < 1);
     }
     if (!clear) continue;
+    if (market) {
+      added.push(route);
+      continue;
+    }
     // The preview ships all resident rigs except R08.
     while (identity(id).base === 8) id++;
     route[0] = id++;
@@ -128,7 +135,7 @@ export function localJob(layout, trip) {
 
 // Country trips use distance along the actual road. A chord between the
 // two markets would cut through fields and buildings at every bend.
-function lane(points, offset) {
+export function lane(points, offset) {
   const samples = [];
   let length = 0;
   for (let i = 0; i < points.length; i++) {
@@ -159,7 +166,8 @@ function lane(points, offset) {
       p.x = a.x + (b.x - a.x) * f;
       p.y = 0;
       p.z = a.z + (b.z - a.z) * f;
-      return a.yaw + (b.yaw - a.yaw) * f;
+      const delta = b.yaw - a.yaw;
+      return a.yaw + Math.atan2(Math.sin(delta), Math.cos(delta)) * f;
     },
   };
 }

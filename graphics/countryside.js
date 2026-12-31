@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { axis, coastX, elevation, start, end } from './corridor.js';
-import { tuftMaterial, saddle } from './landscape.js';
+import { tuftMaterial } from './landscape.js';
+import { westNature } from './westNature.js';
 
 const { min, max, sin, cos, abs, PI } = Math;
 const smooth = T.MathUtils.smoothstep;
@@ -13,7 +14,9 @@ function clearances(layout) {
     for (let i = max(0, Math.floor((lo - 8) / 10)); i < rows.length && i * 10 <= hi + 8; i++)
       rows[i].push(dist);
   }
-  for (const { points, width } of layout.roads)
+  for (const { points, width } of layout.roads.filter(
+    (r) => !r.western || r.points.some(([x, z]) => x > axis(z) - 150),
+  ))
     for (let i = 1; i < points.length; i++) {
       const [u, v] = points[i - 1],
         [a, b] = points[i],
@@ -38,7 +41,7 @@ function clearances(layout) {
         (kind ? 2.6 : 0.35),
     );
   }
-  for (const o of layout.obstacles) reserve(o);
+  for (const o of layout.obstacles) if (!o.western || o.x > axis(o.z) - 150) reserve(o);
   function clear(x, z) {
     let gap = min(z - start - 4, end - 4 - z, coastX(z) - x - 1, 5);
     if (gap <= 0) return gap;
@@ -52,49 +55,6 @@ function clearances(layout) {
       reserve(o);
     },
   };
-}
-
-// Overlap the outer pasture below its surface so the two meshes never expose sky.
-function ridge(scene, nursery, kit, rand) {
-  const geo = new T.PlaneGeometry(1, 1, 35, 175).rotateX(-PI / 2);
-  const p = geo.attributes.position;
-  const color = new T.BufferAttribute(new Float32Array(3 * p.count), 3);
-  const moss = new T.Color(0x51522b),
-    stone = new T.Color(0x253642);
-  for (let i = 0; i < p.count; i++) {
-    const r = (0.5 - p.getX(i)) * 150,
-      z = start + (p.getZ(i) + 0.5) * (end - start),
-      x = axis(z) - 136 - r;
-    const fold =
-      sin(0.065 * x + 0.047 * z) +
-      0.47 * sin(0.13 * x - 0.082 * z) +
-      0.3 * sin(0.25 * x + 0.19 * z);
-    const falloff = smooth(min(z - start, end - z), 0, 65);
-    const crest =
-      -1.25 +
-      elevation(x, z) +
-      smooth(r, 0, 24) * 6 +
-      smooth(r, 4, 112) * (33 + fold * 13 + rand() * 7);
-    const shore = 125 + 12 * sin(z * 0.063) + 6 * fold;
-    const y = T.MathUtils.lerp(
-      saddle(x - axis(z) + axis(start)),
-      -9 + (crest + 9) * smooth(shore - r, 0, 57),
-      falloff,
-    );
-    p.setXYZ(i, x, y, z);
-    const tint = moss
-      .clone()
-      .lerp(stone, smooth(y, 4, 20))
-      .multiplyScalar(0.78 + 0.45 * rand());
-    color.setXYZ(i, tint.r, tint.g, tint.b);
-    if (y > 1 && y < 24 && rand() > 0.21) nursery.ridge(x, y - 0.6, z, 5 + rand() * 7.5);
-  }
-  geo.setAttribute('color', color);
-  geo.computeVertexNormals();
-  const slopes = new T.Mesh(geo, nursery.rangeMaterial());
-  slopes.name = 'Western highlands';
-  scene.add(slopes);
-  kit.finish('Forest above the farms', false);
 }
 
 // Distances are offsets from the main road. Cross paths split the holdings
@@ -442,7 +402,7 @@ function woodland(scene, layout, { clear }, nursery, kit, rand) {
       d = rand() * 186 - 143,
       x = axis(z) + d;
     const gap = clear(x, z);
-    if (gap < 0.95 || grain(x, z)) continue;
+    if (d < -116 || gap < 0.95 || grain(x, z)) continue;
     const patch =
       sin(0.14 * x - 0.21 * z) + sin(0.11 * x + 0.08 * z) + 0.57 * cos(0.56 * x - 0.27 * z);
     if (d > -96 && patch < (z > 245 && z < 420 ? -1.03 : 0.29) && gap > 3.8) continue;
@@ -489,7 +449,9 @@ function woodland(scene, layout, { clear }, nursery, kit, rand) {
   const prev = new T.Vector3(Infinity, 0, 0),
     tmp = new T.Matrix4(),
     cross = new T.Matrix4().makeRotationY(PI / 2);
-  return (p) => {
+  const western = westNature(scene, layout, nursery, kit, sets);
+  return (p, walker) => {
+    western(p, walker);
     if (p.distanceToSquared(prev) < 1.44 || (prev.y > 45 && p.y > 45)) return;
     prev.copy(p);
     for (const { trees, near, far } of sets) {
@@ -517,10 +479,10 @@ function woodland(scene, layout, { clear }, nursery, kit, rand) {
 }
 
 export function countryside(scene, mats, cargo, layout, nursery, kit) {
-  let seed = 118;
+  // Resume the farm seed after the former decorative western ridge.
+  let seed = 2981860389;
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const site = clearances(layout);
-  ridge(scene, nursery, kit, rand);
   const first = scene.children.length;
   holdings(site, kit, nursery, rand);
   outcrops(site, kit, nursery, rand, layout);
@@ -537,6 +499,6 @@ export function countryside(scene, mats, cargo, layout, nursery, kit) {
       mesh.visible = p.distanceToSquared(b.center) < (range + b.radius) ** 2;
     }
     grass(p, walker);
-    trees(p);
+    trees(p, walker);
   };
 }

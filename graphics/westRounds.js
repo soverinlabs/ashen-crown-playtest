@@ -1,0 +1,132 @@
+import { neighbours, lane } from './neighbours.js';
+import { westernMarkets, localMarket } from './westLife.js';
+import { westRoads } from './westGeo.js';
+
+export function assignTrip(c, trip) {
+  const [id, x, z, u, v, side, , , path] = trip;
+  const yaw = Math.atan2(u - x, v - z);
+  const { m, mode } = c;
+  const length = path?.length ?? Math.hypot(u - x, v - z);
+  const wait = 3.8 + 2.5 * m.person.phase;
+  const duration = length / (mode === 'carry' ? 0.83 : 0.93 + 0.23 * m.person.phase) + 0.42;
+  Object.assign(c, { x, z, yaw });
+  m.visitId = id;
+  m.errand = [
+    x,
+    z,
+    length,
+    duration,
+    wait,
+    ((id * 0.618034) % 1) * 2 * (duration + wait),
+    yaw,
+    yaw + (side * Math.PI) / 2,
+    path,
+  ];
+  m.errandMode = mode;
+  m.motion.route = undefined;
+  m.motion.delay = 0;
+}
+
+// Walk the actual surveyed bends. Cut the route at obstacles and only use
+// stretches with room to walk, pass a cart and turn around at both ends.
+export function countryRounds(layout) {
+  const trips = [];
+  for (const { points } of westRoads) {
+    for (const side of [-1, 1]) {
+      const route = lane(points, side * 1.05);
+      let segment = [];
+      const p = {};
+      for (let i = 0; i <= Math.ceil(route.length); i++) {
+        route.at(Math.min(i, route.length), p);
+        if (i < route.length && layout.open(p.x, p.z)) {
+          segment.push([p.x, p.z]);
+          if (segment.length < 82) continue;
+        }
+        if (segment.length > 22) {
+          const path = lane(segment, 0);
+          trips.push([0, path.start.x, path.start.z, path.end.x, path.end.z, side, , , path]);
+        }
+        segment = [];
+      }
+    }
+  }
+  return trips;
+}
+
+const occupations = {
+  olive: [0, 10, 13, 17, 24, 9, 15],
+  grain: [0, 11, 12, 8, 19, 13, 17],
+  potters: [9, 21, 22, 10, 13, 17],
+  tarentum: [4, 7, 8, 9, 19, 23, 21, 15],
+  crossing: [23, 15, 13, 14, 17, 22, 24],
+  inlet: [4, 7, 8, 13, 19, 9, 17],
+};
+function midpoint(trip) {
+  return {
+    x: (trip[1] + trip[3]) / 2,
+    z: (trip[2] + trip[4]) / 2,
+    radius: (trip[8]?.length ?? Math.hypot(trip[1] - trip[3], trip[2] - trip[4])) / 2,
+    trip,
+  };
+}
+
+// Reuse the clothed crossing and town walkers for distant streets. Routes
+// sharing a skeleton never overlap at street range. Keep a unique dialogue
+// ID on each route, so returning to town restores the original conversation.
+export function westPool(layout, cast, trips) {
+  const homes = new Map(trips.map((t) => [t[0], t]));
+  const pool = cast
+    .filter((c) => c.m.person.id >= 400 && c.m.person.id < 600)
+    .map((c) => ({ c, routes: [midpoint(homes.get(c.m.person.id))] }));
+  const routes = westernMarkets
+    .flatMap((m) => neighbours(layout, [], m))
+    .concat(countryRounds(layout));
+  let id = 1000;
+  for (const trip of routes) {
+    trip[0] = id++;
+    const route = midpoint(trip);
+    const jobs = occupations[localMarket(route).village];
+    let chosen,
+      best = -Infinity;
+    for (const slot of pool) {
+      const trade = slot.c.m.job;
+      if ([4, 7].includes(trade) && !jobs.includes(trade)) continue;
+      let space = Infinity;
+      for (const other of slot.routes) {
+        space = Math.min(
+          space,
+          Math.sqrt((route.x - other.x) ** 2 + (route.z - other.z) ** 2) -
+            route.radius -
+            other.radius,
+        );
+      }
+      const score =
+        Math.min(space, 155) + (jobs.includes(trade) ? 9 : 0) - slot.routes.length * 1.5;
+      if (space > 110 && score > best) {
+        best = score;
+        chosen = slot;
+      }
+    }
+    if (chosen) chosen.routes.push(route);
+  }
+  let lastX = Infinity,
+    lastZ = Infinity;
+  return ({ x, z }) => {
+    if ((lastX - x) ** 2 + (lastZ - z) ** 2 < 16) return;
+    lastX = x;
+    lastZ = z;
+    for (const { c, routes } of pool) {
+      let best = Infinity,
+        selected;
+      for (const entry of routes) {
+        const distance = Math.sqrt((x - entry.x) ** 2 + (z - entry.z) ** 2) - entry.radius;
+        if (distance < best) {
+          selected = entry;
+          best = distance;
+        }
+      }
+      if (c.m.visitId !== selected.trip[0] && !c.m.motion.conversation)
+        assignTrip(c, selected.trip);
+    }
+  };
+}

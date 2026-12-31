@@ -75,7 +75,7 @@ function hills(scene, layout, { ridge, rangeMaterial, rubble }, kit, pasture, fr
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i),
       z = position.getZ(i);
-    if (!layout.belongs(z)) {
+    if (!layout.belongs(z) || x < -124) {
       position.setY(i, -2);
       continue;
     }
@@ -438,10 +438,25 @@ function forest(scene, layout, margin, nursery, stands) {
       .makeRotationY(PI * habit())
       .scale(new T.Vector3(breadth * 6.7, h * 0.95, breadth * 6.7))
       .setPosition(x, -0.44, z);
-    const p = { x, z, h, matrix, card, crownTint, range: (33 + rng() * 7) ** 2 };
+    const p = {
+      x,
+      z,
+      h,
+      matrix,
+      card,
+      crownTint,
+      range: (33 + rng() * 7) ** 2,
+    };
     stands.push(p);
     sets[species].trees.push(p);
-    layout.obstacles.push({ tree: true, x, z, w: 0.56 * scale, d: 0.56 * scale, yaw: 0 });
+    layout.obstacles.push({
+      tree: true,
+      x,
+      z,
+      w: 0.56 * scale,
+      d: 0.56 * scale,
+      yaw: 0,
+    });
   }
   // Orchard trees are grown in rows. Wild stands follow the patch boundary.
   for (let x = -110; x < -77; x += 5.5)
@@ -550,7 +565,13 @@ function paddocks(layout, kit, margin) {
         bar(p(i, y), p(i + 1, y + 0.06 * rnd()), 0.068, 0xb89970, wood, 5, 0.052);
       if (rnd() < 0.23) bar(p(i, 0.33), p(i + 1, 0.91), 0.055, 0x977657, wood, 5);
       const [a, , b] = p(i + 0.5, 0);
-      spans.push({ x: a, z: b, w: axis ? 0.18 : 2.21, d: axis ? 2.21 : 0.18, yaw: 0 });
+      spans.push({
+        x: a,
+        z: b,
+        w: axis ? 0.18 : 2.21,
+        d: axis ? 2.21 : 0.18,
+        yaw: 0,
+      });
       connected = true;
     }
     layout.obstacles.push(...spans);
@@ -846,15 +867,22 @@ function townGarden(scene, mats, world, south) {
     z0 = south ? dz : 0;
   const belongs = (z) => (south ? z >= start : z <= start);
   const local = (p) => ({ ...p, x: p.x - x0, z: p.z - z0 });
-  const selected = (p) => belongs(p.z - z0);
+  const selected = (p) => !p.western && belongs(p.z - z0);
   const layout = {
     paths: paths.map(([id, a, b, c, d]) => [id, a - x0, b - z0, c - x0, d - z0]),
     belongs,
     coast: (z) => world.coast(z + z0) - x0,
     open: (x, z) => belongs(z) && world.open(x + x0, z + z0),
     roads: world.roads
-      .filter((r) => r.points.every(([, z]) => belongs(z - z0)))
-      .map((r) => ({ ...r, points: r.points.map(([x, z]) => [x - x0, z - z0]) })),
+      .filter(
+        (r) =>
+          (south && r.western && r.id === 21) ||
+          (!r.western && r.points.every(([, z]) => belongs(z - z0))),
+      )
+      .map((r) => ({
+        ...r,
+        points: (r.western ? r.points.slice(-2) : r.points).map(([x, z]) => [x - x0, z - z0]),
+      })),
     plots: world.plots.filter(selected).map(local),
     obstacles: world.obstacles.filter(selected).map(local),
   };

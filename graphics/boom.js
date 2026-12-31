@@ -1,4 +1,5 @@
-import { dx, dz, start, end, elevation } from './corridor.js';
+import { dx, dz, start, end, west } from './corridor.js';
+import { elevation } from './westGeo.js';
 // Start at the original waterfront follow distance. Wheel back to the Veyra overview.
 export const distance = 4.5 / Math.tan((32 * Math.PI) / 180);
 export const pitch = -0.18;
@@ -15,7 +16,8 @@ export async function districtBoom(region) {
   const pixels = ctx.getImageData(0, 0, 2048, 2048).data;
   canvas.width = canvas.height = 1;
   return (x, y, z) => {
-    if (z > start && z < end) return region.blocked(x, z, y) || y < elevation(x, z) + 0.25;
+    if (x < west(z) || (z > start && z < end))
+      return region.blocked(x, z, y) || y < elevation(x, z) + 0.25;
     const u = x,
       v = z;
     if (z >= end) {

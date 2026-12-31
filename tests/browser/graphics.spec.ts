@@ -270,6 +270,14 @@ test('district walk offers five leads and directions to Customs', async ({ page 
   await page.keyboard.press('v');
   const survey = page.locator('#survey');
   await expect(survey).toBeVisible();
+  await survey.locator('nav').getByText('West').click();
+  for (const name of ['Tarentum', 'Olive Groves', 'Grain Exchange', 'Potters’ Quarter']) {
+    await expect(survey.locator('.live-pin').getByText(name)).toBeInViewport();
+  }
+  await survey.locator('.live-pin').getByText('Tarentum').click();
+  await expect.poll(async () => (await pose()).x).toBeLessThan(-3500);
+  await expect.poll(async () => (await pose()).y).toBeLessThan(65);
+  expect((await pose()).actor).toEqual(initial.actor);
   await survey.locator('nav').getByText('Region').click();
   await expect.poll(async () => (await pose()).y).toBeGreaterThan(1100);
   await survey.locator('.live-pin').getByText('South Docks').click();

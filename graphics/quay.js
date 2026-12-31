@@ -1,3 +1,4 @@
+import { westSites } from './westGeo.js';
 import { survey } from './survey.js';
 import { move, axis as roadX } from './corridor.js';
 import { pitch as streetPitch } from './boom.js';
@@ -155,7 +156,10 @@ ripples.needsUpdate = true;
 function seaGrid() {
   const g = new T.PlaneGeometry(256, 256, 256, 256);
   const p = g.attributes.position;
-  const spread = (v) => v + (Math.sign(v) * Math.max(0, Math.abs(v) - 80) ** 2) / 8;
+  const spread = (v) =>
+    v +
+    (Math.sign(v) * Math.max(0, Math.abs(v) - 80) ** 2) / 8 +
+    Math.sign(v) * Math.max(0, Math.abs(v) - 116) ** 3 * 2;
   for (let i = 0; i < p.count; i++) p.setXY(i, spread(p.getX(i)), spread(p.getY(i)));
   return g;
 }
@@ -397,7 +401,10 @@ if (layout) {
   draw(0, true);
   await new Promise(requestAnimationFrame);
   cam.userData.survey = false;
-  player.root.position.set(42, 0, -37);
+  const site = westSites.find(
+    ([name]) => name.toLowerCase().split(' ')[0].replace('’', '') === params.get('place'),
+  );
+  player.root.position.set(site?.[1] ?? 42, 0, site?.[2] ?? -37);
   player.root.rotation.y = Math.PI;
   cam.rotation.set(streetPitch, 0, 0, 'YXZ');
   follow(0.016, 0, 0, 0);

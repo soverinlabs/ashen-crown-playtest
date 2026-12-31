@@ -1,3 +1,4 @@
+import { westHeight } from './westGeo.js';
 import { dx, dz, start, end, west, move, elevation } from './corridor.js';
 import { gangways, berths } from './boarding.js';
 import * as T from 'three';
@@ -6,21 +7,37 @@ import { shore, piers } from './region.js';
 
 // Two road masks share the survey coordinates with the pocket map. Ground
 // uses metre-space UVs, including in narrow yards and at diagonal verges.
+// Two sheets share one sampler. The street shader already reaches the
+// WebGL2 limit on 16-unit devices. Transpose the long sheet into the east half.
 export function plan(layout, shade = false) {
   const canvas = document.createElement('canvas');
-  canvas.width = 2048;
-  canvas.height = 4096;
+  canvas.width = canvas.height = 4096;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(sheet(layout, shade, false), 0, 0);
+  ctx.setTransform(0, 1, 1, 0, 2048, 0);
+  ctx.drawImage(sheet(layout, shade, true), 0, 0);
+  const texture = new T.CanvasTexture(canvas);
+  texture.flipY = false;
+  return texture;
+}
+function sheet(layout, shade, western) {
+  const canvas = document.createElement('canvas');
+  canvas.width = western ? 4096 : 2048;
+  canvas.height = western ? 2048 : 4096;
   const g = canvas.getContext('2d'),
     scale = canvas.height / 920;
   // Shear along the survey diagonal so both towns retain sub-metre texels.
-  g.setTransform(scale, 0, scale * 0.83, scale, 250 * scale, 160 * scale);
+  if (western) g.setTransform(1, 0, 0, 1, 4032, 920);
+  else g.setTransform(scale, 0, scale * 0.83, scale, 250 * scale, 160 * scale);
   g.fillStyle = '#000';
-  g.fillRect(-1200, -160, 1900, 920);
+  g.fillRect(-4100, -1000, 5100, 2200);
   if (!shade) {
-    g.fillStyle = '#f00';
-    g.fillRect(-34, -102, 120, 79);
-    g.fillRect(74, -73, 19, 42);
-    g.fillRect(-116 + dx, 60 + dz, 80, 42);
+    if (!western) {
+      g.fillStyle = '#f00';
+      g.fillRect(-34, -102, 120, 79);
+      g.fillRect(74, -73, 19, 42);
+      g.fillRect(-116 + dx, 60 + dz, 80, 42);
+    }
     // Keep the stone under the dirt and wheel tracks on urban roads.
     g.globalCompositeOperation = 'lighter';
     g.lineCap = g.lineJoin = 'round';
@@ -31,22 +48,24 @@ export function plan(layout, shade = false) {
       for (const [x, z] of points) g.lineTo(x, z);
       g.stroke();
     }
-    for (const [x, z, w, d] of [
-      [0, -90, 91, 59],
-      [26, -48, 32, 23],
-      [-89, 78, 53, 13],
-      [-50, 60, 14, 42],
-    ])
-      g.fillRect(...move(x, z), w, d);
+    if (!western)
+      for (const [x, z, w, d] of [
+        [0, -90, 91, 59],
+        [26, -48, 32, 23],
+        [-89, 78, 53, 13],
+        [-50, 60, 14, 42],
+      ])
+        g.fillRect(...move(x, z), w, d);
   }
   for (const p of shade ? layout.obstacles : layout.plots) {
+    if (!!p.western !== western || p.tree || (western && p.w < 2)) continue;
     g.save();
     g.translate(p.x, p.z);
     g.rotate(-p.yaw);
     g.fillStyle = shade ? '#f00' : '#0f0';
     if (shade) {
       g.shadowColor = '#f00';
-      g.shadowBlur = 13;
+      g.shadowBlur = western ? 3 : 13;
       g.fillRect(-p.w * 0.5, -p.d * 0.5, p.w, p.d);
       g.shadowBlur = 3;
     } else if ((p.z < -26 && p.x > 0) || (p.z >= 60 + dz && p.x > -95 + dx)) g.fillStyle = '#f00';
@@ -67,10 +86,15 @@ export function plan(layout, shade = false) {
     g.globalCompositeOperation = 'lighter';
     g.fillStyle = '#0b0';
     g.shadowColor = '#080';
-    g.shadowBlur = 7;
+    g.shadowBlur = western ? 0 : 7;
     g.beginPath();
+    let batch = 0;
     for (const o of layout.obstacles) {
-      if (!o.tree) continue;
+      if (!o.tree || !!o.western !== western) continue;
+      if (western && ++batch % 512 === 0) {
+        g.fill();
+        g.beginPath();
+      }
       const radius = 4.5 * o.w;
       g.moveTo(
         o.x - radius * 0.45 + radius * Math.cos(0.17),
@@ -109,11 +133,15 @@ export function plan(layout, shade = false) {
   blur.width = canvas.width;
   blur.height = canvas.height;
   const dest = blur.getContext('2d');
-  dest.filter = shade ? 'blur(1px)' : 'blur(4px)';
+  dest.filter = western
+    ? shade
+      ? 'blur(1px)'
+      : 'blur(0.68px)'
+    : shade
+      ? 'blur(1px)'
+      : 'blur(4px)';
   dest.drawImage(canvas, 0, 0);
-  const tex = new T.CanvasTexture(blur);
-  tex.flipY = false;
-  return tex;
+  return blur;
 }
 export async function ground(scene, mats, layout, moisture, relief) {
   const layer = plan(layout);
@@ -128,9 +156,11 @@ export async function ground(scene, mats, layout, moisture, relief) {
     }),
   );
   const m = mats.street;
+
   m.onBeforeCompile = (s) => {
     for (const [name, value] of Object.entries({
       track: layer,
+
       cobbleHeight: relief,
       earth: maps[0],
       earthN: maps[1],
@@ -156,7 +186,12 @@ export async function ground(scene, mats, layout, moisture, relief) {
  vec2 tex=q*vec2(.33,-.33);
  vec3 bed=texture2D(earth,tex).rgb;
  vec2 wear=texture2D(pasture,tex*.24).rg;
- vec3 lanes=texture2D(track,(vec2(q.x+.83*q.y+250.,q.y+160.)+(bed.rg-.18)*1.5+(wear-.17)*2.4)/vec2(460.,920.)).rgb;
+ vec2 localUv=vec2(q.x+.83*q.y+250.,q.y+160.)/vec2(460.,920.);
+ bool outside=any(lessThan(localUv,vec2(.01)))||any(greaterThan(localUv,vec2(.99)));
+ vec2 erosion=(bed.rg-.18)*1.5+(wear-.17)*2.4;
+ vec2 westUv=(q.yx+vec2(2968.,4032.))/4096.;
+ vec2 coord=outside?westUv:localUv*vec2(.5,1.);
+ vec3 lanes=texture2D(track,coord+(outside?erosion.yx/4096.:erosion/920.)).rgb;
  // Broken stone edges and exposed paving beneath worn town roads.
  float cobbles = n(q*.81)*.56 + n(q*4.)*.27 + n(q*16.)*.17;
  float paved=smoothstep(.05,.92,lanes.r+.33*(cobbles-.5));
@@ -203,10 +238,13 @@ export async function ground(scene, mats, layout, moisture, relief) {
  stones*=mix(vec3(1.),vec3(.50,.57,.64),pool);
  stones*=mix(vec3(.77,.78,.76),vec3(.26,.25,.207),damp);
  bed*=1.-rut*.45;
- float canopy=texture2D(localShade,vec2(q.x+.83*q.y+250.,q.y+160.)/vec2(460.,920.)).g;
- diffuseColor.rgb*=mix(vec3(1.),vec3(.25,.32,.43),canopy*survey*(1.-wet*.65));
+ float canopy=texture2D(localShade,coord).g;
+ diffuseColor.rgb*=mix(vec3(1.),vec3(.25,.32,.43),canopy*max(survey,smoothstep(26.,50.,length(eye)))*(1.-wet*.65));
 
- diffuseColor.rgb*=mix(mix( grass,mix(bed*.53,vec3(.155,.092,.044),.33)*(1.-.34*rut),path),stones,paved)*(1.-.34*wet);
+ vec3 paving=mix(mix(grass,mix(bed*.53,vec3(.155,.092,.044),.33)*(1.-.34*rut),path),stones,paved);
+ // Keep sunlit dirt legible when the wheel tracks are smaller than one pixel.
+ float trackWeight=smoothstep(165.,880.,cameraPosition.y)*smoothstep(.07,.72,lanes.g);
+ diffuseColor.rgb*=mix(paving,vec3(.39,.267,.145),trackWeight*.76)*(1.-.34*wet);
  `,
         )
         .replace(
@@ -250,6 +288,31 @@ export async function ground(scene, mats, layout, moisture, relief) {
   const plane = new T.Mesh(geo, m);
   plane.receiveShadow = true;
   scene.add(plane);
+  // Cull land by tile, with identical samples on both sides of each edge.
+  // The extra eastern strip sits just under the original port paving.
+  for (let x = -4096; x < 0; x += 128)
+    for (let z = -1024; z < 1280; z += 128) {
+      const tile = new T.PlaneGeometry(128, 128, 32, 32).rotateX(-Math.PI / 2);
+      const { position, uv } = tile.attributes;
+      let high = -Infinity;
+      for (let i = 0; i < position.count; i++) {
+        const a = x + 64 + position.getX(i),
+          b = z + 64 + position.getZ(i);
+        const gap = west(b) - a;
+        const y =
+          westHeight(a, b) -
+          0.035 * (1 - T.MathUtils.smoothstep(gap, 20, 60)) -
+          7 * T.MathUtils.smoothstep(-gap, 0, 16);
+        position.setXYZ(i, a, y, b);
+        high = Math.max(y, high);
+        uv.setXY(i, a / 3.5, b / 3.5);
+      }
+      if (high < -2) continue;
+      tile.computeVertexNormals();
+      const lawn = new T.Mesh(tile, m);
+      lawn.receiveShadow = true;
+      scene.add(lawn);
+    }
 }
 export function quays(layout, work) {
   return ({

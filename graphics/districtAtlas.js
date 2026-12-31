@@ -112,7 +112,7 @@ export function bindAtlas(panel, pos) {
     minus.disabled = zoom <= 1;
     plus.disabled = zoom >= maxZoom;
     [cx, cy] = centreOfView();
-    const onSheet = local && Math.abs(cx - centre[0]) < 46 && Math.abs(cy - centre[1]) < 42;
+    const onSheet = local && cx > 266 && cx < 627 && cy > 364 && cy < 529;
     const pixels = (scale * zoom * map.clientWidth) / 1120;
     const metres =
       [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000].find((m) => m * pixels >= 43) ??
@@ -214,10 +214,21 @@ export function horizon(visit) {
   const sheet = layer.firstElementChild;
   const detail = sheet.children[1];
   const measure = document.createElement('canvas').getContext('2d');
-  // Reserve space for the two playable locations before surrounding towns.
+  // Reserve space for playable locations before surrounding towns.
   const places = [...new Set([aulon, docks, ...seats, ...districts])].map((entry) => {
     const [x, y, name] = entry;
-    const local = entry === aulon || entry === docks;
+    const index = [
+      aulon,
+      null,
+      null,
+      null,
+      docks,
+      districts[5],
+      districts[7],
+      districts[6],
+      seats[5],
+    ].indexOf(entry);
+    const local = index >= 0;
     const size = local ? 18 : seats.includes(entry) ? 16 : 14;
     const pin = document.createElementNS(layer.namespaceURI, 'g');
     const font = 'bold ' + size + 'px Georgia, serif';
@@ -228,7 +239,7 @@ export function horizon(visit) {
     if (local) {
       pin.style.pointerEvents = 'all';
       pin.style.cursor = 'pointer';
-      pin.onclick = () => visit(entry === aulon ? 0 : 4);
+      pin.onclick = () => visit(index);
     }
     layer.append(pin);
     return { pin, x, y, size, half: Math.ceil(measure.measureText(name).width / 2) + 5 };
@@ -298,16 +309,19 @@ export async function surroundings(layout) {
   image.src = hinterland;
   await image.decode();
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 2048;
+  canvas.width = 4096;
+  canvas.height = 2048;
   const g = canvas.getContext('2d');
-  g.drawImage(image, 0, 0, 2048, 2048);
-  g.setTransform(0.5, 0, 0, 0.5, 1174, 874);
+  g.drawImage(image, 0, 0, 4096, 2048);
+  g.setTransform(0.5, 0, 0, 0.5, 2948, 874);
   g.globalCompositeOperation = 'destination-out';
   g.beginPath();
+  g.moveTo(-4050, -970);
+  g.lineTo(west(zMin), -970);
   for (let z = zMin - 100; z <= zMax + 100; z += 2)
-    g.lineTo(west(Math.max(zMin, Math.min(zMax, z))) - 58, z);
-  for (let z = zMax + 100; z >= zMin - 100; z -= 2)
     g.lineTo(layout.coast(Math.max(zMin, Math.min(zMax, z))) + 113, z);
+  g.lineTo(west(zMax), 1240);
+  g.lineTo(-4050, 1240);
   g.closePath();
   g.filter = 'blur(13px)';
   g.fill();

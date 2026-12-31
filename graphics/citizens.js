@@ -1,4 +1,5 @@
-import { elevation } from './corridor.js';
+import { westPool, assignTrip } from './westRounds.js';
+import { elevation } from './westGeo.js';
 import * as T from 'three';
 import { identity, people } from './residents/people.mjs';
 import { make } from './residents/model.js';
@@ -66,30 +67,16 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
       character(id, x, z, turn * 2 * Math.PI, 'work', job),
     ),
     ...trips.map(async (trip) => {
-      const [id, x, z, u, v, side, load, job = localJob(layout, trip)] = trip;
+      const [id, x, z, u, v, , load, job = localJob(layout, trip)] = trip;
       const yaw = Math.atan2(u - x, v - z);
       const mode = load ?? (id === 10 ? 'carry' : 'walk');
       const citizen = await character(id, x, z, yaw, mode, job);
-      const { m } = citizen;
-      const length = trip[8]?.length ?? Math.hypot(u - x, v - z);
-      const wait = 3.8 + 2.5 * m.person.phase;
-      const duration = length / (mode === 'carry' ? 0.83 : 0.93 + 0.23 * m.person.phase) + 0.42;
-      m.errand = [
-        x,
-        z,
-        length,
-        duration,
-        wait,
-        ((id * 0.618034) % 1) * 2 * (duration + wait),
-        yaw,
-        yaw + (side * Math.PI) / 2,
-        trip[8],
-      ];
-      m.errandMode = mode;
-      m.delivers = deliveries.has(id);
+      assignTrip(citizen, trip);
+      citizen.m.delivers = deliveries.has(id);
       return citizen;
     }),
   ]);
+  const populate = westPool(layout, cast, trips);
   const aerial = aerialCrowd(scene, cast);
   const view = new T.Frustum(),
     projection = new T.Matrix4(),
@@ -150,6 +137,7 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
         : d < 6 || (d < 64 && point.dot(dir) > d * 0.36 - 3);
     }
     awnings(t, cam.position);
+    populate(cam.position);
     for (const c of cast) {
       const { m, x, z, yaw, mode, contacts, low } = c;
       // Only the rig is culled. Routes, deliveries and tracked buyers keep moving.

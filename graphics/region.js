@@ -1,3 +1,5 @@
+import { westRoads, westLand } from './westGeo.js';
+import { westTowns } from './westTowns.js';
 import {
   dx,
   dz,
@@ -464,7 +466,12 @@ export function region() {
     plots.push(p);
     obstacles.push(p);
   }
+  const towns = westTowns(westRoads);
+  roads.push(...westRoads, ...towns.roads);
+  plots.push(...towns.plots);
+  obstacles.push(...towns.plots);
   function land(x, z) {
+    if (x < west(z)) return westLand(x, z);
     return (
       x >= west(z) &&
       z >= zMin &&

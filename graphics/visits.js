@@ -26,7 +26,14 @@ export function visits(
   const pack = new Set(),
     served = new Set();
   const actors = cast
-    .map(({ m, mode }) => ({ m, root: m.root, id: m.person.id, mode }))
+    .map(({ m, mode }) => ({
+      m,
+      root: m.root,
+      get id() {
+        return m.visitId ?? m.person.id;
+      },
+      mode,
+    }))
     .concat(horses);
   const canShare = (a) =>
     pack.has('a loaf') && (a.mode !== 'carry' || a.m.motion.route?.grip === 0);
@@ -103,6 +110,7 @@ export function visits(
         job: target.m.job,
         mode: target.mode,
         grip: target.m.motion.route?.grip,
+        x: target.root.position.x,
         z: target.root.position.z,
       });
     until = talk.begin(

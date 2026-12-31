@@ -24,15 +24,15 @@ d.line(points,fill=255,width=65,joint="curve")
 im.putalpha(mask.filter(ImageFilter.GaussianBlur(5)))
 im.save('graphics/atlas.webp',quality=86)
 
-# Keep the full relief outside the live 4096 m square's shoreline mask.
-# Its centre (-300, 300) uses the same projection as districtAtlas.project.
+# Keep the full relief outside the live 8192 by 4096 m area's shoreline mask.
+# Its centre (-1800, 300) uses the same projection as districtAtlas.project.
 base = Image.open('docs/island.webp').convert('RGB')
 overlay = Image.open('graphics/atlas.webp')
 base.paste(overlay, (520 * 6, 399 * 6), overlay)
 scale = (58**2 + 62**2)**0.5 / 1000
-cx = (602 - 342 * scale) * 6
+cx = (602 - 1842 * scale) * 6
 cy = (434 + 344 * scale) * 6
 radius = 2048 * scale * 6
-bounds = (cx - radius, cy - radius, cx + radius, cy + radius)
+bounds = (cx - 2*radius, cy - radius, cx + 2*radius, cy + radius)
 crop = base.crop(tuple(round(value) for value in bounds))
 ImageEnhance.Brightness(crop).enhance(0.78).save('graphics/hinterland.webp', quality=88)

@@ -7,9 +7,10 @@ import {
   CanvasTexture,
   SRGBColorSpace,
 } from 'three';
-import { axis, west, zMin, zMax, scale, elevation, dx, dz } from './corridor.js';
+import { axis, scale, dx, dz } from './corridor.js';
 import { horizon, project, surroundings } from './districtAtlas.js';
 
+import { westSites, elevation } from './westGeo.js';
 const [u, v] = project(0, 0);
 const island = [(560 - u) / scale, (320 - v) / scale];
 const places = [
@@ -18,20 +19,21 @@ const places = [
   ['Sawyers’ Green', axis(340), 340],
   ['Vineyard Rise', axis(530), 530],
   ['South Docks', dx - 44, dz + 84],
+  ...westSites,
 ];
 const limit = (x, z, layout) => {
-  z = M.clamp(z, zMin, zMax);
-  return [M.clamp(x, west(z), layout.coast(z) + 29), z];
+  z = M.clamp(z, -850, 1080);
+  return [M.clamp(x, -3950, layout.coast(Math.max(-110, z)) + 29), z];
 };
 export async function survey(scene, cam, layout, player, follow, area, canvas, stop) {
   const texture = new CanvasTexture(await surroundings(layout));
   texture.colorSpace = SRGBColorSpace;
   const border = new Mesh(
-    new PlaneGeometry(4096, 4096),
+    new PlaneGeometry(8192, 4096),
     new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, fog: false }),
   );
   border.rotation.x = -Math.PI / 2;
-  border.position.set(-300, 0.01, 300);
+  border.position.set(-1800, 0.01, 300);
   border.renderOrder = 100;
   border.visible = false;
   scene.add(border);
@@ -41,7 +43,7 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
     focus = new Vector3(),
     pin = new Vector3();
   const span = 2 * Math.tan(M.degToRad(cam.fov / 2));
-  const overview = () => Math.max(1300, 1120 / cam.aspect);
+  const overview = () => Math.max(1550, 3100 / cam.aspect / span);
   const maximum = () => Math.max(8100, 13600 / cam.aspect);
   const controls = document.querySelector('#district-controls');
   controls.insertAdjacentHTML('beforeend', '<button id="fly">Live view · V</button>');
@@ -49,9 +51,9 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
   hud.id = 'survey';
   hud.hidden = true;
   hud.innerHTML =
-    '<nav aria-label="Live camera"><button>Return</button><button aria-label="Move farther away">−</button><button aria-label="Move closer">+</button><button>Aulon</button><button>South Docks</button><button>Region</button><button>Island</button></nav><small>Drag to pan · Scroll or pinch to zoom · Esc to return</small>';
+    '<nav aria-label="Live camera"><button>Return</button><button aria-label="Move farther away">−</button><button aria-label="Move closer">+</button><button>Aulon</button><button>South Docks</button><button>Region</button><button>Island</button><button>West</button></nav><small>Drag to pan · Scroll or pinch to zoom · Esc to return</small>';
   document.body.append(hud);
-  const [back, out, into, city, docks, region, all] = hud.querySelectorAll('button');
+  const [back, out, into, city, docks, region, all, western] = hud.querySelectorAll('button');
   const pins = places.map(([name, x, z], i) => {
     const b = document.createElement('button');
     b.textContent = name;
@@ -142,11 +144,13 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
     }
     returning = false;
   }
+  let originX = -298,
+    originZ = 307;
   function constrain() {
     const blend = M.smoothstep(goal, overview(), maximum());
     if (goal > overview()) {
-      tx = M.lerp(-298, island[0], blend);
-      tz = M.lerp(307, island[1], blend);
+      tx = M.lerp(originX, island[0], blend);
+      tz = M.lerp(originZ, island[1], blend);
       return;
     }
     const margin = Math.max(0, goal - 80) * 0.32;
@@ -167,6 +171,10 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
       tx += (cx - innerWidth / 2) * delta;
       tz += (cy - innerHeight / 2) * delta;
     }
+    if (goal <= overview()) {
+      originX = tx;
+      originZ = tz;
+    }
     goal = Math.max(5, next);
     constrain();
   }
@@ -184,7 +192,8 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
   into.onclick = () => zoom(1 / 1.65);
   city.onclick = () => pins[0].click();
   docks.onclick = () => pins[4].click();
-  region.onclick = () => fly(-298, 307, overview());
+  region.onclick = () => fly(-298, 307, Math.max(1300, 1120 / cam.aspect));
+  western.onclick = () => fly(-2230, 38, overview());
   all.onclick = () => fly(...island, maximum());
   canvas.addEventListener(
     'wheel',
@@ -340,7 +349,7 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
       'YXZ',
     );
     cam.near = Math.max(0.25, y * 0.012);
-    cam.far = Math.min(5200, 360 + y * 3);
+    cam.far = 360 + y * 3;
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     const alpha = M.smoothstep(h, overview(), Math.max(1750, overview() + 470));

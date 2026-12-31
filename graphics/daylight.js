@@ -78,8 +78,11 @@ export function shadeStreet(scene, baked, road, moisture) {
        vec3 districtUV=sampleAt/vec3(256.,16.,256.)+vec3(.5,0.,.5);
        float openness=${floor ? 'texture2D(shelter,local.xz/256.+.5).r' : 'texture(shelter,districtUV).r'};
        openness=mix(openness,1.,smoothstep(.94,1.,districtUV.y));
-       if(site.z>36. && site.z<${end})openness=1.;
-       float cover=texture2D(localShade,vec2(site.x+.83*site.z+250.,site.z+160.)/vec2(460.,920.)).r*(1.-smoothstep(.2,5.,site.y));
+       if((site.z>36. && site.z<${end})||max(abs(local.x),abs(local.z))>128.)openness=1.;
+       vec2 patchUv=vec2(site.x+.83*site.z+250.,site.z+160.)/vec2(460.,920.);
+       vec2 shadowUV=max(abs(patchUv.x-.5),abs(patchUv.y-.5))>.49?(site.zx+vec2(2968.,4032.))/4096.:patchUv*vec2(.5,1.);
+       float contact=texture2D(localShade,shadowUV).r;
+       float cover=contact*(1.-smoothstep(.2,5.,site.y));
        // The sky survey already accounts for walls. Only add contact
        // occlusion near the ground, leaving lit counters and faces clear.
        cover*=1.-smoothstep(.04,.92,site.y);

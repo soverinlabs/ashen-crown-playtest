@@ -1,3 +1,4 @@
+import { localMarket } from './westLife.js';
 import { start, end, clusters } from './corridor.js';
 import { wetWork, farmVoices } from './districtVoices.js';
 import { voices } from './voices.js';
@@ -90,7 +91,14 @@ export function dialogue(seed, district) {
       memory.delete(id);
       return exchange;
     }
-    const rural = district && context.z > start && context.z < end;
+    const western = district && id >= 800 && context.x !== undefined;
+    if (western) {
+      const town = localMarket(context);
+      if (context.mode === 'carry') return ['What’s in the crate?', pick(town.cargo)];
+      if (context.mode === 'work' || previous === undefined || context.job === 0)
+        return ['What keeps you busy around ' + town.name + '?', pick(town.news)];
+    }
+    const rural = district && !western && context.z > start && context.z < end;
     if (rural && context.mode === 'work') {
       const location = clusters.findIndex((z) => Math.abs(z - context.z) < 20);
       const local = farmVoices[location]?.[context.job];

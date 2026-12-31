@@ -52,3 +52,11 @@ Set the footprint, roof rise, ridge direction and colours once in `cottages` in 
 Build small details in local coordinates in `graphics/blocks.js`. Anchor objects to their support. For example, pass the glaze to `barrel` so the jug follows the lid when the barrel changes height. Keep ground props inside the wall clearance and off the door side. Reuse the shared materials and geometry batches.
 
 Inspect every frontage at walking height, then compare the rooflines from each Region pin. Check the ground under each corner, the space between props and windows, and the clearance for workers carrying goods. Repeat on the published build and measure zoom frame times with recording off.
+
+## Western survey
+
+Run `python3 scripts/graphics/west.py` before `python3 scripts/graphics/atlas.py` from the project root with Pillow, NumPy and SciPy installed. Both read the original island art. The first extracts distance to shore and canopy cover from the western crop. The second rebuilds the live view's surrounding relief. Check the coastline against the original after changing the artwork. Blue rooftops can be mistaken for ponds.
+
+Use `surveyPoint` in `graphics/westGeo.js` for map coordinates. One kilometre separates Aulon and South Docks. The survey fixes the coast, woodland distribution and roads. Heights between sites, individual trees, buildings and work routes are reconstructions. The western port approach meets the existing South Docks street grid. Keep real foundations level, reject blocked entrances and reserve space for workers before placing plants.
+
+Run the graphics Vitest suite and the Chrome graphics spec. Compare each market at walking height and from V, West. Return with Escape and check the traveller, route and camera. Sample all eight through roads, check the inlet for water through floors, watch arriving workers and measure moving frames separately from recording. Use `?place=olive`, `grain`, `potters`, `tarentum`, `crossing` or `inlet` on the graphics URL for direct starts.

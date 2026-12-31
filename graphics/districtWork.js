@@ -167,13 +167,13 @@ function createWork() {
               ? 'grain'
               : 'timber'
             : sender.kind;
-      const rows = requests[kind];
+      const rows = sender.localWork ?? requests[kind];
       if (!rows || this.active || done.has(sender)) return;
       const key =
         this.seed ^ Math.imul(Math.round(sender.x * 10), 16777619) ^ Math.round(sender.z * 10);
       const index = Math.imul(key ^ (key >>> 16), 0x45d9f3b) >>> 16;
       const [job, item, reason, reply] = rows[index % rows.length];
-      const goal = this.nearest(sender, job, 6);
+      const goal = this.nearest(sender, job, sender.village ? 0 : 6);
       if (goal) return { sender, goal, item, reason, reply };
     },
     take(offer) {
@@ -205,17 +205,17 @@ function createWork() {
 // Route to a walkable spot within speaking distance, never to a workbench.
 export function workplaces(layout) {
   const stops = [];
-  for (const [id, x, z, , job = Math.floor(id / 3) % jobs.length] of workstations) {
+  for (const [id, x, z, , job = Math.floor(id / 3) % jobs.length, village] of workstations) {
     const spots = [];
     for (let u = Math.ceil(x - 2); u <= x + 2; u++)
       for (let v = Math.ceil(z - 2); v <= z + 2; v++)
         if (Math.hypot(u - x, v - z) < 1.97 && layout.open(u, v)) spots.push({ x: u, z: v });
-    if (spots.length) stops.push({ id, x, z, job, spots });
+    if (spots.length) stops.push({ id, x, z, job, spots, village });
   }
   return (from, job, min = 0) => {
     const distance = (p) => Math.hypot(p.x - from.x, p.z - from.z);
     const stop = stops
-      .filter((p) => p.job === job && distance(p) >= min)
+      .filter((p) => p.job === job && p.village === from.village && distance(p) >= min)
       .sort((a, b) => distance(a) - distance(b))[0];
     if (stop)
       return {
