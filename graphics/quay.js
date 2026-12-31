@@ -1,3 +1,4 @@
+import { move, axis as roadX } from './corridor.js';
 import { pitch as streetPitch } from './boom.js';
 import { lead } from './leads.js';
 import { region } from './region.js';
@@ -149,18 +150,23 @@ ripples.magFilter = T.LinearFilter;
 ripples.minFilter = T.LinearMipMapLinearFilter;
 ripples.generateMipmaps = true;
 ripples.needsUpdate = true;
-const sea = new Water(
-  layout ? new T.PlaneGeometry(400, 400, 410, 410) : new T.PlaneGeometry(220, 170, 285, 220),
-  {
-    textureWidth: 640,
-    textureHeight: 360,
-    waterNormals: ripples,
-    sunDirection: sun.position.clone().sub(sun.target.position).normalize(),
-    waterColor: 0x0f5858,
-    distortionScale: 0.72,
-    fog: true,
-  },
-);
+// Keep metre-spaced vertices near boats and extend the outer rings to the far plane.
+function seaGrid() {
+  const g = new T.PlaneGeometry(256, 256, 256, 256);
+  const p = g.attributes.position;
+  const spread = (v) => v + (Math.sign(v) * Math.max(0, Math.abs(v) - 80) ** 2) / 8;
+  for (let i = 0; i < p.count; i++) p.setXY(i, spread(p.getX(i)), spread(p.getY(i)));
+  return g;
+}
+const sea = new Water(layout ? seaGrid() : new T.PlaneGeometry(220, 170, 285, 220), {
+  textureWidth: 640,
+  textureHeight: 360,
+  waterNormals: ripples,
+  sunDirection: sun.position.clone().sub(sun.target.position).normalize(),
+  waterColor: 0x0f5858,
+  distortionScale: 0.72,
+  fog: true,
+});
 sea.material.uniforms.size.value = 15.8;
 sea.material.vertexShader = sea.material.vertexShader
   .replace(
@@ -293,6 +299,7 @@ function draw(t, manual = false) {
   const conditions = skyTime(t, cam);
   updateShadows(cam, import.meta.env.DEV && params.has('capture'));
   if (area) {
+    sea.position.set(Math.round(cam.position.x), -1.2, Math.round(cam.position.z));
     // Keep the actor framed when a wall or trunk forces the camera forward.
     // Restore the requested pitch so walking away does not change mouse aim.
     const pitch = cam.rotation.x;
@@ -373,7 +380,8 @@ if (layout) {
   // Warm up distant geometry and water reflections before the first walk.
   for (const [x, z, yaw] of [
     [-55, 17, 2.2],
-    [-44, 84, -1.57],
+    [...move(-44, 84), -1.57],
+    [roadX(340), 340, 2.35],
     [67, -44, 1.57],
   ]) {
     cam.position.set(x, 2, z);

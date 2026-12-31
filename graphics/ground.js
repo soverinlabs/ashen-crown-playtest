@@ -1,3 +1,4 @@
+import { dx, dz, start, end, west, move, elevation } from './corridor.js';
 import { gangways, berths } from './boarding.js';
 import * as T from 'three';
 import { doorOffset } from './blocks.js';
@@ -7,18 +8,19 @@ import { shore, piers } from './region.js';
 // uses metre-space UVs, including in narrow yards and at diagonal verges.
 export function plan(layout, shade = false) {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 1536;
+  canvas.width = 2048;
+  canvas.height = 4096;
   const g = canvas.getContext('2d'),
-    scale = canvas.width / 300;
-  g.scale(scale, scale);
-  g.translate(150, 150);
+    scale = canvas.height / 920;
+  // Shear along the survey diagonal so both towns retain sub-metre texels.
+  g.setTransform(scale, 0, scale * 0.83, scale, 250 * scale, 160 * scale);
   g.fillStyle = '#000';
-  g.fillRect(-150, -150, 300, 300);
+  g.fillRect(-1200, -160, 1900, 920);
   if (!shade) {
     g.fillStyle = '#f00';
     g.fillRect(-34, -102, 120, 79);
     g.fillRect(74, -73, 19, 42);
-    g.fillRect(-116, 60, 80, 42);
+    g.fillRect(-116 + dx, 60 + dz, 80, 42);
     // Keep the stone under the dirt and wheel tracks on urban roads.
     g.globalCompositeOperation = 'lighter';
     g.lineCap = g.lineJoin = 'round';
@@ -35,7 +37,7 @@ export function plan(layout, shade = false) {
       [-89, 78, 53, 13],
       [-50, 60, 14, 42],
     ])
-      g.fillRect(x, z, w, d);
+      g.fillRect(...move(x, z), w, d);
   }
   for (const p of shade ? layout.obstacles : layout.plots) {
     g.save();
@@ -47,7 +49,7 @@ export function plan(layout, shade = false) {
       g.shadowBlur = 13;
       g.fillRect(-p.w * 0.5, -p.d * 0.5, p.w, p.d);
       g.shadowBlur = 3;
-    } else if ((p.z < -26 && p.x > 0) || (p.z >= 60 && p.x > -95)) g.fillStyle = '#f00';
+    } else if ((p.z < -26 && p.x > 0) || (p.z >= 60 + dz && p.x > -95 + dx)) g.fillStyle = '#f00';
     g.fillRect(-p.w * 0.5, -p.d * 0.5, p.w, p.d);
     if (!shade) {
       // Hardstanding for foot traffic. Leave the back yards and farm tracks unpaved.
@@ -78,7 +80,8 @@ export function plan(layout, shade = false) {
       }
   }
   const blur = document.createElement('canvas');
-  blur.width = blur.height = canvas.width;
+  blur.width = canvas.width;
+  blur.height = canvas.height;
   const dest = blur.getContext('2d');
   dest.filter = shade ? 'blur(1px)' : 'blur(4px)';
   dest.drawImage(canvas, 0, 0);
@@ -127,7 +130,7 @@ export async function ground(scene, mats, layout, moisture, relief) {
  vec2 tex=q*vec2(.33,-.33);
  vec3 bed=texture2D(earth,tex).rgb;
  vec2 wear=texture2D(pasture,tex*.24).rg;
- vec3 lanes=texture2D(track,q/300.+.5+(bed.rg-.18)*.005+(wear-.17)*.008).rgb;
+ vec3 lanes=texture2D(track,(vec2(q.x+.83*q.y+250.,q.y+160.)+(bed.rg-.18)*1.5+(wear-.17)*2.4)/vec2(460.,920.)).rgb;
  // Broken stone edges and exposed paving beneath worn town roads.
  float cobbles = n(q*.81)*.56 + n(q*4.)*.27 + n(q*16.)*.17;
  float paved=smoothstep(.05,.92,lanes.r+.33*(cobbles-.5));
@@ -188,10 +191,15 @@ export async function ground(scene, mats, layout, moisture, relief) {
     indices = [];
   for (let i = 0; i < shore.length; i++) {
     const [z, x] = shore[i];
-    pos.push(-164, 0, z, x, 0, z);
-    uv.push(-164 / 3.5, z / 3.5, x / 3.5, z / 3.5);
-    const a = i * 2;
-    if (i) indices.push(a - 2, a, a - 1, a - 1, a, a + 1);
+    const count = 144;
+    for (let j = 0; j <= count; j++) {
+      const u = x + (west(z) - 65 - x) * (1 - j / count);
+      pos.push(u, elevation(u, z), z);
+      uv.push(u / 3.5, z / 3.5);
+      const a = i * (count + 1) + j,
+        b = a - count - 1;
+      if (i && j) indices.push(b - 1, a - 1, b, b, a - 1, a);
+    }
   }
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
@@ -224,6 +232,22 @@ export function quays(layout, work) {
     for (let i = 1; i < shore.length; i++) {
       const [z, x] = shore[i],
         [u, v] = shore[i - 1];
+      if (u >= start && z <= end) {
+        // Earth banks slope into the water outside the two stone ports.
+        const inset = (s) => Math.min(1, (end - s) / 6, (s - start) / 6);
+        quad(stone, 0x82796b, [v, -2.1, u], [x, -2.1, z], [x, 0, z], [v, 0, u], 1, 1);
+        quad(
+          stone,
+          0x837864,
+          [v + 2 * inset(u), -1.6, u],
+          [x + 2 * inset(z), -1.6, z],
+          [x, 0, z],
+          [v, 0, u],
+          1,
+          1,
+        );
+        continue;
+      }
       const n = Math.ceil(Math.hypot(z - u, x - v) / 1.5);
       for (let j = 0; j < n; j++) {
         const pt = (k, y) => [v + ((x - v) * k) / n, y, u + ((z - u) * k) / n];
@@ -280,7 +304,7 @@ export function quays(layout, work) {
       [-11, 4],
       [6, 5],
       [16, 4],
-      [33, 3],
+      [31, 3],
     ]) {
       const post = (s) => [layout.coast(s) + 0.18, 0.33, s];
       pole(layout.coast(z) + 0.18, z, 0.66);
@@ -305,7 +329,8 @@ export function quays(layout, work) {
         const a = z + sign * (d / 2 - 0.14);
         box(x + w / 2, -0.21, a, w, 0.23, 0.18);
         for (let k = 0; k <= 4; k++) {
-          const b = z === 69 && sign === 1 && k === 2 ? -28.4 : x + 0.22 + (k * (w - 0.44)) / 4;
+          const b =
+            z === 69 + dz && sign === 1 && k === 2 ? -28.4 + dx : x + 0.22 + (k * (w - 0.44)) / 4;
           pole(b, a, 0.55);
           obstacle(b, a, 0.26, 0.26);
           if (k) bar([b, -0.32, a], [b - (w - 0.44) / 4, -1.28, a], 0.082, 0x70533a, wood, 5);
@@ -367,6 +392,6 @@ export function quays(layout, work) {
       [46, 41, 15.3, 2.28, 0.9],
       [70, -8, 10.4, 1.6, -1, 0x93322b],
     ])
-      vessel(x, z, length, width, angle, length > 6, canvas);
+      vessel(...(z > 60 ? move(x, z) : [x, z]), length, width, angle, length > 6, canvas);
   };
 }

@@ -1,3 +1,16 @@
+import {
+  dx,
+  dz,
+  start,
+  end,
+  zMin,
+  zMax,
+  west,
+  move,
+  coastX,
+  countryRoads,
+  farmPlots,
+} from './corridor.js';
 // Ground plan follows the survey north-up. East is +X, south is +Z.
 // The quays project out of the shoreline. The same footprints drive collision and the map.
 export const shore = [
@@ -15,23 +28,35 @@ export const shore = [
   [22, 37],
   [28, 33],
   [29, 17],
-  [38, 16],
-  [45, 11],
-  [48, -1],
-  [54, -10],
-  [55, -23],
-  [60, -36],
-  [102, -36],
-  [115, -47],
-  [145, -69],
+  [start, coastX(start)],
+  ...countryRoads[0].points.slice(1, -1).map(([, z]) => [z, coastX(z)]),
+  [end, coastX(end)],
+  ...[
+    [38, 16],
+    [45, 11],
+    [48, -1],
+    [54, -10],
+    [55, -23],
+    [60, -36],
+    [102, -36],
+    [115, -47],
+    [145, -69],
+  ].map(([z, x]) => [z + dz, x + dx]),
 ];
 export function coast(z) {
-  for (let i = 1; i < shore.length; i++) {
+  if (z > start && z < end) {
+    const points = countryRoads[0].points,
+      i = Math.floor((z - start) / 2),
+      a = points[i][1],
+      b = points[i + 1][1];
+    return coastX(a) + ((coastX(b) - coastX(a)) * (z - a)) / (b - a);
+  }
+  for (let i = z >= end ? shore.length - 9 : 1; i < shore.length; i++) {
     const [v, x] = shore[i],
       [u, a] = shore[i - 1];
     if (z <= v) return a + ((x - a) * (z - u)) / (v - u);
   }
-  return -69;
+  return dx - 69;
 }
 export const piers = [
   [91, -61, 14, 5],
@@ -39,7 +64,7 @@ export const piers = [
   [-36, 69, 18, 5],
   [-36, 84, 22, 6],
   [-36, 98, 13, 4],
-];
+].map(([x, z, w, d]) => [...move(x, z), w, d]);
 export function inside(p, x, z, pad = 0) {
   const dx = x - p.x,
     dz = z - p.z,
@@ -388,11 +413,62 @@ export function region() {
   ])
     lot(x, z, yaw, kind, size, size);
 
+  // The west road forks around the inn yard and rejoins the uphill market.
+  road(4, [-76, -65], [-84, -53], [-83, -39], [-72, -26], [-67, -16]);
+  road(3, [-84, -53], [-71, -48], [-55, -41]);
+  road(3, [-83, -39], [-94, -45], [-94, -60], [-76, -65]);
+  road(3, [-72, -26], [-70, -26], [-70, -18], [-59.6, -18], [-59.6, -21.4], [-55, -21]);
+  for (const [x, z, yaw, kind] of [
+    [-100, -62, E, 'store'],
+    [-89, -56, E, 'home'],
+    [-89, -49, E, 'home'],
+    [-77, -42, W, 'inn'],
+    [-71, -41, N, 'store'],
+    [-63, -51, S - 0.34, 'home'],
+    [-86, -34, E - 0.68, 'home'],
+    [-83, -25.7, E - 0.4, 'home'],
+    [-98, -31, N - 0.28, 'home'],
+    [-96, -39, S + 0.46, 'warehouse'],
+    [-100, -48, E, 'home'],
+  ])
+    lot(x, z, yaw, kind, 5.4, 5.2);
+  // Shipwrights reach the outer fish quay through a dogleg behind the stores.
+  road(3, [-70, 99], [-59, 100], [-49, 105], [-50, 112], [-61, 121]);
+  road(3, [-119, 72], [-115.7, 79], [-115.7, 84], [-111, 84]);
+  lot(-102, 40, S, 'store', 4.5, 5.2);
+  // Split any road crossing the old edge into two approaches. Join the
+  // two through roads with the actual valley tracks, never a straight chord.
+  for (const o of new Set([...plots, ...obstacles])) [o.x, o.z] = move(o.x, o.z);
+  for (const road of roads.slice()) {
+    const points = road.points;
+    let part = (road.points = []);
+    for (let i = 0; i < points.length; i++) {
+      const [x, z] = points[i];
+      if (i) {
+        const [a, b] = points[i - 1];
+        if (z >= start !== b >= start) {
+          const at = a + ((x - a) * (start - b)) / (z - b);
+          part.push(b >= start ? [at + dx, end] : [at, start]);
+          roads.push({
+            width: road.width,
+            points: (part = [z >= start ? [at + dx, end] : [at, start]]),
+          });
+        }
+      }
+      part.push(move(x, z));
+    }
+  }
+  roads.push(...countryRoads);
+  for (const plot of farmPlots) {
+    const p = { ...plot };
+    plots.push(p);
+    obstacles.push(p);
+  }
   function land(x, z) {
     return (
-      x >= -125 &&
-      z >= -110 &&
-      z <= 122 &&
+      x >= west(z) &&
+      z >= zMin &&
+      z <= zMax &&
       (x < coast(z) - 0.42 ||
         piers.some(
           ([u, v, w, d]) => x >= u - 1 && x < u + w - 0.35 && Math.abs(z - v) < d / 2 - 0.36,

@@ -1,3 +1,4 @@
+import { dx, dz, end } from './corridor.js';
 import * as T from 'three';
 import { town } from './town.js';
 import { weather, streetReflection, distantMasonry } from './facade.js';
@@ -17,12 +18,16 @@ const ids = {
   inn: [1, 4, 7],
 };
 function variant({ x, z, kind }) {
+  if (z >= end) {
+    x -= dx;
+    z -= dz;
+  }
   // Keep the west market trader and the door on opposite sides of the shop.
   if (x === 20 && z === -37 && kind === 'store') return 6;
   const choices = ids[kind];
   if (!choices) return kind === 'hall' && z > 0 ? 'customs' : kind;
   const hash = Math.imul(Math.round(x * 31), 73856093) ^ Math.imul(Math.round(z * 31), 19349663);
-  if (kind === 'home' && x < -15 && z < 54) return 10 + ((hash >>> 0) % 3);
+  if (kind === 'home' && x < -15 && z < end && (z < 54 || z > 90)) return 10 + ((hash >>> 0) % 3);
   return choices[(hash >>> 0) % choices.length];
 }
 export function doorOffset(p) {

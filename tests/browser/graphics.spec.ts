@@ -214,6 +214,9 @@ test('district walk offers five leads and directions to Customs', async ({ page 
   await page.getByRole('button', { name: 'Streets', exact: true }).click();
   await expect(scale).toHaveText('Street scale');
   await expect(page.locator('#street-sheet')).toBeVisible();
+  await expect(page.locator('#street-sheet .hamlets:visible')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Aulon', exact: true }).click();
+  await expect(page.locator('#street-sheet .lanes')).toBeVisible();
   await page.getByRole('button', { name: 'Find me', exact: true }).click();
   await expect(page.locator('#district-you')).toBeVisible();
   await page
@@ -222,5 +225,17 @@ test('district walk offers five leads and directions to Customs', async ({ page 
     .first()
     .click();
   await expect(page.locator('#district-controls [title="Clear route"]')).toBeVisible();
+  await page.keyboard.press('Tab');
+  const route = page.locator('#district-trace');
+  await expect(route).toBeVisible();
+  expect(await route.evaluate((el) => (el as SVGPolylineElement).getTotalLength())).toBeGreaterThan(
+    900,
+  );
+  await page.getByRole('button', { name: 'South Docks', exact: true }).click();
+  await expect(page.locator('#street-sheet .lanes')).toBeVisible();
+  await expect(page.locator('#district-goal')).toBeInViewport();
+  await page.getByRole('button', { name: 'Island', exact: true }).click();
+  await expect(scale).toHaveText('Island scale');
+  await expect(page.locator('#district-you')).toBeInViewport();
   expect(errors).toEqual([]);
 });

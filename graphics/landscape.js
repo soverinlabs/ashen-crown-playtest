@@ -1,3 +1,5 @@
+import { countryside } from './countryside.js';
+import { dx, dz, start } from './corridor.js';
 import * as T from 'three';
 import { batchKit } from './port.js';
 import { paths } from './rounds.js';
@@ -65,6 +67,10 @@ function hills(scene, layout, { ridge, rangeMaterial, rubble }, kit, pasture, fr
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i),
       z = position.getZ(i);
+    if (!layout.belongs(z)) {
+      position.setY(i, -0.4);
+      continue;
+    }
     // Beyond the landward edges, fields turn into steep forest then bare rock.
     // Leave the shipping lanes open with a lower saddle across the bay.
     const offshore = smooth(x - layout.coast(z), -6, 31);
@@ -73,11 +79,14 @@ function hills(scene, layout, { ridge, rangeMaterial, rubble }, kit, pasture, fr
       b = smooth(d, 2, 29);
     const fold =
       sin(0.042 * x + 0.041 * z) + sin(0.067 * x - 0.037 * z) + 0.7 * sin(0.118 * x + 0.1 * z);
-    const y =
+    const height =
       -0.38 -
       offshore * 17 +
       b * (5 + sin(x * 0.18) * sin(z * 0.12) * 2.5) +
       t * (30 + fold * 11 + rnd() * 8);
+    // Round the headlands down into the sea at the survey edges.
+    const edgeDistance = min(300 - abs(x), 300 - abs(z), abs(z - start));
+    const y = -2 + (height + 2) * smooth(edgeDistance, 0, 40 + 8 * fold);
     // Ease up from just below the grass, breaking the boundary into lobes.
     const toe = (1 - smooth(d, 4, 11)) * (0.24 * sin(x + z * 0.73) + 0.13 * fold);
     position.setY(i, d < 0 ? -0.19 - offshore * 17 : y + toe);
@@ -205,7 +214,7 @@ function wheat(ctx, variant) {
 
 // A tuft atlas keeps the individual stems and awns without a mesh per blade.
 // The plant density and distance taper follow down-the-wall's vegetation pass.
-function tuftMaterial(time, walker) {
+export function tuftMaterial(time, walker) {
   const canvas = document.createElement('canvas');
   canvas.width = 2048;
   canvas.height = 256;
@@ -711,7 +720,7 @@ function gardens(layout, kit, { fan, dress, offset }) {
       }
       if (
         !clear ||
-        paths.some(
+        layout.paths.some(
           ([, a, b, c, e]) =>
             u >= min(a, c) - 1.36 &&
             u <= max(a, c) + 1.36 &&
@@ -780,12 +789,33 @@ function gardens(layout, kit, { fan, dress, offset }) {
   };
 }
 
-export function landscape(scene, mats, cargo, layout) {
+// Reuse each town's planting survey in its own local coordinates. The
+// sampler runs once, then forwards solid footprints to the world index.
+function townGarden(scene, mats, world, south) {
+  const x0 = south ? dx : 0,
+    z0 = south ? dz : 0;
+  const belongs = (z) => (south ? z >= start : z <= start);
+  const local = (p) => ({ ...p, x: p.x - x0, z: p.z - z0 });
+  const selected = (p) => belongs(p.z - z0);
+  const layout = {
+    paths: paths.map(([id, a, b, c, d]) => [id, a - x0, b - z0, c - x0, d - z0]),
+    belongs,
+    coast: (z) => world.coast(z + z0) - x0,
+    open: (x, z) => belongs(z) && world.open(x + x0, z + z0),
+    roads: world.roads
+      .filter((r) => r.points.every(([, z]) => belongs(z - z0)))
+      .map((r) => ({ ...r, points: r.points.map(([x, z]) => [x - x0, z - z0]) })),
+    plots: world.plots.filter(selected).map(local),
+    obstacles: world.obstacles.filter(selected).map(local),
+  };
+  const before = layout.obstacles.length,
+    first = scene.children.length;
   const kit = batchKit(scene, mats),
     nursery = grove(kit, true);
   const { time, rubble } = nursery;
   for (const m of nursery.crowns) m.alphaToCoverage = false;
-  const margin = margins(layout);
+  const sample = margins(layout);
+  const margin = (x, z) => (belongs(z) ? sample(x, z) : -1);
   const stands = [],
     fringe = [];
   hills(scene, layout, nursery, kit, mats.street, fringe);
@@ -816,6 +846,7 @@ export function landscape(scene, mats, cargo, layout) {
   }
   // Breakwater stones sit below the coping, clear of ships and gangways.
   for (const centre of [-77, -37, -26, -5, 2, 13, 26, 39, 48]) {
+    if (!belongs(centre)) continue;
     for (let j = 0; j < 12; j++) {
       const z = centre + 5 * (rnd() - 0.5);
       const r = 0.35 + rnd() * 0.78;
@@ -829,13 +860,36 @@ export function landscape(scene, mats, cargo, layout) {
   }
   kit.finish('Fieldstones');
   const flowers = gardens(layout, kit, nursery);
+  for (const o of layout.obstacles.slice(before))
+    world.obstacles.push({ ...o, x: o.x + x0, z: o.z + z0 });
+  const group = new T.Group();
+  group.add(...scene.children.slice(first));
+  group.position.set(x0, 0, z0);
+  scene.add(group);
+  const p = new T.Vector3();
   return (cam, t, feet) => {
+    p.copy(cam.position ?? cam).sub(group.position);
+    group.visible = south ? p.z > -230 : p.z < 300;
+    if (!group.visible) return;
     if (feet) walker.value.copy(feet);
-    const p = cam.position ?? cam;
     time.value = t;
     flowers(p);
     trees(p);
     undergrowth(p);
     grass(p);
+  };
+}
+
+export function landscape(scene, mats, cargo, layout) {
+  const town = townGarden(scene, mats, layout, false),
+    docks = townGarden(scene, mats, layout, true);
+  const kit = batchKit(scene, mats),
+    nursery = grove(kit, true);
+  const rural = countryside(scene, mats, cargo, layout, nursery, kit);
+  return (cam, t, feet) => {
+    town(cam, t, feet);
+    docks(cam, t, feet);
+    nursery.time.value = t;
+    rural(cam, t, feet);
   };
 }

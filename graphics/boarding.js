@@ -1,8 +1,9 @@
+import { move } from './corridor.js';
 // South Docks. Both merchants tie up port side to, with a gate amidships.
 export const berths = [
   [-11, 84, 0, 4.45],
   [-26.65, 76.35, -Math.PI / 2, 5.55],
-];
+].map(([x, z, a, l]) => [...move(x, z), a, l]);
 export function deckHeight(z) {
   const t = z / 15.3 + 0.5;
   return (1.84 + 0.72 * (2 * t - 1) ** 4 + 0.29 * t) * 0.83 - 1.19 * 0.17 - 1.2;

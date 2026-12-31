@@ -18,6 +18,7 @@ const mode = process.argv[2] || 'a';
       const f = fs.openSync(mode + '.bin', 'w');
       await p.exposeFunction('writePart', (a) => fs.writeSync(f, Buffer.from(a, 'base64')));
       await p.evaluate(async () => {
+        const { dx, dz, end, start } = await import('/graphics/corridor.js');
         cam.position.set(0, 1.66, 9);
         cam.rotation.set(-0.06, -0.49, 0, 'YXZ');
         draw(6, true);
@@ -58,12 +59,16 @@ const mode = process.argv[2] || 'a';
             } else mat.copy(o.matrixWorld);
             for (let j = 0; j + 2 < (idx ? idx.count : pos.count); j += 3) {
               v.fromBufferAttribute(pos, idx ? idx.getX(j) : j).applyMatrix4(mat);
-              if (Math.abs(v.x) > 128 || Math.abs(v.z) > 128 || v.y > 32) continue;
+              // The port occupies the lower slice of the shared city texture.
+              if (v.z > start + 16 && v.z < end - 16) continue;
+              const tx = v.z > end - 16 ? dx : 0,
+                tz = v.z > end - 16 ? dz : 0;
+              if (Math.abs(v.x - tx) > 128 || Math.abs(v.z - tz) > 128 || v.y > 32) continue;
               for (let k = 0; k < 3; k++) {
                 if (k) v.fromBufferAttribute(pos, idx ? idx.getX(j + k) : j + k).applyMatrix4(mat);
-                data[i++] = v.x;
+                data[i++] = v.x - tx;
                 data[i++] = v.y;
-                data[i++] = v.z;
+                data[i++] = v.z - tz;
               }
               if (i === data.length) await flush();
             }

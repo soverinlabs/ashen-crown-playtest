@@ -157,3 +157,73 @@ export const wetWork = [
   ['How do you keep the thread dry?', 'I wrap the whole bundle in waxed linen.'],
   ['Where do the sheep go in the rain?', 'Up the slope. Water collects in the low field.'],
 ];
+
+// Trades shared with the towns have different customers along the farm road.
+export const farmVoices = [
+  {
+    0: [
+      'Where do the apples go?',
+      'The firm ones go up to Aulon. We press the bruised ones here.',
+      'The buyer from the docks wants a whole cart this time.',
+    ],
+    14: [
+      'Is the horse ready?',
+      'Almost. I’m brushing the grit out before I put the saddle on.',
+      'The messenger can take her when I’ve checked the straps.',
+    ],
+    11: [
+      'Whose grain is this?',
+      'I’m collecting it from the farms along the lane.',
+      'The farmer keeps one sack in ten for seed.',
+    ],
+    17: [
+      'Where are you headed?',
+      'Aulon. I’m waiting for the orchard count.',
+      'I’ve got the price of grain for the traders in town.',
+    ],
+  },
+  {
+    8: [
+      'What do you keep here?',
+      'Dry boards for the shipwrights at South Docks.',
+      'We keep the sawn timber covered until a cart comes.',
+    ],
+    21: [
+      'Who ordered these boards?',
+      'A shipwright at South Docks. He’ll send back any that don’t lie flat.',
+      'These are for the next boat repair. We’re short by six boards.',
+    ],
+    22: [
+      'What needs fixing?',
+      'The saw teeth. A nail in the wood took three of them out.',
+      'A cart broke a pin on the way in. I’ll have it ready soon.',
+    ],
+    15: [
+      'Why stop the carts here?',
+      'I check the ropes before they take that bend with a full load.',
+      'One loose board can knock a rider off a horse.',
+    ],
+  },
+  {
+    11: [
+      'How much is left to weigh?',
+      'Just the sacks from the farms above the vines.',
+      'Two carts came together. We’re counting the first load again.',
+    ],
+    19: [
+      'What does the farmer owe?',
+      'Only the tax on the grain that’s sold. We leave the seed alone.',
+      'It depends on the weight. I’m waiting for the final count.',
+    ],
+    13: [
+      'What are you hauling?',
+      'Grain to the docks. I bring empty barrels back for the vineyards.',
+      'This load is grain. The next one will be barrels of wine.',
+    ],
+    0: [
+      'Why grow grain near the vines?',
+      'The vines do well on the slope. We keep the flat fields for grain.',
+      'We can sell the grain before the grapes are ready.',
+    ],
+  },
+];

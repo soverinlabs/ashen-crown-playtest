@@ -1,3 +1,4 @@
+import { elevation } from './corridor.js';
 import { boarding } from './boarding.js';
 import { districtBoom, distance as streetDistance, clearance, eyeHeight } from './boom.js';
 import sprint from './motion/veyra.json';
@@ -13,7 +14,7 @@ export async function traveller(m, cast, cam, contacts, region) {
     ? (x, z) => {
         const height = boarding(x, z);
         // A pier and deck overlap the sloping ramp. Don't step through its handrail.
-        if (Math.abs((height ?? 0) - p.y) > 0.17) return false;
+        if (Math.abs((height ?? elevation(x, z)) - p.y) > 0.17) return false;
         return height !== undefined || region.open(x, z);
       }
     : streetOpen;
@@ -62,7 +63,7 @@ export async function traveller(m, cast, cam, contacts, region) {
     canvas.width = canvas.height = 1;
   }
   function blocked(x, y, z) {
-    if (region) return obstruction(x, y + p.y, z);
+    if (region) return obstruction(x, y, z);
     const ix = Math.floor((x + 8) * 10),
       iz = Math.floor((z + 50) * 10),
       iy = Math.floor((y - 1) * 10);
@@ -112,7 +113,7 @@ export async function traveller(m, cast, cam, contacts, region) {
     const stable =
       !region && ((p.x > 0 && p.z >= 19.5 && p.z < 20.8) || (p.x < 0 && p.z >= 22 && p.z < 23.5));
     p.y = region
-      ? (boarding(p.x, p.z) ?? 0)
+      ? (boarding(p.x, p.z) ?? elevation(p.x, p.z))
       : stable
         ? 0.105 * T.MathUtils.smoothstep(Math.abs(p.x), 1.75, 2.02)
         : 0;
@@ -163,11 +164,11 @@ export async function traveller(m, cast, cam, contacts, region) {
     const rise = Math.max(0.14, -Math.tan(cam.rotation.x));
     const underCover =
       region &&
-      (blocked(p.x, eyeHeight(0, rise), p.z) ||
-        blocked(p.x + 0.12 * s, eyeHeight(0.12, rise), p.z + 0.12 * c));
+      (blocked(p.x, p.y + eyeHeight(0, rise), p.z) ||
+        blocked(p.x + 0.12 * s, p.y + eyeHeight(0.12, rise), p.z + 0.12 * c));
     let reach = 3.65;
     if (region)
-      reach = Math.min(zoom, clearance(blocked, p.x, p.z, s, c, rise, cam.aspect, underCover));
+      reach = Math.min(zoom, clearance(blocked, p.x, p.z, s, c, rise, cam.aspect, underCover, p.y));
     else
       for (let i = 0.24; i < reach; i += 0.06) {
         if (blocked(p.x + i * s, 1.22 + i * rise, p.z + i * c)) reach = i - 0.08;

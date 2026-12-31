@@ -290,16 +290,16 @@ export function geology({ quad, box, bar, stone, flat, roof, random }) {
       shader.uniforms.granite = { value: noise };
       shader.uniforms.joints = { value: joints };
       shader.vertexShader =
-        'varying vec3 summit;\n' +
+        'varying vec3 summit, worldSummit;\n' +
         shader.vertexShader.replace(
           '#include <begin_vertex>',
           `
         #include <begin_vertex>
-        summit=position;
+        summit=position; worldSummit=(modelMatrix*vec4(position,1.)).xyz;
       `,
         );
       shader.fragmentShader =
-        'uniform sampler2D granite, joints; varying vec3 summit;\n' +
+        'uniform sampler2D granite, joints; varying vec3 summit, worldSummit;\n' +
         shader.fragmentShader
           .replace(
             '#include <color_fragment>',
@@ -335,7 +335,7 @@ export function geology({ quad, box, bar, stone, flat, roof, random }) {
             '#include <fog_fragment>',
             `
         #ifdef FOG_EXP2
-          float density = fogDensity * length(summit-cameraPosition);
+          float density = fogDensity * length(worldSummit-cameraPosition);
           density *= mix(mix(.46,.135,smoothstep(.02,.23,elevation+.05*(crag-.5))),.88,smoothstep(.006,.019,fogDensity));
           gl_FragColor.rgb = mix(fogColor, gl_FragColor.rgb,exp(-density*density));
         #endif

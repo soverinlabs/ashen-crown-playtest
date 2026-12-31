@@ -1,6 +1,7 @@
 import preview from '../docs/island-preview.webp';
 import relief from '../docs/island.webp';
-import { unit } from '../src/frontier/world/scale';
+import { scale } from './corridor.js';
+import survey from './atlas.webp';
 
 // Same published survey as src/frontier/flow/island.ts. Copy the coordinates
 // here to keep the campaign WebGPU renderer out of the graphics preview.
@@ -27,7 +28,7 @@ const districts = [
   [745, 375, 'Cloth market'],
   [820, 386, 'Shipyards'],
   [866, 471, 'Horse market'],
-  [544, 496, 'South docks'],
+  [544, 496, 'South Docks'],
   [734, 514, 'Ferry port'],
   [638, 428, 'Riverside church'],
   [372, 246, 'Sheep market'],
@@ -35,24 +36,17 @@ const districts = [
   [229, 207, 'Abbey fields'],
 ];
 
-// Match Market Street (42, -44) and Freight Road (-78, 84) to the island
-// pins. A street metre and an intercity metre have different survey scales.
+// One survey for street plans, the live route and all island labels.
 const aulon = seats.find((s) => s[2] === 'Aulon');
-const docks = districts.find((s) => s[2] === 'South docks');
-const dx = docks[0] - aulon[0],
-  dy = docks[1] - aulon[1];
-const scale = Math.hypot(dx, dy) / Math.hypot(-120, 128);
-const turn = Math.atan2(dy, dx) - Math.atan2(128, -120);
-const a = scale * Math.cos(turn),
-  b = scale * Math.sin(turn);
-const project = (x, z) => [
-  aulon[0] + a * (x - 42) - b * (z + 44),
-  aulon[1] + b * (x - 42) + a * (z + 44),
-];
+const docks = districts.find((s) => s[2] === 'South Docks');
+export function project(x, z) {
+  return [aulon[0] + scale * (x - 42), aulon[1] + scale * (z + 44)];
+}
 const [u, v] = project(0, 0);
-const centre = project(-3, 6.5);
+const centre = [(aulon[0] + docks[0]) / 2 - 2, (aulon[1] + docks[1]) / 2];
+const maxZoom = 110;
 function label([x, y, name, detail]) {
-  return `<g transform="translate(${x} ${y})" class="${Math.abs(x - centre[0]) < 124 * scale && Math.abs(y - centre[1]) < 118.5 * scale ? 'local-pin' : ''}">
+  return `<g transform="translate(${x} ${y})" class="${name === aulon[2] || name === docks[2] ? 'local-pin' : ''}">
     <g class="pin"><path d="M0 -4L4 0 0 4 -4 0Z" fill="#ffe2a6" stroke="#291b10"/>
     <text y="-11">${name}</text>${detail ? `<text class="detail" y="19">${detail}</text>` : ''}</g></g>`;
 }
@@ -60,6 +54,8 @@ export function atlas(streets) {
   return `<svg id="atlas" viewBox="0 0 1120 640" aria-label="Ardea island and street map">
     <image width="1120" height="640" href="${preview}"/>
     <image id="atlas-relief" width="1120" height="640"/>
+    <image x="520" y="399" width="118" height="123" href="${survey}"/>
+    <g id="street-sheet" transform="translate(${u} ${v}) scale(${scale})">${streets}</g>
     <g class="waters">
       <g transform="translate(1036 86)" fill="none" stroke="#dcc59a" stroke-width=".85">
         <circle r="24"/><circle r="26" stroke-dasharray="1 3"/>
@@ -71,12 +67,15 @@ export function atlas(streets) {
       <text x="560" y="599">SOUTHERN PASSAGE</text>
     </g>
     <g class="places">${seats.map(label).join('')}<g class="districts">${districts.map(label).join('')}</g></g>
-    <g id="street-sheet" transform="matrix(${a} ${b} ${-b} ${a} ${u} ${v})">${streets}</g>
-    <g id="atlas-player"><g class="pin"><circle r="6" fill="#004e83" stroke="white" stroke-width="2"/></g></g>
+    <g transform="translate(${u} ${v}) scale(${scale})">
+      <polyline id="district-trace" fill="none" stroke="#ac301a" stroke-linejoin="round" vector-effect="non-scaling-stroke" stroke-width="3"/>
+      <g id="district-goal"><circle class="waypoint" r="7" fill="#af301a" stroke="#fff4c8" stroke-width="2"/></g>
+      <g id="district-you"><path class="waypoint" d="M0 -13 L9 9 0 5 -9 9Z" fill="#004e83" stroke="white" stroke-width="2"/></g>
+    </g>
   </svg>
   <div id="atlas-tools" role="group" aria-label="Map controls">
     <button aria-label="Zoom out">−</button><button>Island</button><button aria-label="Zoom in">+</button>
-    <button>Streets</button><button aria-pressed="true">Labels</button><button>Find me</button>
+    <button>Streets</button><button>Aulon</button><button>South Docks</button><button aria-pressed="true">Labels</button><button>Find me</button>
     <small></small><span></span>
   </div>`;
 }
@@ -85,40 +84,40 @@ export function bindAtlas(panel, pos) {
   const map = panel.querySelector('#atlas');
   const box = map.viewBox.baseVal;
   const image = map.querySelector('#atlas-relief');
-  const player = map.querySelector('#atlas-player');
   const tools = panel.querySelector('#atlas-tools');
-  const [minus, fit, plus, streets, labels, locate] = tools.querySelectorAll('button');
+  const [minus, fit, plus, streets, city, port, labels, locate] = tools.querySelectorAll('button');
   const ruler = tools.querySelector('span');
   const limit = (n, max) => Math.max(0, Math.min(max, n));
   const centreOfView = () => [box.x + box.width / 2, box.y + box.height / 2];
   let zoom = 1,
     frame = 0;
   function render(next, cx, cy) {
-    zoom = Math.max(1, Math.min(26, next));
+    zoom = Math.max(1, Math.min(maxZoom, next));
     if (zoom > 1 && !image.hasAttribute('href')) image.setAttribute('href', relief);
     box.width = 1120 / zoom;
     box.height = 640 / zoom;
     box.x = limit(cx - box.width / 2, 1120 - box.width);
     box.y = limit(cy - box.height / 2, 640 - box.height);
     const local = zoom >= 4.8;
+    map.classList.toggle('close-up', zoom >= 30);
+    map.classList.toggle('street-labels', zoom >= 42);
+    map.classList.toggle('rural-labels', zoom >= 6.5);
     map.classList.toggle('close', zoom >= 2);
     map.classList.toggle('district-view', zoom >= 3.5);
     map.classList.toggle('street-view', local);
-    map.style.setProperty(
-      '--pin-size',
-      String(Math.min(1.6, Math.max(0.85, 830 / map.clientWidth)) / zoom),
-    );
+    const pin = Math.min(1.65, Math.max(0.85, 850 / map.clientWidth)) / zoom;
+    map.style.setProperty('--pin-size', String(pin));
+    map.style.setProperty('--waypoint', String(pin / scale));
     minus.disabled = zoom <= 1;
-    plus.disabled = zoom >= 26;
-    const onSheet =
-      local &&
-      Math.abs(centreOfView()[0] - centre[0]) < 124 * scale &&
-      Math.abs(centreOfView()[1] - centre[1]) < 118.5 * scale;
-    const pixels = ((onSheet ? scale : unit) * zoom * map.clientWidth) / 1120;
+    plus.disabled = zoom >= maxZoom;
+    [cx, cy] = centreOfView();
+    const onSheet = local && Math.abs(cx - centre[0]) < 46 && Math.abs(cy - centre[1]) < 42;
+    const pixels = (scale * zoom * map.clientWidth) / 1120;
     const metres =
-      [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find((m) => m * pixels >= 43) ?? 1000;
+      [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000].find((m) => m * pixels >= 43) ??
+      5000;
     ruler.style.width = metres * pixels + 'px';
-    ruler.textContent = metres === 1000 ? '1 km' : metres + ' m';
+    ruler.textContent = metres >= 1000 ? metres / 1000 + ' km' : metres + ' m';
     tools.querySelector('small').textContent = onSheet ? 'Street scale' : 'Island scale';
   }
   function travel(next, target) {
@@ -129,7 +128,10 @@ export function bindAtlas(panel, pos) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return render(next, ...target);
     function step(now) {
       const t = 1 - (1 - limit((now - time) / 350, 1)) ** 3;
-      render(start + (next - start) * t, x + (target[0] - x) * t, y + (target[1] - y) * t);
+      // Interpolate in screen space so the destination stays in frame while zooming.
+      const size = start * (next / start) ** t;
+      const weight = next === start ? t : (1 - start / size) / (1 - start / next);
+      render(size, x + (target[0] - x) * weight, y + (target[1] - y) * weight);
       if (t < 1) frame = requestAnimationFrame(step);
     }
     frame = requestAnimationFrame(step);
@@ -140,7 +142,7 @@ export function bindAtlas(panel, pos) {
   }
   function zoomAt(factor, anchor = centreOfView()) {
     cancelAnimationFrame(frame);
-    const next = Math.max(1, Math.min(26, zoom * factor));
+    const next = Math.max(1, Math.min(maxZoom, zoom * factor));
     const [cx, cy] = centreOfView(),
       [x, y] = anchor;
     render(next, x + ((cx - x) * zoom) / next, y + ((cy - y) * zoom) / next);
@@ -148,15 +150,17 @@ export function bindAtlas(panel, pos) {
   minus.onclick = () => zoomAt(1 / 1.5);
   plus.onclick = () => zoomAt(1.5);
   fit.onclick = () => travel(1, [560, 320]);
-  streets.onclick = () => travel(5.35, centre);
-  locate.onclick = () => travel(12, project(pos.x, pos.z));
+  streets.onclick = () => travel(7.2, centre);
+  city.onclick = () => travel(45, project(-3, -34));
+  port.onclick = () => travel(62, docks);
+  locate.onclick = () => travel(66, project(pos.x, pos.z));
   labels.onclick = () =>
     labels.setAttribute('aria-pressed', String(!map.classList.toggle('unlabelled')));
   map.onwheel = (e) => {
     e.preventDefault();
     zoomAt(Math.exp(-Math.sign(e.deltaY) * 0.16), point(e));
   };
-  map.ondblclick = (e) => travel(Math.min(26, zoom * 2), point(e));
+  map.ondblclick = (e) => travel(Math.min(maxZoom, zoom * 2), point(e));
   const pointers = new Map();
   map.onpointerdown = (e) => {
     if (e.button !== 0 || pointers.size >= 2) return;
@@ -189,7 +193,6 @@ export function bindAtlas(panel, pos) {
     if (map.clientWidth) render(zoom, ...centreOfView());
   }).observe(map);
   return () => {
-    player.setAttribute('transform', `translate(${project(pos.x, pos.z).join(' ')})`);
     render(1, 560, 320);
   };
 }

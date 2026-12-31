@@ -1,8 +1,9 @@
+import { elevation } from './corridor.js';
 import * as T from 'three';
 import { identity, people } from './residents/people.mjs';
 import { make } from './residents/model.js';
 import { compact } from './residents/low.js';
-import { neighbours, localJob } from './neighbours.js';
+import { neighbours, localJob, countryTrips } from './neighbours.js';
 import { market } from './market.js';
 import { horses } from './horses.js';
 import { place } from './life.js';
@@ -22,7 +23,7 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
     } else cargo.barrel(x, z, w);
   }
   const herdPromise = horses(scene, pad);
-  const trips = paths.concat(neighbours(layout, paths));
+  const trips = paths.concat(neighbours(layout, paths), countryTrips());
   const progress = document.querySelector('progress');
   if (progress) {
     progress.max = trips.length + stalls.length + workstations.length;
@@ -68,7 +69,7 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
       const mode = load ?? (id === 10 ? 'carry' : 'walk');
       const citizen = await character(id, x, z, yaw, mode, job);
       const { m } = citizen;
-      const length = Math.hypot(u - x, v - z);
+      const length = trip[8]?.length ?? Math.hypot(u - x, v - z);
       const wait = 3.8 + 2.5 * m.person.phase;
       const duration = length / (mode === 'carry' ? 0.83 : 0.93 + 0.23 * m.person.phase) + 0.42;
       m.errand = [
@@ -80,6 +81,7 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
         ((id * 0.618034) % 1) * 2 * (duration + wait),
         yaw,
         yaw + (side * Math.PI) / 2,
+        trip[8],
       ];
       m.errandMode = mode;
       m.delivers = deliveries.has(id);
@@ -131,11 +133,14 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
       // Only the rig is culled. Routes, deliveries and tracked buyers keep moving.
       // Errands use absolute time, so a distant walker can resume on the
       // correct foot as soon as any point on the route comes into range.
+      // Run every worker's first placement before culling so a counter
+      // detached from its seller inherits the right world transform.
       if (
-        m.errand &&
+        m.motion.route &&
         !m.delivers &&
         !m.motion.conversation &&
-        Math.max(Math.abs(cam.position.x - x), Math.abs(cam.position.z - z)) > 52 + m.errand[2]
+        Math.max(Math.abs(cam.position.x - x), Math.abs(cam.position.z - z)) >
+          52 + (m.errand?.[2] ?? 0)
       ) {
         if (m.root.visible) for (const { mark } of contacts) mark.visible = false;
         m.root.visible = m.root.matrixWorldAutoUpdate = false;
@@ -152,6 +157,7 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
         cast,
         layout.open,
       );
+      m.root.position.y = elevation(m.root.position.x, m.root.position.z);
       const dist = point.copy(m.root.position).sub(cam.position).length();
       const visible =
         dist < 5 ||
@@ -181,7 +187,11 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
         mark.visible = dist < 15;
         if (mark.visible) {
           b.getWorldPosition(point);
-          mark.position.set(point.x, 0.009, point.z + 0.04 * Math.cos(m.root.rotation.y));
+          mark.position.set(
+            point.x,
+            elevation(point.x, point.z) + 0.009,
+            point.z + 0.04 * Math.cos(m.root.rotation.y),
+          );
         }
       }
     }

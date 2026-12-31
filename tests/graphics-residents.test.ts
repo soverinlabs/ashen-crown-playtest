@@ -5,14 +5,17 @@ import { paths, stalls, workstations, reserve } from '../graphics/rounds.js';
 import { dialogue } from '../graphics/dialogue.js';
 import { district } from '../graphics/districtVoices.js';
 import { doorOffset } from '../graphics/blocks.js';
-import { neighbours, localJob } from '../graphics/neighbours.js';
+import { elevation, start, end, clusters } from '../graphics/corridor.js';
+import { countryTrips, neighbours, localJob } from '../graphics/neighbours.js';
 import { region } from '../graphics/region.js';
 
 test('every district resident has a distinct ID and a shipped rig', () => {
   const layout = region();
   reserve(layout);
   layout.index();
-  const ids = [...paths, ...neighbours(layout, paths), ...workstations].map(([id]) => Number(id));
+  const ids = [...paths, ...neighbours(layout, paths), ...countryTrips(), ...workstations].map(
+    ([id]) => Number(id),
+  );
   for (const { id } of stalls) ids.push(Number(id));
   expect(new Set(ids).size).toBe(ids.length);
   for (const id of ids) {
@@ -95,4 +98,41 @@ test('the working district includes all occupations with valid dialogue', () => 
   for (const [id, , , , job] of workstations) roles.add(job ?? Math.floor(id / 3) % jobs.length);
   expect([...roles].sort((a, b) => a - b)).toEqual(jobs.map((_, i) => i));
   expect(district.length).toBe(jobs.length);
+});
+
+test('country traffic follows the road bends and stays clear of work areas and slopes', () => {
+  const layout = region();
+  reserve(layout);
+  layout.index();
+  const visitors = countryTrips();
+  const p = { x: 0, y: 0, z: 0 };
+  const stops = [start, ...clusters, end];
+  for (let i = 1; i < stops.length; i++) {
+    const segment = visitors.filter(
+      ([, , z, , v]) => Math.abs(z - stops[i - 1]) < 6 && Math.abs(v - stops[i]) < 6,
+    );
+    expect(segment.filter((trip) => trip[6] === 'carry').length).toBeGreaterThan(0);
+    expect(segment.filter((trip) => trip[6] === 'walk').length).toBeGreaterThan(0);
+  }
+  for (const [id, x, z, u, v, , , , path] of visitors) {
+    path.at(0, p);
+    expect(p).toMatchObject({ x, z });
+    let yaw = path.start.yaw;
+    const n = Math.ceil(path.length * 10);
+    for (let i = 1; i <= n; i++) {
+      const prevX = p.x,
+        prevZ = p.z;
+      const heading = path.at((i * path.length) / n, p);
+      if (
+        !layout.open(p.x, p.z) ||
+        elevation(p.x, p.z) > 0.001 ||
+        Math.abs(heading - yaw) > 0.08 ||
+        Math.hypot(p.x - prevX, p.z - prevZ) > 0.101
+      )
+        throw new Error('Unsafe or discontinuous path for ' + id + ' at ' + p.x + ',' + p.z);
+      yaw = heading;
+    }
+    expect(p.x).toBeCloseTo(u);
+    expect(p.z).toBeCloseTo(v);
+  }
 });

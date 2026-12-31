@@ -57,7 +57,7 @@ const errands = {
   47: [2.35, -25.8, 4.4, 5.1, 4.5, 2, 0, right],
   10: [2.65, 18.11, 15.2, 18.2, 6.1, 0, right, 0],
 };
-function errand(m, r, time, [x, z, length, walk, wait, offset, yaw, face]) {
+function errand(m, r, time, [x, z, length, walk, wait, offset, yaw, face, path]) {
   const u = (time + offset) % (2 * (walk + wait));
   const outbound = u < walk + wait;
   const t = (u % (walk + wait)) - wait;
@@ -66,7 +66,11 @@ function errand(m, r, time, [x, z, length, walk, wait, offset, yaw, face]) {
   const legs = Math.floor((time + offset) / (walk + wait));
   r.gait += (legs * length * m.motion.period) / (m.motion.stride * m.root.scale.z);
   const d = outbound ? dist : length - dist;
-  m.root.position.set(x + d * Math.sin(yaw), 0, z + d * Math.cos(yaw));
+  if (path) {
+    const heading = path.at(d, m.root.position);
+    face += heading - yaw;
+    yaw = heading;
+  } else m.root.position.set(x + d * Math.sin(yaw), 0, z + d * Math.cos(yaw));
   const turn = ease((t + 0.87) / 1.16) * ease((walk - t) / 0.81);
   m.root.rotation.y = face + (outbound ? 1 : -1) * (yaw - face) * turn;
   r.attention = t < -1 ? 3.5 * ease((t + wait - 0.15) / (wait - 1.2)) : 0;

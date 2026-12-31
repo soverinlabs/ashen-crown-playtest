@@ -2,9 +2,17 @@ import { workFor, workplaces } from './districtWork.js';
 import { atlas, bindAtlas } from './districtAtlas.js';
 import { stalls } from './rounds.js';
 import { doorOffset } from './blocks.js';
-import { piers, shore } from './region.js';
+import { coast, piers } from './region.js';
+import { axis, clusters, dx, dz, west, zMin, zMax, start, end } from './corridor.js';
+
+export const hamlets = clusters.map((z, i) => ({
+  x: axis(z),
+  z,
+  name: ['Orchard Lane', 'Sawyers’ Green', 'Vineyard Rise'][i],
+}));
 
 const title = {
+  timber: 'Timber yard',
   church: 'Aulon church',
   hall: 'Council hall',
   customs: 'Customs house',
@@ -15,6 +23,7 @@ const title = {
   home: 'House',
 };
 const notes = {
+  timber: 'The sawyers store cut boards here. The carpenter and blacksmith work in the yard.',
   church:
     'The church stands on the northern square. Return here from the council hall or take the east road down to the landing.',
   hall: 'The council keeps its street survey here. Choose a public building or a quay to trace a walking route.',
@@ -33,21 +42,28 @@ export function entrance(p) {
     c = Math.cos(p.yaw),
     u = doorOffset(p),
     v = p.kind === 'gate' ? 0 : p.d / 2 + 1.2;
-  const kind = p.kind === 'hall' && p.z > 0 ? 'customs' : p.kind;
+  const kind =
+    p.kind === 'warehouse' && p.z > start && p.z < end
+      ? 'timber'
+      : p.kind === 'hall' && p.z > 0
+        ? 'customs'
+        : p.kind;
   return { x: p.x + c * u + s * v, z: p.z - s * u + c * v, kind, name: title[kind] };
 }
 
 // Flood only once per destination. Follow the gradient from the current
 // position, so taking a different lane never requires reselecting the route.
 export function navigation(layout) {
-  const stride = 256,
-    n = stride * stride,
+  const left = Math.floor(dx) - 132,
+    top = zMin - 2;
+  const stride = 134 - left,
+    n = stride * (Math.ceil(zMax) - top + 3),
     steps = new Int32Array(n),
     links = new Int16Array(n),
     road = new Uint8Array(n),
     valid = new Int8Array(n);
-  const cell = ({ x, z }) => Math.round(x) + 128 + stride * (Math.round(z) + 128);
-  const location = (i) => ({ x: (i % stride) - 128, z: (i >> 8) - 128 });
+  const cell = ({ x, z }) => Math.round(x) - left + stride * (Math.round(z) - top);
+  const location = (i) => ({ x: (i % stride) + left, z: Math.floor(i / stride) + top });
   const walkable = (i) => {
     if (!valid[i]) {
       const { x, z } = location(i);
@@ -81,13 +97,20 @@ export function navigation(layout) {
       }
     }
   }
+  // Only expand as far as the current walker. Keep the frontier so a turn
+  // off the route costs a few more cells instead of a new kilometre search.
+  let pending, cost;
   function mark(goal) {
     steps.fill(0);
+    pending = [];
+    cost = 1;
     const p = nearest(goal);
     if (p === undefined) return;
     steps[p] = 1;
-    const pending = [[], [p]];
-    for (let cost = 1; cost < pending.length; cost++) {
+    pending[cost] = [p];
+  }
+  function reach(point) {
+    for (; cost < pending.length && (!steps[point] || cost < steps[point]); cost++) {
       const cells = pending[cost];
       if (!cells) continue;
       for (const from of cells) {
@@ -111,6 +134,8 @@ export function navigation(layout) {
   function path(point, max = n) {
     const result = [];
     let p = nearest(point);
+    if (p === undefined || !pending) return result;
+    reach(p);
     while (steps[p] > 1 && result.length < max) {
       p += links[p];
       result.push(location(p));
@@ -120,34 +145,77 @@ export function navigation(layout) {
   return { mark, path };
 }
 
+// Soften the one-metre grid on the chart without moving a waypoint into
+// an obstacle. Walking directions still follow the original path.
+function trace(route, layout) {
+  return route
+    .map((p, i) => {
+      const a = route[i - 1],
+        b = route[i + 1];
+      if (a && b) {
+        const x = (a.x + p.x + b.x) / 3,
+          z = (a.z + p.z + b.z) / 3;
+        if (layout.open(x, z)) return x.toFixed(2) + ',' + z.toFixed(2);
+      }
+      return p.x + ',' + p.z;
+    })
+    .join(' ');
+}
+
 function chart(layout) {
   const text = (x, z, name, size = 5, angle = 0) =>
     `<text transform="translate(${x} ${z}) rotate(${angle})" font-size="${size}" paint-order="stroke" stroke="#ecd6a8" stroke-width="1.4" text-anchor="middle" fill="#392817">${name}</text>`;
-  return `<svg x="-127" y="-112" width="248" height="237" viewBox="-127 -112 248 237" role="img" aria-label="Street plan with your position in blue and selected route in red">
- <rect x="-127" y="-112" width="248" height="237" fill="#356071"/>
- ${[23, 12, 5].map((width, i) => `<polyline points="${shore.map(([z, x]) => [x, z]).join(' ')}" fill="none" stroke="#95c6b5" stroke-width="${width}" stroke-linejoin="round" opacity=".3"/>`).join('')}
- <path d="M-127 -160 ${shore.map(([z, x]) => x + ' ' + z).join(' ')} -127 145Z" fill="#c9ba8c" stroke="#7d6240"/>
+  const bank = [],
+    edge = [];
+  for (let z = zMin; z <= Math.ceil(zMax); z += 1) {
+    const v = Math.min(z, zMax);
+    bank.push([coast(v), v]);
+    edge.push([west(v), v]);
+  }
+
+  return `<g role="img" aria-label="Street plan with your position in blue and selected route in red">
+ <polygon points="${bank.concat(edge.reverse()).join(' ')}" fill="url(#meadows)" stroke="#69563a" stroke-width="1.4"/>
+ <defs>
+  <linearGradient id="meadows" gradientTransform="rotate(44 .5 .5)">
+   <stop stop-color="#cfb784"/><stop offset=".32" stop-color="#a5aa70"/><stop offset=".68" stop-color="#afad78"/><stop offset="1" stop-color="#c5ac7e"/>
+  </linearGradient>
+ </defs>
+ <polyline points="${bank.join(' ')}" stroke="#dbd49b" stroke-width="2" stroke-linejoin="round" fill="none"/>
  ${piers.map(([x, z, w, d]) => `<rect x="${x - 1}" y="${z - d / 2}" width="${w + 1}" height="${d}" fill="#8b633e"/>`).join('')}
  ${layout.roads.map(({ width, points }) => `<polyline points="${points.join(' ')}" stroke="#f5e2b8" stroke-width="${width}" stroke-linejoin="round" fill="none"/>`).join('')}
  ${layout.plots.map(({ x, z, w, d, yaw, kind }) => `<rect x="${x - w / 2}" y="${z - d / 2}" width="${w}" height="${d}" transform="rotate(${(-yaw * 180) / Math.PI} ${x} ${z})" fill="${['hall', 'church', 'gate'].includes(kind) ? '#7e3624' : kind === 'warehouse' ? '#565b60' : '#9b7352'}" stroke="#65462d" stroke-width=".47"/>`).join('')}
  ${stalls.map(({ x, z }) => `<circle cx="${x}" cy="${z}" r="1.6" fill="#f8bf40" stroke="#432719" stroke-width=".65"/>`).join('')}
- <polyline id="district-trace" fill="none" stroke="#ab361b" stroke-width="1.6" stroke-linejoin="round"/>
- ${text(34, -101, 'AULON', 8)}${text(-69, 118, 'SOUTH DOCKS', 7)}
+ <g class="town-index">
+ ${[
+   [135, -42, 'Aulon'],
+   [dx - 148, dz + 84, 'South Docks'],
+ ]
+   .map(
+     ([x, z, label]) =>
+       `<g transform="translate(${x} ${z})"><g class="waypoint">${text(0, 0, label, 23)}</g></g>`,
+   )
+   .join('')}
+ ${hamlets.map(({ x, z, name }) => `<g transform="translate(${x - 146} ${z})" class="hamlets"><g class="waypoint">${text(0, 0, name, 19)}</g></g>`).join('')}
+ </g>
+ <g class="towns">${hamlets.map(({ x, z, name }) => `<g transform="translate(${x - 30} ${z - 22})"><g class="waypoint">${text(0, 0, name, 22)}</g></g>`).join('')}</g>
+ <g class="towns">${text(34, -101, 'AULON', 8)}${text(dx - 69, dz + 118, 'SOUTH DOCKS', 7)}</g>
+ <g class="lanes">
  ${text(55, -75, 'Church')}${text(31, -57, 'Hall')}${text(44, -25, 'Gate')}
- ${text(-87, 77, 'Customs')}${text(62, -42, 'Market Street', 4)}
+ ${text(dx - 87, dz + 77, 'Customs')}${text(62, -42, 'Market Street', 4)}
  ${text(5, 24, 'Coast Road', 4, -50)}${text(-35, 3, 'West Road', 4, -17)}
- ${text(-67, 86, 'Freight Road', 4)}${text(99, -50, 'Piers')}${text(-20, 86, 'Deep pier')}
- ${text(-114, -99, 'N', 7)}<path d="M-114 -96l-3 10 3 -2 3 2Z" fill="#3e3623"/>
- <circle id="district-goal" r="3.4" fill="#af301a" stroke="#fff4c8"/>
- <path id="district-you" d="M0 -5 L3.7 4 0 2.5 -3.7 4Z" fill="#004e83" stroke="white" stroke-width=".9"/>
- <rect x="-127" y="-112" width="248" height="237" fill="none" stroke="#72552c" stroke-width="2"/></svg>`;
+ ${text(dx - 67, dz + 86, 'Freight Road', 4)}${text(99, -50, 'Piers')}${text(dx - 20, dz + 86, 'Deep pier')}
+ </g></g>`;
 }
 
 export function districtMenu(layout, player, cam) {
   const pos = (player.root || player).position;
   const doors = layout.plots.map(entrance);
   const destinations = doors.filter((p) => ['hall', 'church', 'gate', 'customs'].includes(p.kind));
-  destinations.push({ x: 98, z: -61, name: 'Aulon pier' }, { x: -22, z: 84, name: 'Deep pier' });
+  destinations.push(
+    { x: 98, z: -61, name: 'Aulon pier' },
+    { x: dx - 22, z: dz + 84, name: 'Deep pier' },
+    ...hamlets,
+  );
   const sellers = {
     30: 'Fruit stand',
     31: 'Bakery',
@@ -215,7 +283,7 @@ export function districtMenu(layout, player, cam) {
     query('h2').textContent = door?.name || 'Aulon & South Docks';
     query('section div').hidden = !map;
     query('p').textContent = map
-      ? 'Choose Streets to see Aulon and South Docks. Blue marks your position. Gold marks traders. Only this district is open for walking.'
+      ? 'Streets shows the full walk between Aulon and South Docks. Choose either town for a closer look. Blue shows your direction, red your route and gold the traders.'
       : notes[door.kind];
     const list = query('nav');
     list.replaceChildren();
@@ -298,15 +366,7 @@ export function districtMenu(layout, player, cam) {
       );
       query('#district-goal').style.display = goal ? '' : 'none';
       if (goal) query('#district-goal').setAttribute('transform', `translate(${goal.x} ${goal.z})`);
-      query('#district-trace').setAttribute(
-        'points',
-        goal
-          ? nav
-              .path(pos)
-              .map((p) => p.x + ',' + p.z)
-              .join(' ')
-          : '',
-      );
+      query('#district-trace').setAttribute('points', goal ? trace(nav.path(pos), layout) : '');
     }
     if (!panel.open) panel.showModal();
     if (map) openAtlas();

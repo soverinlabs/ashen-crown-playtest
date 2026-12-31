@@ -26,6 +26,7 @@ export function harbourShadows(scene, sun, roaming = false) {
   }
   const close = cascade(8, 65, 0.009),
     coast = cascade(150, 240, 0.12);
+  const outerOffset = coast.position.clone();
   const offset = close.position.clone();
   const axis = offset.clone().normalize(),
     right = new T.Vector3().crossVectors(close.up, axis).normalize();
@@ -72,6 +73,12 @@ export function harbourShadows(scene, sun, roaming = false) {
       .addScaledVector(axis, cam.position.dot(axis));
     close.position.copy(close.target.position).add(offset);
     if (roaming) {
+      coast.target.position
+        .copy(right)
+        .multiplyScalar(snap(cam.position, right, texel(coast)))
+        .addScaledVector(up, snap(cam.position, up, texel(coast)))
+        .addScaledVector(axis, cam.position.dot(axis));
+      coast.position.copy(coast.target.position).add(outerOffset);
       sun.target.position
         .copy(right)
         .multiplyScalar(snap(cam.position, right, middle))

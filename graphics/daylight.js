@@ -1,3 +1,4 @@
+import { dx, dz, end } from './corridor.js';
 import * as T from 'three';
 
 // 80 cosine-weighted sky rays per cell. Same footprint as the high resolution
@@ -71,10 +72,14 @@ export function shadeStreet(scene, baked, road, moisture) {
        #include <aomap_fragment>
        vec3 site=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
        vec3 sampleAt=site+(vec4(geometryNormal,0.)*viewMatrix).xyz*.38;
+       vec3 local=site;
+       if(site.z>=${end})local.xz-=vec2(${dx},${dz});
+       sampleAt+=local-site;
        vec3 districtUV=sampleAt/vec3(256.,16.,256.)+vec3(.5,0.,.5);
-       float openness=${floor ? 'texture2D(shelter,site.xz/256.+.5).r' : 'texture(shelter,districtUV).r'};
+       float openness=${floor ? 'texture2D(shelter,local.xz/256.+.5).r' : 'texture(shelter,districtUV).r'};
        openness=mix(openness,1.,smoothstep(.94,1.,districtUV.y));
-       float cover=texture2D(localShade,site.xz/300.+.5).r*(1.-smoothstep(.2,5.,site.y));
+       if(site.z>36. && site.z<${end})openness=1.;
+       float cover=texture2D(localShade,vec2(site.x+.83*site.z+250.,site.z+160.)/vec2(460.,920.)).r*(1.-smoothstep(.2,5.,site.y));
        // The sky survey already accounts for walls. Only add contact
        // occlusion near the ground, leaving lit counters and faces clear.
        cover*=1.-smoothstep(.04,.92,site.y);

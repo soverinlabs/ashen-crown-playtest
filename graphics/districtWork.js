@@ -1,8 +1,61 @@
+import { move, start, end, clusters } from './corridor.js';
 import { workstations } from './rounds.js';
 import { jobs } from './residents/people.mjs';
 
 // Each parcel comes from its sender. It can't be sold, shared or taken out of the player's bag.
+// Only the hands at these workplaces offer local errands. Travellers of
+// the same trade still talk about their journeys.
+export function senderKind(job, z) {
+  if (job === 6) return 'fisher';
+  if (z <= start || z >= end) return;
+  if (job === 0 && Math.abs(z - clusters[0]) < 20) return 'orchard';
+  if (job === 21 && Math.abs(z - clusters[1]) < 20) return 'timber';
+  if (job === 11 && Math.abs(z - clusters[2]) < 20) return 'grain';
+}
+
 const requests = {
+  orchard: [
+    [
+      17,
+      'an apple',
+      'The messenger has a long ride back to Aulon.',
+      'Thanks. I’ll eat it before I leave.',
+    ],
+    [
+      11,
+      'a jug',
+      'The miller’s been filling sacks since sunrise. Take over some water.',
+      'I was about to stop and fetch some. Thank you.',
+    ],
+  ],
+  timber: [
+    [
+      22,
+      'a jug',
+      'The blacksmith needs fresh water at the forge.',
+      'That’s enough to cool the next set of tools.',
+    ],
+    [
+      15,
+      'a loaf',
+      'The guard is watching the timber yard through lunch.',
+      'Thanks. I have to stay until the last cart leaves.',
+    ],
+  ],
+  grain: [
+    [
+      19,
+      'a cup',
+      'The tax collector broke a cup weighing the grain.',
+      'Thank you. I’ll keep this one away from the scales.',
+    ],
+    [
+      0,
+      'a loaf',
+      'The farmer stayed to finish the grain count and missed lunch.',
+      'Just in time. We’re almost done here.',
+    ],
+  ],
   hall: [
     [
       17,
@@ -105,7 +158,16 @@ function createWork() {
     sail: false,
     active: null,
     offer(sender) {
-      const rows = requests[sender.kind];
+      const rural = sender.z > start && sender.z < end;
+      const kind =
+        rural && sender.kind === 'warehouse'
+          ? 'timber'
+          : rural && sender.kind === 'inn'
+            ? sender.z > clusters[2] - 25
+              ? 'grain'
+              : 'timber'
+            : sender.kind;
+      const rows = requests[kind];
       if (!rows || this.active || done.has(sender)) return;
       const key =
         this.seed ^ Math.imul(Math.round(sender.x * 10), 16777619) ^ Math.round(sender.z * 10);
@@ -133,7 +195,8 @@ function createWork() {
       this.coins -= 3;
       this.sail = true;
       this.fitSail?.();
-      if (!this.active) this.guide({ x: -16, z: 84, name: 'Deep pier gangway' });
+      const [x, z] = move(-16, 84);
+      if (!this.active) this.guide({ x, z, name: 'Deep pier gangway' });
       return true;
     },
   };

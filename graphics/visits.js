@@ -1,4 +1,4 @@
-import { workFor } from './districtWork.js';
+import { workFor, senderKind } from './districtWork.js';
 import { dialogue } from './dialogue.js';
 import { browse } from '../src/frontier/flow/counter.ts';
 // Preview trades last for this walk only. One purchase per counter.
@@ -192,9 +192,10 @@ export function visits(player, cast, horses, touch, talk, transfer, seed, distri
           },
         });
       }
-      if (district && target.mode === 'work' && m.job === 6) {
+      const kind = district && target.mode === 'work' && senderKind(m.job, m.root.position.z);
+      if (kind) {
         const offer = work.offer(
-          Object.assign(target, { kind: 'fisher', x: m.root.position.x, z: m.root.position.z }),
+          Object.assign(target, { kind, x: m.root.position.x, z: m.root.position.z }),
         );
         if (offer)
           choices.push({
@@ -208,8 +209,12 @@ export function visits(player, cast, horses, touch, talk, transfer, seed, distri
       if (need) {
         const aid = id === 62;
         const missing = !pack.has(need);
-        const supplier = actors.find((a) => stock.get(a.id) === need);
-        const soldOut = missing && served.has(supplier.id);
+        const distance = ({ root }) =>
+          Math.hypot(root.position.x - player.position.x, root.position.z - player.position.z);
+        const supplier = actors
+          .filter((a) => stock.get(a.id) === need && !served.has(a.id))
+          .sort((a, b) => distance(a) - distance(b))[0];
+        const soldOut = missing && !supplier;
         const gift =
           aid &&
           [...stock].some(([seller, product]) => product === 'a loaf' && !served.has(seller));
@@ -219,11 +224,7 @@ export function visits(player, cast, horses, touch, talk, transfer, seed, distri
           detail: soldOut
             ? 'Already sold out for this visit.'
             : missing
-              ? need === 'a cup'
-                ? 'Find the potter beside the bakery.'
-                : district
-                  ? 'Find the jug seller at South Docks.'
-                  : 'Find the jug seller near the stable.'
+              ? stalls[supplier.id] + ' · ' + Math.round(distance(supplier)) + ' m'
               : gift
                 ? 'Collect a loaf at the bakery for helping.'
                 : undefined,

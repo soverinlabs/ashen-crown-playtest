@@ -27,6 +27,13 @@ def mix(a, b, w):
     return (1-w)*np.asarray(a, "f") + w*np.asarray(b, "f")
 
 
+district = '--district' in sys.argv
+if district:
+    mask = Image.new("L", (3360, 1920))
+    polygon = [(x / 2 + 520 * 3, y / 2 + 399 * 3) for x, y in scene["bank"]]
+    ImageDraw.Draw(mask).polygon(polygon, fill=255)
+    h[np.asarray(mask, dtype=bool)] = -1
+
 land = h > 0
 coast = nd.distance_transform_edt(~land).astype("f")
 h = np.maximum(h, 0)
@@ -72,6 +79,10 @@ for x, z, size in scene["trees"]:
     d.ellipse((u-2*r, v-r, u, v+r), (21, 34, 30, 115))
     d.ellipse((u-r, v-r, u+r, v+r), (43, 101-size, 62, 162))
 
+
+if district:
+    im.crop((520 * 6, 399 * 6, 638 * 6, 522 * 6)).save(sys.stdout.buffer, format="PNG")
+    sys.exit(0)
 
 # Draw the actual model from above once per style. Rotate in world space before downsampling.
 def overhead(model):

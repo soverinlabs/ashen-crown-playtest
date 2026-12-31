@@ -1,3 +1,5 @@
+import { countryRoads, move } from './corridor.js';
+
 // Each stall faces a specific side of the street, independent of world origin.
 // id, work animation, x, z, facing, awning width, optional stock owner
 export const stalls = [
@@ -33,12 +35,15 @@ export const stalls = [
   [309, 11, 48.1, -4.1, -1, 3.65, 34],
   [311, 10, -69, -6.6, 1, 3.8, 30],
   [312, 12, -83.1, 4.4, 1, 3.3, 31],
-].map(([id, job, x, z, side, width, stock = id]) => ({ id, job, x, z, side, width, stock }));
+].map(([id, job, x, z, side, width, stock = id]) => {
+  [x, z] = move(x, z);
+  return { id, job, x, z, side, width, stock };
+});
 
 export const tethers = [
   [51, -49],
   [-69, 88],
-];
+].map(([x, z]) => move(x, z));
 
 // Opposite ends of each trip are a workplace and a delivery or watch point.
 // Each person follows their own clock. Never route through a newly placed obstacle.
@@ -79,13 +84,13 @@ export const paths = [
   // Traders between the city and the docks
   [39, 40, -19, 24, -19, 1],
   [74, 22, -8, 16, 12, 1],
-  [0, 2, 22, -12, 39, -1],
+  [0, 2, 22, -8.7, 35, -1],
   [46, -14, 41, -25, 50, -1],
   [35, -27, 51, -43, 59, 1],
   [70, 5, -6, 20, -6, 1],
   [72, -21, 5, -28, 8, -1],
   [1, -54, 17.6, -35, 29.4, -1],
-  [40, -56, 18, -73, 43, 1],
+  [40, -56, 18, -67.56, 35, 1],
   [44, -74, 45, -78, 67, -1],
   [47, -6, -22, 8, -22, 1],
   [73, -65, -103, -49, -72, 1],
@@ -119,7 +124,7 @@ export const paths = [
   [106, 27, -7, 41, -17, -1, 'carry'],
   [126, 17.3, 12, 23.4, -5, 1],
   [109, 16, 13, 4, 21, 1, 'carry'],
-  [121, -12, 40.3, 3, 22.5, -1],
+  [121, -7.53, 35, 3, 22.5, -1],
   [77, -44, 58.5, -27, 50, -1, 'carry'],
   // Farm lanes and the western approaches
   [75, -54, 16, -29, 7, -1, 'carry'],
@@ -195,8 +200,8 @@ export const paths = [
   [179, 25.5, -2.9, 19.7, 8, -1],
   [183, 14.2, 11.7, 2.1, 19.7, 1],
   [95, 5.3, 22, 17.8, 13.9, -1, 'carry'],
-  [196, -1.3, 24.5, -13.8, 38.2, -1],
-  [189, -10.4, 40.6, 3.6, 23.9, 1],
+  [196, -1.3, 24.5, -10.88, 35, -1],
+  [189, -5.71, 35, 3.6, 23.9, 1],
   [94, -13.1, 42, -25.1, 52, 1, 'carry'],
   [208, -24.7, 47.8, -18.5, 42.8, -1],
   [191, -32.1, 56.8, -43.1, 62.4, -1],
@@ -227,13 +232,13 @@ export const paths = [
   [211, -89, 111, -67, 111, -1],
   [216, -52, 45.9, -37.4, 45.9, 1],
   [222, -79.2, 67.6, -79.2, 46.3, -1],
-  [194, -55.7, 15.8, -76, 43.5, 1],
-  [223, -34.2, 30.5, -14.8, 40.3, 1],
+  [194, -55.7, 15.8, -69.77, 35, 1],
+  [223, -34.2, 30.5, -25.29, 35, 1],
   [193, -54.6, 18.7, -20.7, 8, -1],
   [224, -16.1, -27.4, -5.3, -21.1, -1],
   [202, -2, -23.1, 12, -23.1, 1],
   [203, 11.9, -29.5, 11.9, -7.5, -1],
-];
+].map(([id, x, z, u, v, ...job]) => [id, ...move(x, z), ...move(u, v), ...job]);
 
 // These east–west routes end beside matching loading stands to the south.
 export const deliveries = new Set([10, 85, 97, 111]);
@@ -318,7 +323,28 @@ export const workstations = [
   [370, -19.6, 85.78, 0, 5],
   [371, 25.4, 19.3, 0.5, 1],
   [373, -47.3, 107.8, -0.375, 13],
+].map(([id, x, z, ...station]) => [id, ...move(x, z), ...station]);
+
+// Work on opposite sides of each crossing. Keep centres and doorways open.
+const farmWork = [
+  // Orchard, saw yard, grain buyers by the vineyards.
+  [601, 10, 30, 3.8, [0, 14, 11, 17]],
+  [606, 12, 31, 3.3, [21, 22, 15, 8]],
+  [613, 11, 34, 3.65, [11, 19, 13, 0]],
 ];
+for (const [i, [id, job, stock, width, roles]] of farmWork.entries()) {
+  const [, [x, z]] = countryRoads[i + 2].points;
+  stalls.push({ id, job, x: x + 9, z: z + 6, side: -1, width, stock });
+  const spots = [
+    [-8, -5, 0],
+    [15, -6, 0],
+    [-15, i === 2 ? 10 : 5, 0.5],
+    [4, -5, 0],
+  ];
+  for (const [j, [a, b, turn]] of spots.entries()) {
+    workstations.push([id + j + 1, x + a, z + b, turn, roles[j]]);
+  }
+}
 
 // Goods sit along the sides of the landing. Reserve their actual footprints
 // before planting or indexing so the approaches stay open.
@@ -347,7 +373,7 @@ export const landings = [
   [89.69, -52.06, 0.9, true],
   [88.32, -59.56, 0.95, true],
   [89.16, -59.61, 0.98, true],
-];
+].map(([x, z, ...goods]) => [...move(x, z), ...goods]);
 const reserved = new WeakSet();
 export function reserve(layout) {
   if (reserved.has(layout)) return;

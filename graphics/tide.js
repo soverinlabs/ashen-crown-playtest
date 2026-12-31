@@ -1,3 +1,4 @@
+import { dx as portX, dz as portZ } from './corridor.js';
 import { coast } from './region.js';
 import { DataTexture, RGFormat, LinearFilter, LinearMipmapLinearFilter } from 'three';
 
@@ -38,11 +39,14 @@ function waterline(scene, level, regional) {
         for (let m = 0; m <= steps; m++) {
           const X = x + (dx * m) / steps,
             Z = z + (dz * m) / steps;
+          const port = regional && group.position.z + Z * cos - X * sin > 600;
           const col = Math.floor(
-            (group.position.x + (regional ? 128 : 0) + X * cos + Z * sin) * scale,
+            (group.position.x - (port ? portX : 0) + (regional ? 128 : 0) + X * cos + Z * sin) *
+              scale,
           );
           const row = Math.floor(
-            (group.position.z + (regional ? 128 : 14) + Z * cos - X * sin) * scale,
+            (group.position.z - (port ? portZ : 0) + (regional ? 128 : 14) + Z * cos - X * sin) *
+              scale,
           );
           if (col >= 0 && col < n && row >= 0 && row < n) pixels[row * n + col] = 0;
         }
@@ -139,7 +143,7 @@ export function tide(sea, regional = false) {
     vec2 q = worldPosition.xz;
     vec3 V = normalize(eye-worldPosition.xyz);
     float rangeM = length(eye-worldPosition.xyz);
-    vec2 uv = ${regional ? 'q/256.+.5' : '(q+vec2(0.,14.))/64.'};
+    vec2 uv = ${regional ? `(q-(q.y>600.?vec2(${portX},${portZ}):vec2(0.)))/256.+.5` : '(q+vec2(0.,14.))/64.'};
     vec2 distances = texture2D(shoreMap,uv).rg * (255./${regional ? '24.' : '48.'});
     distances = mix(distances,vec2(5.31),smoothstep(.49,.5,max(abs(uv.x-.5),abs(uv.y-.5))));
     float coast = distances.x;

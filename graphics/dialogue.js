@@ -1,4 +1,5 @@
-import { wetWork } from './districtVoices.js';
+import { start, end, clusters } from './corridor.js';
+import { wetWork, farmVoices } from './districtVoices.js';
 import { voices } from './voices.js';
 
 // Dialogue is authored with blader/humanizer v5.0.2. Pick complete exchanges
@@ -89,6 +90,12 @@ export function dialogue(seed, district) {
       memory.delete(id);
       return exchange;
     }
+    const rural = district && context.z > start && context.z < end;
+    if (rural && context.mode === 'work') {
+      const location = clusters.findIndex((z) => Math.abs(z - context.z) < 20);
+      const local = farmVoices[location]?.[context.job];
+      if (local) return [local[0], pick(local.slice(1))];
+    }
     if (district && context.mode === 'carry') {
       if (context.grip === 0)
         return [
@@ -98,8 +105,13 @@ export function dialogue(seed, district) {
             'I need a moment to rest my hands before I lift it again.',
           ]),
         ];
-      const route =
-        context.z > 42
+      const route = rural
+        ? context.job === 21
+          ? 'Mind the corners. These tools need to get back to the timber yard.'
+          : context.job === 10
+            ? 'Careful with the box. The fruit bruises on the bends.'
+            : 'I can manage. The road levels out at the next crossing.'
+        : context.z > 42
           ? 'I keep to the warehouse side. There’s less traffic there.'
           : context.z < -18
             ? 'I take the side streets to avoid the market crowd.'

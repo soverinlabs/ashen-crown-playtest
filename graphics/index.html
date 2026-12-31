@@ -182,6 +182,10 @@
       #atlas .pin {
         transform: scale(var(--pin-size, 1));
       }
+      #atlas .waypoint {
+        transform: scale(var(--waypoint));
+      }
+      #atlas .town-index text,
       #atlas .places text {
         fill: #fff3d2;
         text-anchor: middle;
@@ -190,6 +194,15 @@
         stroke: #112226;
         stroke-width: 4;
         stroke-linejoin: round;
+      }
+      #atlas .town-index text {
+        text-anchor: end;
+      }
+      #atlas .town-index > g:first-child text {
+        text-anchor: start;
+      }
+      #atlas .town-index .hamlets text {
+        font-size: 17px;
       }
       #atlas .detail,
       #atlas .districts text {
@@ -205,9 +218,12 @@
       #atlas:not(.close) .detail,
       #atlas:not(.district-view) .districts,
       #atlas.close .waters,
-      #atlas:not(.street-view) #street-sheet,
+      #atlas:not(.close-up) .towns,
+      #atlas:not(.rural-labels) .hamlets,
+      #atlas:not(.street-labels) .lanes,
+      #atlas:not(.street-view) .town-index,
+      #atlas.close-up .town-index,
       #atlas.street-view .local-pin,
-      #atlas.street-view #atlas-player,
       #atlas.unlabelled .places,
       #atlas.unlabelled .waters,
       #atlas.unlabelled #street-sheet text {
