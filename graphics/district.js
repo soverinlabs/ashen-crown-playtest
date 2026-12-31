@@ -1,3 +1,4 @@
+import { workFor } from './districtWork.js';
 import { clotheslines } from './lines.js';
 import { reserve } from './rounds.js';
 import { citizens } from './citizens.js';
@@ -21,7 +22,7 @@ export async function district(
 ) {
   reserve(layout);
   const surface = ground(scene, mats, layout, moisture, baked.relief);
-  const ships = port(scene, mats, cargo, wave, quays(layout));
+  const ships = port(scene, mats, cargo, wave, quays(layout, workFor(player.root)));
   const city = blocks(scene, mats, cargo, layout.plots);
   const breeze = clotheslines(scene, layout.plots);
   const trees = landscape(scene, mats, cargo, layout);

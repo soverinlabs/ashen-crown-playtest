@@ -12,12 +12,19 @@ export async function loadCargo(scene, capacity = 32) {
       const size = g.boundingBox.getSize(new T.Vector3());
       const center = g.boundingBox.getCenter(new T.Vector3());
       g.translate(-center.x, -g.boundingBox.min.y, -center.z);
-      const batch = new T.InstancedMesh(g, material, capacity);
-      batch.name = name;
-      batch.count = 0;
-      batch.castShadow = batch.receiveShadow = true;
-      scene.add(batch);
+      const batches = new Map();
       return (x, y, z, w, h, d, yaw) => {
+        // Keep distant cargo out of street and shadow draws.
+        const key = capacity > 32 ? Math.floor(x / 32) + ',' + Math.floor(z / 32) : 0;
+        let batch = batches.get(key);
+        if (!batch) {
+          batch = new T.InstancedMesh(g, material, capacity);
+          batch.name = name;
+          batch.count = 0;
+          batch.castShadow = batch.receiveShadow = true;
+          batches.set(key, batch);
+          scene.add(batch);
+        }
         if (y === 0) footprints.push([x, z, w, d, yaw]);
         const m = new T.Matrix4().makeRotationY(yaw);
         m.scale(new T.Vector3(w / size.x, h / size.y, d / size.z));

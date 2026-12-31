@@ -4,7 +4,7 @@ import * as T from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createMotion } from '../motion/motion.js';
-import { cloth } from '../cloth.js';
+import { fittedCloth } from './fittedCloth.js';
 import { people } from './people.mjs';
 
 import { dress } from './dress.js';
@@ -50,7 +50,7 @@ export async function make(id, job = people[id].job, withWork = true) {
     skew: 0.007 + 0.008 * phase,
   };
   const motion = await createMotion(actor, shape, { ...person, gait });
-  const clothPose = cloth(actor, shape);
+  const clothPose = fittedCloth(actor, shape);
   const work = withWork ? await (await import('./work.js')).createWork(actor, id, base, job) : null;
   root.scale.set(width * scale, scale, scale);
   const distance = (t) => motion.distanceAt(Math.max(0, t - 7) * 1.25 + 1.3, 'demo');

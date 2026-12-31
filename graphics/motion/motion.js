@@ -497,14 +497,23 @@ export async function createMotion(actor, name = 'Iria', resident) {
           .fromArray(race, j + 6)
           .multiplyScalar(thigh)
           .addScaledVector(V().fromArray(race, j + 9), shin);
-        const angle = race[j + 12];
+        // Mara runs in an ankle-length gown. Hold the same planted foot and
+        // cadence but tuck the boot under her body during recovery.
+        const gown = name === 'Mara' ? smooth(0.19, 0.39, f) * smooth(0.95, 0.71, f) : 0;
+        const angle = race[j + 12] * (1 - 0.48 * gown);
         const radius = P[foot].y - bottom;
         const roll =
           (angle > 0 ? gait.toe : -gait.heel) * sin(angle) + radius * (Math.cos(angle) - 1);
-        const support =
-          smooth(-0.08, 0.04, f > 0.8 ? f - 1 : f) * smooth(0.27, 0.17, f > 0.8 ? f - 1 : f);
-        const stance = (0.11 - f) * stepLength + radius * sin(angle);
-        const flight = max(roll, ((race[j + 13] - 0.17) * (thigh + shin)) / 0.8);
+        // Both the support weight and the planted ankle must refer to the
+        // approaching footfall when contact begins before the cycle wraps.
+        const footfall = f > 0.8 ? f - 1 : f;
+        const support = smooth(-0.08, 0.04, footfall) * smooth(0.27, 0.17, footfall);
+        const stance = (0.11 - footfall) * stepLength + radius * sin(angle);
+        const flight = max(
+          roll,
+          (((race[j + 13] - 0.17) * (thigh + shin)) / 0.8) * (1 - 0.72 * gown),
+        );
+        legOffset.z *= 1 - 0.46 * gown;
         h += run * (flight + (roll - flight) * support - h);
         z += run * (legOffset.z + (stance - legOffset.z) * support - z);
         lateral += run * (s * (P[hip].x + legOffset.x) - lateral);

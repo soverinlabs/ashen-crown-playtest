@@ -1,3 +1,4 @@
+import { workFor, workplaces } from './districtWork.js';
 import { atlas, bindAtlas } from './districtAtlas.js';
 import { stalls } from './rounds.js';
 import { doorOffset } from './blocks.js';
@@ -27,7 +28,7 @@ const notes = {
   store: 'This shop fronts the local trading streets. Choose a stall to visit its seller.',
 };
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-function entrance(p) {
+export function entrance(p) {
   const s = Math.sin(p.yaw),
     c = Math.cos(p.yaw),
     u = doorOffset(p),
@@ -38,7 +39,7 @@ function entrance(p) {
 
 // Flood only once per destination. Follow the gradient from the current
 // position, so taking a different lane never requires reselecting the route.
-function navigation(layout) {
+export function navigation(layout) {
   const stride = 256,
     n = stride * stride,
     steps = new Int32Array(n),
@@ -163,6 +164,13 @@ export function districtMenu(layout, player, cam) {
     name: sellers[id] ?? sellers[stock],
   }));
   const nav = navigation(layout);
+  const work = workFor(player.root || player);
+  work.nearest = workplaces(layout);
+  work.guide = (point) => {
+    goal = point;
+    nav.mark(point);
+    if (panel.open) panel.close();
+  };
   const button = document.querySelector('#site'),
     npcGuide = document.querySelector('#guide');
   document.body.insertAdjacentHTML(
@@ -198,6 +206,9 @@ export function districtMenu(layout, player, cam) {
     goal = null;
     guide.hidden = true;
   }
+  work.arrived = (recipient) => {
+    if (goal === recipient) stop();
+  };
   function show(door) {
     if (document.querySelector('dialog[open]') && !panel.open) return;
     const map = !door;
@@ -214,9 +225,48 @@ export function districtMenu(layout, player, cam) {
       b.onclick = cb;
       list.appendChild(b);
     }
+    const info = query('p');
+    const offer = door && work.offer(door);
+    query('aside b').textContent =
+      offer || work.active ? 'Local work & directions' : 'Walking directions';
+    if (offer) {
+      info.textContent = offer.reason + ' We’ll supply the goods and pay 1 gold on delivery.';
+      option(
+        'Take ' +
+          offer.item +
+          ' to the ' +
+          offer.goal.name.toLowerCase() +
+          ' · ' +
+          Math.round(distance(pos, offer.goal)) +
+          ' m',
+        () => work.take(offer),
+      );
+    }
+    if (work.active) {
+      const { item, goal: recipient } = work.active;
+      info.textContent +=
+        ' Deliver ' + item + ' to the ' + recipient.name.toLowerCase() + ' for 1 gold.';
+      option('Resume delivery', () => work.guide(recipient));
+      option('Cancel delivery', () => {
+        if (goal === recipient) stop();
+        work.active = null;
+        show(door);
+      });
+    }
+    if (['warehouse', 'customs'].includes(door?.kind)) {
+      for (const [job, label] of [
+        [7, work.sail ? 'Shipwright' : 'Shipwright · Sail for 3 gold'],
+        [6, 'Fisher · Local work'],
+      ]) {
+        const worker = work.nearest(door, job);
+        if (worker) option(label, () => work.guide(worker));
+      }
+    }
     let choices = destinations;
     if (door?.kind === 'store')
-      choices = [...counters].sort((a, b) => distance(a, door) - distance(b, door));
+      choices = [...counters]
+        .sort((a, b) => distance(a, door) - distance(b, door))
+        .filter((p, i, all) => all.findIndex((a) => a.name === p.name) === i);
     else if (door) {
       const kinds = {
         home: ['inn', 'store'],
@@ -234,12 +284,7 @@ export function districtMenu(layout, player, cam) {
         .filter(Boolean);
       choices = [...new Set([...nearest, ...destinations])].filter((p) => p !== door).slice(0, 5);
     }
-    for (const p of choices)
-      option(p.name, () => {
-        goal = p;
-        nav.mark(p);
-        panel.close();
-      });
+    for (const p of choices) option(p.name, () => work.guide(p));
     if (!map) option('Street map', () => show(null));
     if (goal)
       option('Clear route', () => {
@@ -310,16 +355,20 @@ export function districtMenu(layout, player, cam) {
     }
     if (!goal) return;
     const d = distance(pos, goal);
-    if (d < 1.72) return stop();
-    const path = nav.path(pos, 4);
-    const next = path.at(-1) || goal;
+    const withinReach = goal.worker && distance(pos, goal.worker) <= 2.02;
+    if (!goal.worker && d < 1.72) return stop();
+    if (withinReach && goal !== work.active?.goal && !document.querySelector('#action').hidden)
+      return stop();
+    const next = withinReach ? goal.worker : nav.path(pos, 4).at(-1) || goal;
     const angle = Math.atan2(next.x - pos.x, pos.z - next.z) + cam.rotation.y;
-    if (guide.hidden) {
+    if (guide.hidden || !guide.firstElementChild) {
       guide.hidden = false;
       guide.innerHTML = '<span>↑</span> <b></b> ×';
     }
     guide.firstElementChild.style.transform = 'rotate(' + angle + 'rad)';
-    const label = goal.name + ' · ' + Math.round(d) + ' m';
+    const label = withinReach
+      ? 'Face the ' + goal.name.toLowerCase()
+      : goal.name + ' · ' + Math.round(d) + ' m';
     if (guide.lastElementChild.textContent !== label) guide.lastElementChild.textContent = label;
   }
   update.paused = () => panel.open;

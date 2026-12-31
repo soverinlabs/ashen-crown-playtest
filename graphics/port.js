@@ -313,7 +313,8 @@ export function port(
     seed = savedSeed;
   }
   const boats = [];
-  function vessel(x, z, L, W, angle, big, canvas) {
+  function vessel(x, z, L, W, angle, big, canvas, moored = false, outfit) {
+    let addCanvas;
     const N = canvas ? 22 : big ? 32 : 18,
       rows = canvas ? 10 : big ? 16 : 6;
     const width = (t) =>
@@ -414,6 +415,7 @@ export function port(
             5,
           );
         }
+        if (moored && k === -1 && Math.abs(((t + u - 1) * L) / 2) < 0.96) continue;
         if (big && t > 0.08 && u < 0.94) {
           const a = point(t, 1, k),
             b = point(u, 1, k);
@@ -568,6 +570,8 @@ export function port(
           rope(sail((k + 1) / 2, 1), [k * 1.74, 2.48, z + 1.87], 0.016);
         }
       }
+      // Batch the purchased lower sail separately, with the same stitched cloth and rigging.
+      if (outfit) addCanvas = () => yard(1.46, 7.35, 3.52, 2.7, false);
       for (const [Z, H, span] of [
         [-3.29, 11.94, 3.57],
         [1.56, 14.28, 4.14],
@@ -644,10 +648,19 @@ export function port(
       seal.name = 'Dry bilge';
       boat.add(seal);
     }
+    if (addCanvas) {
+      addCanvas();
+      const canvas = finish('Deep pier lower sail');
+      boat.add(canvas);
+      canvas.visible = false;
+      outfit.fitSail = () => {
+        canvas.visible = true;
+      };
+    }
     boat.position.set(x, -1.2, z);
     boat.rotation.order = 'YXZ';
     boat.rotation.y = angle;
-    boats.push({ boat, x, z, L, W, angle });
+    if (!moored) boats.push({ boat, x, z, L, W, angle });
     return boat;
   }
   if (region) {

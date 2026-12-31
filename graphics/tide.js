@@ -1,3 +1,4 @@
+import { coast } from './region.js';
 import { DataTexture, RGFormat, LinearFilter, LinearMipmapLinearFilter } from 'three';
 
 // Slice the actual indexed port batches at mean water level. The stone faces,
@@ -104,7 +105,7 @@ export function tide(sea, regional = false) {
   const mirror = sea.onBeforeRender;
   sea.onBeforeRender = function (renderer, scene, camera) {
     m.uniforms.shoreMap.value = waterline(scene, sea.position.y, regional);
-    sea.onBeforeRender = mirror;
+    sea.onBeforeRender = regional ? reflectWhenVisible(sea, mirror) : mirror;
     mirror.call(this, renderer, scene, camera);
   };
   m.fragmentShader =
@@ -201,4 +202,51 @@ export function tide(sea, regional = false) {
     outgoingLight += vec3(.38,.43,.41)*foam*(.42+.58*light)*(1.-smoothstep(15.,44.,rangeM));
     ` +
     m.fragmentShader.slice(output);
+}
+
+// Water draws after the solid street. Test the real waves against its depth
+// buffer without waiting for the GPU. Keep drawing the water so it can
+// become visible again. Only the second scene render is conditional.
+function reflectWhenVisible(sea, mirror) {
+  let query,
+    pending = false,
+    measuring = false,
+    visible = true;
+  let lastPosition, lastRotation;
+  sea.onAfterRender = (renderer) => {
+    if (!measuring) return;
+    const gl = renderer.getContext();
+    gl.endQuery(gl.ANY_SAMPLES_PASSED);
+    measuring = false;
+    pending = true;
+  };
+  return function (renderer, scene, camera) {
+    const gl = renderer.getContext();
+    if (!query || !gl.isQuery(query)) {
+      query = gl.createQuery();
+      pending = false;
+      visible = true;
+      lastPosition = camera.position.clone();
+      lastRotation = camera.quaternion.clone();
+    }
+    if (pending && gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) {
+      visible = gl.getQueryParameter(query, gl.QUERY_RESULT);
+      pending = false;
+    }
+    const p = camera.position;
+    if (
+      visible ||
+      p.x > coast(p.z) - 24 ||
+      p.distanceToSquared(lastPosition) > 1 ||
+      Math.abs(camera.quaternion.dot(lastRotation)) < 0.999
+    ) {
+      mirror.call(this, renderer, scene, camera);
+    }
+    lastPosition.copy(p);
+    lastRotation.copy(camera.quaternion);
+    if (query && !pending) {
+      gl.beginQuery(gl.ANY_SAMPLES_PASSED, query);
+      measuring = true;
+    }
+  };
 }

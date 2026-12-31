@@ -610,7 +610,21 @@ export function market(scene, materials, cargo, locations) {
       for (const i of [-2, -1, 1, 2])
         hamper(1.67, 0.88, Math.sign(i) * (0.815 + 0.56 * (Math.abs(i) - 1)), (i + 4 + stock) % 4);
     if (site) {
-      cask(0.44, w / 2 + 0.29, 0.72);
+      // Keep side displays inside the reserved strip, clear of the counter approach.
+      const edge = w / 2 + 0.26;
+      cask(0.44, edge, 0.72);
+      if (stock === 0) {
+        cask(1.06, edge, 0.78);
+        hamper(1.06, 0.78, edge, site.id % 4);
+        herbs(1.7, edge);
+      } else if (stock === 2) {
+        herbs(1.06, edge);
+        if (site.id % 2) herbs(1.68, edge);
+      } else {
+        sack(1.04, edge, 0.67, 0.208, 0xc59e66);
+        if (stock === 3) sack(1.61, edge, 0.81, 0.231, 0xb38b52);
+        else herbs(1.67, edge);
+      }
       // Cull detailed displays independently across the two markets.
       flush();
     }

@@ -1,4 +1,6 @@
+import { gangways, berths } from './boarding.js';
 import * as T from 'three';
+import { doorOffset } from './blocks.js';
 import { shore, piers } from './region.js';
 
 // Two road masks share the survey coordinates with the pocket map. Ground
@@ -47,6 +49,14 @@ export function plan(layout, shade = false) {
       g.shadowBlur = 3;
     } else if ((p.z < -26 && p.x > 0) || (p.z >= 60 && p.x > -95)) g.fillStyle = '#f00';
     g.fillRect(-p.w * 0.5, -p.d * 0.5, p.w, p.d);
+    if (!shade) {
+      // Hardstanding for foot traffic. Leave the back yards and farm tracks unpaved.
+      const shop = ['store', 'warehouse', 'inn'].includes(p.kind);
+      g.fillStyle = '#f00';
+      if (shop) g.fillRect(-p.w / 2, p.d / 2 - 0.5, p.w, 2.15);
+      const width = p.kind === 'warehouse' ? 3 : 1.8;
+      g.fillRect(doorOffset(p) - width / 2, p.d / 2 - 0.5, width, shop ? 3.1 : 2.2);
+    }
     g.restore();
   }
   if (!shade) {
@@ -118,7 +128,11 @@ export async function ground(scene, mats, layout, moisture, relief) {
  vec3 bed=texture2D(earth,tex).rgb;
  vec2 wear=texture2D(pasture,tex*.24).rg;
  vec3 lanes=texture2D(track,q/300.+.5+(bed.rg-.18)*.005+(wear-.17)*.008).rgb;
- float paved=smoothstep(.05,.92,lanes.r);
+ // Broken stone edges and exposed paving beneath worn town roads.
+ float cobbles = n(q*.81)*.56 + n(q*4.)*.27 + n(q*16.)*.17;
+ float paved=smoothstep(.05,.92,lanes.r+.33*(cobbles-.5));
+ float worn=smoothstep(.46,.66,cobbles+.08*lanes.b);
+ paved=max(paved, smoothstep(.45,.96,lanes.g)*worn*.92);
  float path=smoothstep(.06,.94,lanes.g);
  float tint=texture2D(pasture,tex*.123).r;
  vec3 grass=texture2D(pasture,tex*.83).rgb*vec3(.59,.94,.53)*(.46+2.*tint);
@@ -143,8 +157,10 @@ export async function ground(scene, mats, layout, moisture, relief) {
  vec3 stones=textureGrad(map,st,gx,gy).rgb;
  float grit=n(q*.67)*.52+n(q*3.)*.30+n(q*15.)*.18;
  float rut=smoothstep(.01,.17,lanes.b);
- float pool=wet*smoothstep(.64,.75,grit+wet*.135+rut*.09-crown*.095)*max(paved,path*.4);
- float damp=(.42+.58*wet)*smoothstep(.33,.7,grit+wet*.15+rut*.15);
+ float grainWeight=1.-smoothstep(.003,.011,length(fwidth(q)));
+ stones*=1.+(n(q*114.)-.5)*grainWeight*.29;
+ float pool=smoothstep(.64,.75,grit+wet*.135+rut*.09-crown*.095)*max(paved,path*.4*wet);
+ float damp=smoothstep(.33,.7,grit+wet*.15+rut*.15);
  stones*=mix(vec3(.30,.245,.19),vec3(.83,.86,.89),smoothstep(.09,.44,crown));
  stones*=mix(vec3(1.),vec3(.50,.57,.64),pool);
  stones*=mix(vec3(.77,.78,.76),vec3(.26,.25,.207),damp);
@@ -156,7 +172,7 @@ export async function ground(scene, mats, layout, moisture, relief) {
           '#include <roughnessmap_fragment>',
           `
  #include <roughnessmap_fragment>
- roughnessFactor=mix(mix(.94-.12*wet,mix(.86,.49,damp),paved),.19,pool);
+ roughnessFactor=mix(mix(.94-.12*wet,mix(.84,.38,damp),paved),.19,pool);
  `,
         )
         .replace(
@@ -186,8 +202,24 @@ export async function ground(scene, mats, layout, moisture, relief) {
   plane.receiveShadow = true;
   scene.add(plane);
 }
-export function quays(layout) {
-  return ({ vessel, box, bar, pole, stone, wood, iron, coil, finish, crate, cask, quad }) => {
+export function quays(layout, work) {
+  return ({
+    vessel,
+    box,
+    bar,
+    pole,
+    stone,
+    wood,
+    iron,
+    coil,
+    rope,
+    hemp,
+    flat,
+    finish,
+    crate,
+    cask,
+    quad,
+  }) => {
     const obstacle = (x, z, w, d) => layout.obstacles.push({ x, z, w, d, yaw: 0 });
     for (let i = 1; i < shore.length; i++) {
       const [z, x] = shore[i],
@@ -195,6 +227,39 @@ export function quays(layout) {
       const n = Math.ceil(Math.hypot(z - u, x - v) / 1.5);
       for (let j = 0; j < n; j++) {
         const pt = (k, y) => [v + ((x - v) * k) / n, y, u + ((z - u) * k) / n];
+        // Cap the retaining wall with individual worn coping stones.
+        const len = Math.hypot(z - u, x - v);
+        const edge = (k, offset, height) => {
+          const [a, , b] = pt(k, height);
+          return [a + (offset * (z - u)) / len, height, b - (offset * (x - v)) / len];
+        };
+        const h = 0.028 + 0.009 * Math.sin(j * 21 + i);
+        const tint = [0xad9982, 0xb8a78c, 0x9a917c, 0xa39985][(j + i) % 4];
+        const a = edge(j + 0.008, -0.33, h),
+          b = edge(j + 0.992, -0.33, h);
+        const c = edge(j + 0.992, 0.084, h),
+          d = edge(j + 0.008, 0.084, h);
+        quad(stone, tint, a, b, c, d, len / n, 0.42);
+        quad(
+          stone,
+          tint,
+          d,
+          c,
+          edge(j + 0.992, 0.084, -0.17),
+          edge(j + 0.008, 0.084, -0.17),
+          len / n,
+          0.2,
+        );
+        quad(
+          stone,
+          tint,
+          b,
+          a,
+          edge(j + 0.008, -0.33, -0.01),
+          edge(j + 0.992, -0.33, -0.01),
+          len / n,
+          0.05,
+        );
         for (let r = 0; r < 4; r++)
           quad(
             stone,
@@ -207,6 +272,25 @@ export function quays(layout) {
             0.55,
           );
       }
+    }
+    // Mooring posts project out over water, clear of the walking edge.
+    for (const [z, span] of [
+      [-66, 6],
+      [-49, 7],
+      [-11, 4],
+      [6, 5],
+      [16, 4],
+      [33, 3],
+    ]) {
+      const post = (s) => [layout.coast(s) + 0.18, 0.33, s];
+      pole(layout.coast(z) + 0.18, z, 0.66);
+      pole(layout.coast(z + span) + 0.18, z + span, 0.61);
+      const point = (t) => {
+        const [x, y, s] = post(z + t * span);
+        return [x, y - 0.29 * Math.sin(t * Math.PI), s];
+      };
+      for (let j = 0; j < 14; j++) rope(point(j / 14), point((j + 1) / 14), 0.031, hemp);
+      coil(layout.coast(z) - 0.7, z);
     }
     for (const [x, z, w, d] of piers) {
       const planks = w * 4;
@@ -221,7 +305,7 @@ export function quays(layout) {
         const a = z + sign * (d / 2 - 0.14);
         box(x + w / 2, -0.21, a, w, 0.23, 0.18);
         for (let k = 0; k <= 4; k++) {
-          const b = x + 0.22 + (k * (w - 0.44)) / 4;
+          const b = z === 69 && sign === 1 && k === 2 ? -28.4 : x + 0.22 + (k * (w - 0.44)) / 4;
           pole(b, a, 0.55);
           obstacle(b, a, 0.26, 0.26);
           if (k) bar([b, -0.32, a], [b - (w - 0.44) / 4, -1.28, a], 0.082, 0x70533a, wood, 5);
@@ -246,15 +330,37 @@ export function quays(layout) {
       bar([a, 3.6, b + 0.7], [a, 4, b - 2.1], 0.118, 0xc29973, wood, 6);
       bar([a, 2, b], [a, 3.8, b - 1.4], 0.086, 0xab886a, wood, 5);
       bar([a - 0.1, 4, b - 2], [a + 0.1, 4, b - 2], 0.164, iron, wood, 12);
-      bar([a, 4, b - 2], [a, 0.84, b - 2], 0.025, 0x352419, wood);
+      // The waterfront winch and sling, rotated to hoist over the side of the pier.
+      const hook = b - 2;
+      for (const h of [0.18, 1.29, 3.18, 3.76]) box(a, h, b, 0.34, 0.12, 0.34, iron, flat);
+      bar([a - 0.61, 1.2, b], [a + 0.61, 1.2, b], 0.15, hemp, flat, 12);
+      for (const side of [-1, 1]) {
+        const end = a + side * 0.56;
+        bar([end - 0.05, 1.2, b], [end + 0.05, 1.2, b], 0.27, iron, wood, 14);
+        rope([a + side * 0.08, 4, hook], [a, 2.08, hook], 0.025, hemp);
+      }
+      rope([a + 0.32, 1.2, b], [a + 0.12, 4.1, b], 0.024, hemp);
+      rope([a + 0.12, 4.1, b], [a, 4.1, hook], 0.024, hemp);
+      bar([a, 1.86, hook], [a, 2.16, hook], 0.104, iron, wood);
+      if (w === 18 || w === 14 || w === 13) {
+        for (const dx of [-0.39, 0.39])
+          for (const dz of [-0.39, 0.39])
+            rope([a, 1.9, hook], [a + dx, 0.84, hook + dz], 0.023, hemp);
+        box(a, 0.81, hook, 0.93, 0.09, 0.93);
+        crate(a, hook, 0.72, 0.855);
+      }
     }
+    gangways({ bar, quad, wood, iron, hemp, flat });
     finish('Regional piers');
+    for (const berth of berths) {
+      const [x, z, angle] = berth;
+      vessel(x, z, 15.3, 2.28, angle, true, null, true, berth === berths[0] ? work : null);
+    }
     for (const [x, z, length, width, angle, canvas] of [
       [109, -55, 15.3, 2.28, 0],
       [98, -49, 10.4, 1.6, 1.57, 0xb65636],
       [97, -68, 4.9, 0.96, 0.4],
-      [-11, 84, 15.3, 2.28, 0],
-      [-27, 77, 10.4, 1.6, -1.57, 0xd8bd86],
+
       [-30, 92, 5, 0.94, 1.22],
       [-20, 105, 10.4, 1.6, 0.3, 0x975438],
       [5, 71, 10.4, 1.6, 3, 0xcebd9e],

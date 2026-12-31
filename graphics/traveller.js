@@ -1,3 +1,4 @@
+import { boarding } from './boarding.js';
 import { districtBoom, distance as streetDistance, clearance, eyeHeight } from './boom.js';
 import sprint from './motion/veyra.json';
 import { actionMenu } from './menu.js';
@@ -7,8 +8,15 @@ import { open as streetOpen } from './terrain.js';
 export { streetOpen as open };
 
 export async function traveller(m, cast, cam, contacts, region) {
-  const open = region?.open ?? streetOpen;
   const p = m.root.position;
+  const open = region
+    ? (x, z) => {
+        const height = boarding(x, z);
+        // A pier and deck overlap the sloping ramp. Don't step through its handrail.
+        if (Math.abs((height ?? 0) - p.y) > 0.17) return false;
+        return height !== undefined || region.open(x, z);
+      }
+    : streetOpen;
   const act = actionMenu(m);
   p.set(0, 0, 9);
   m.root.name = 'Traveller';
@@ -21,7 +29,19 @@ export async function traveller(m, cast, cam, contacts, region) {
     speed = 0,
     turn = 0,
     pace = 0,
-    arm = region ? streetDistance : 3.65;
+    arm = 3.65,
+    zoom = arm;
+  if (region) {
+    document.querySelector('canvas').addEventListener(
+      'wheel',
+      (event) => {
+        const next = T.MathUtils.clamp(zoom + event.deltaY * 0.008, 3.65, streetDistance);
+        cam.rotation.x -= (next - zoom) * 0.069;
+        zoom = next;
+      },
+      { passive: true },
+    );
+  }
   const obstruction = region && (await districtBoom(region));
   // Static obstacles sampled from the same triangle export as the daylight bake.
   let voxels;
@@ -42,7 +62,7 @@ export async function traveller(m, cast, cam, contacts, region) {
     canvas.width = canvas.height = 1;
   }
   function blocked(x, y, z) {
-    if (region) return obstruction(x, y, z);
+    if (region) return obstruction(x, y + p.y, z);
     const ix = Math.floor((x + 8) * 10),
       iz = Math.floor((z + 50) * 10),
       iy = Math.floor((y - 1) * 10);
@@ -91,7 +111,11 @@ export async function traveller(m, cast, cam, contacts, region) {
     // Raised stone curb inside the two stable openings.
     const stable =
       !region && ((p.x > 0 && p.z >= 19.5 && p.z < 20.8) || (p.x < 0 && p.z >= 22 && p.z < 23.5));
-    p.y = stable ? 0.105 * T.MathUtils.smoothstep(Math.abs(p.x), 1.75, 2.02) : 0;
+    p.y = region
+      ? (boarding(p.x, p.z) ?? 0)
+      : stable
+        ? 0.105 * T.MathUtils.smoothstep(Math.abs(p.x), 1.75, 2.02)
+        : 0;
     const distance = Math.hypot(p.x - x0, p.z - z0);
     let steering = 0;
     if (distance > 0.0001) {
@@ -142,17 +166,19 @@ export async function traveller(m, cast, cam, contacts, region) {
       (blocked(p.x, eyeHeight(0, rise), p.z) ||
         blocked(p.x + 0.12 * s, eyeHeight(0.12, rise), p.z + 0.12 * c));
     let reach = 3.65;
-    if (region) reach = clearance(blocked, p.x, p.z, s, c, rise, cam.aspect, underCover);
+    if (region)
+      reach = Math.min(zoom, clearance(blocked, p.x, p.z, s, c, rise, cam.aspect, underCover));
     else
       for (let i = 0.24; i < reach; i += 0.06) {
         if (blocked(p.x + i * s, 1.22 + i * rise, p.z + i * c)) reach = i - 0.08;
       }
     arm = Math.min(reach, region ? T.MathUtils.damp(arm, reach, 5, dt) : arm + dt * 4);
-    m.root.visible = true;
+    // Under a low canopy the lens can come inside the actor's head.
+    m.root.visible = !region || !underCover || arm > (m.root.visible ? 0.43 : 0.55);
     cam.position.set(
       p.x + arm * s,
       region
-        ? eyeHeight(arm, rise, underCover)
+        ? p.y + eyeHeight(arm, rise, underCover)
         : 1.22 + arm * rise + Math.max(0, 1.65 - arm) * 0.59,
       p.z + arm * c,
     );

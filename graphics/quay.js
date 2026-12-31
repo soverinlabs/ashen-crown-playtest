@@ -46,7 +46,7 @@ const scene = new T.Scene(),
 const skyLoader = new HDRLoader();
 scene.fog = new T.FogExp2(0xcbd4d9, 0.012);
 const sun = new T.DirectionalLight(0xffd6a1, 5.95);
-sun.position.set(26, 19, -54);
+sun.position.set(layout ? 9 : 26, layout ? 23 : 19, -54);
 sun.target.position.set(0, 0, -10);
 scene.add(sun, sun.target, new T.HemisphereLight(0xc4dcff, 0xffc79b, 0.42));
 sun.castShadow = true;
@@ -302,7 +302,7 @@ function draw(t, manual = false) {
       const tilt = Math.atan2(cam.position.y - pos.y - player.height * 0.69, distance);
       cam.rotation.x = T.MathUtils.lerp(
         pitch,
-        -tilt,
+        -Math.min(tilt, 0.48),
         1 - T.MathUtils.smoothstep(distance, 0.55, 1.65),
       );
     }
@@ -392,7 +392,7 @@ document.querySelector('#load').remove();
 const hint = document.querySelector('#hint');
 hint.textContent = touch
   ? 'Slide left thumb to walk · Drag right to look'
-  : 'WASD to walk · Drag or use arrow keys to look · Shift to run';
+  : 'WASD to walk · Drag or use arrow keys to look · Shift to run · Scroll to zoom';
 hint.hidden = false;
 document.querySelector('#moves').hidden = false;
 

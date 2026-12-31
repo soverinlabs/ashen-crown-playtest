@@ -1,7 +1,7 @@
 import { Group } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createMotion } from './motion/motion.js';
-import { cloth } from './cloth.js';
+import { fittedCloth } from './residents/fittedCloth.js';
 import { identity } from './residents/people.mjs';
 import { notice } from './residents/final/notice.js';
 
@@ -25,7 +25,7 @@ export async function lead(params) {
   });
   const motion = await createMotion(actor, name);
   const profile = identity(danceProfiles[name]);
-  const clothPose = cloth(actor, name);
+  const clothPose = fittedCloth(actor, name);
   const select = document.createElement('select');
   select.setAttribute('aria-label', 'Restart walk as');
   select.title = 'Restart walk as';

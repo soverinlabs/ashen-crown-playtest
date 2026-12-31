@@ -195,6 +195,54 @@ function dwelling(k, id, w, d, kind) {
   }
 }
 
+// The same creased profile as the sacks under the waterfront stalls.
+// Bake once at unit scale, then fit each load to its own space along the wall.
+const grainBag = new T.LatheGeometry(
+  [
+    [0.7, 0],
+    [1, 0.08],
+    [1.02, 0.36],
+    [0.93, 0.65],
+    [0.68, 0.78],
+    [0.22, 0.86],
+    [0.45, 1],
+    [0, 0.96],
+  ].map((p) => new T.Vector2(...p)),
+  18,
+);
+const folds = grainBag.attributes.position;
+for (let i = 0; i < folds.count; i++) {
+  const u = i % 8,
+    v = (Math.floor(i / 8) * Math.PI) / 9;
+  const r = 1 + (0.052 + 0.026 * u) * Math.sin(v * 7 + u * 0.32) + 0.046 * Math.cos(4 * v + u);
+  folds.setXYZ(
+    i,
+    folds.getX(i) * r + 0.15 * Math.sin(u * 0.4),
+    folds.getY(i) * (1 + 0.027 * Math.sin(4 * v)),
+    folds.getZ(i) * r,
+  );
+}
+grainBag.computeVertexNormals();
+const bulb = new T.SphereGeometry(0.5, 6, 4);
+const jug = new T.LatheGeometry(
+  [
+    [0, 0],
+    [0.077, 0],
+    [0.121, 0.086],
+    [0.128, 0.148],
+    [0.108, 0.208],
+    [0.052, 0.245],
+    [0.048, 0.303],
+    [0.067, 0.317],
+    [0.067, 0.338],
+    [0.046, 0.338],
+    [0.035, 0.293],
+    [0, 0.28],
+  ].map((p) => new T.Vector2(...p)),
+  12,
+);
+const glaze = [0x954e38, 0x49766c, 0xb28a4e, 0x784738];
+
 // Leave the full doorway and lane free. The cabinet, bench or casks sit
 // within the wall collision margin. Cloth and brackets start above head height.
 function shopfront(k, id, w, d, kind) {
@@ -206,11 +254,61 @@ function shopfront(k, id, w, d, kind) {
     depot = kind === 'warehouse';
   const x = (side * bay) / 2,
     dye = paint[id % 10];
+  function sack(a, h, c) {
+    draw(grainBag, 'plaster', c, a, 0.017, 0.331, 0.195, h, 0.174);
+    draw(pole, 'wood', 0x644324, a + 0.026, 0.017 + 0.86 * h, 0.331, 0.109, 0.022, 0.106);
+  }
+  function pottery(a, y, z, h, tone) {
+    draw(jug, 'pane', glaze[tone % 4], a, y, z, 1, h, 1);
+    for (const b of [0.139, 0.161])
+      draw(pole, 'plaster', 0xe0bd85, a, y + b * h, z, 0.258, 0.009 * h, 0.258);
+    draw(pole, 'wood', 0x382720, a, y + 0.299 * h, z, 0.081, 0.006, 0.081);
+  }
+  function herbs(a, y, z, garlic) {
+    draw(pole, 'wood', 0x875b35, a, y + 0.19, z, 0.015, 0.4, 0.015);
+    for (let i = 0; i < 9; i++) {
+      const t = i * 2.4,
+        u = Math.cos(t),
+        v = Math.sin(t);
+      draw(
+        bulb,
+        'plaster',
+        [0x4f602e, 0x697940, 0x968c48][i % 3],
+        a + 0.084 * u,
+        y + 0.135,
+        z + 0.084 * v,
+        0.068,
+        0.334,
+        0.037,
+        0.47 * v,
+        0,
+        -0.47 * u,
+      );
+      if (garlic)
+        draw(
+          bulb,
+          'plaster',
+          i % 2 ? 0xeac590 : 0xd6c092,
+          a + 0.047 * u,
+          y + 0.023 * i - 0.125,
+          z + 0.045 * v,
+          0.09,
+          0.108,
+          0.091,
+        );
+    }
+    draw(pole, 'wood', 0xaa8458, a, y + 0.035, z, 0.133, 0.038, 0.133);
+  }
   place(0, d / 2, 0);
-  if (id >= 10) return;
-  if (shop || inn) {
-    const width = bay * 1.79,
-      strips = 9;
+  if (id >= 10) {
+    verge(w, -side * bay);
+    barrel(side * bay, 0.239, 0.825);
+    sack(side * (bay - 0.59), 0.69, 0xd2b986);
+    if (id !== 11) sack(side * (bay - 1.05), 0.51, 0xa08557);
+    herbs(side * bay, 2.61, 0.16, id === 10);
+    return;
+  }
+  function canopy(x, width, strips, dye) {
     const y = 2.64;
     // Striped, curved canvas over the display. Its back is fastened just
     // beneath the projecting storey, with a scalloped edge on the outer rail.
@@ -256,6 +354,39 @@ function shopfront(k, id, w, d, kind) {
       beam(a, 2.528, 0.135, 0.095, 0.64, 0.143);
     }
   }
+  if (shop || inn) {
+    canopy(x, bay * 1.79, 9, dye);
+    for (const sign of [-1, 1]) {
+      const a = x + sign * bay * 0.784;
+      beam(a, 2.693, 0.507, 0.06, 0.067, 0.909);
+      if (inn || id === 0 || id === 6) herbs(a, 2.311, 0.475, sign > 0 || !inn);
+      else if (id === 1 || id === 7)
+        k.linen(a, 2.692, 0.327, 0.399, 1.35, sign > 0 ? 0xb69348 : dye, true);
+    }
+  }
+
+  // Set a broken course of pale flagstones beneath the overhang. Keep the
+  // doorstep clear so that the worn threshold remains visible.
+  function verge(width, door) {
+    const n = Math.ceil(width / 0.73);
+    for (let j = 0; j < n; j++) {
+      const a = width * ((j + 0.5) / n - 0.5);
+      if (Math.abs(a - door) < 1.16) continue;
+      const wear = Math.sin(id * 23 + j * 17);
+      const depth = 0.64 + wear * 0.061;
+      k.dressed(
+        'stone',
+        wear < 0 ? 0xae9d84 : 0xc7bba2,
+        a,
+        -0.038 + wear * 0.005,
+        0.1 + depth / 2,
+        width / n - 0.016,
+        0.116,
+        depth,
+      );
+    }
+  }
+  verge(w, -side * (d === 9 ? 1.5 : 1) * bay);
   function barrel(a, r, h) {
     const base = 0x895736;
     draw(pole, 'wood', base, a, h * 0.5, 0.298, r * 2, h, r * 2);
@@ -274,6 +405,10 @@ function shopfront(k, id, w, d, kind) {
   }
   if (shop) {
     const l = bay * 1.53;
+    // Patterned runners fold over the shop counter, leaving its ironwork exposed.
+    const runner = x + ((id % 3) - 1) * l * 0.274;
+    k.linen(runner, 0.764, 0.571, l * 0.248, 0.541, dye, true);
+    box('wood', dye, runner, 0.765, 0.449, l * 0.248, 0.009, 0.244);
     box('wood', 0x533426, x, 0.326, 0.266, l, 0.65, 0.422);
     for (let i = 0; i < 17; i++)
       beam(
@@ -295,23 +430,8 @@ function shopfront(k, id, w, d, kind) {
     const fruit = id === 6 || id === 0;
     const textile = id === 1 || id === 7;
     const apple = fruit && new T.IcosahedronGeometry(0.5, 0);
-    const jar =
-      !fruit &&
-      !textile &&
-      new T.LatheGeometry(
-        [
-          [0, 0],
-          [0.082, 0],
-          [0.116, 0.11],
-          [0.104, 0.17],
-          [0.049, 0.214],
-          [0.054, 0.262],
-          [0.038, 0.267],
-          [0.034, 0.227],
-          [0, 0.223],
-        ].map((p) => new T.Vector2(...p)),
-        9,
-      );
+    sack(side * (w / 2 - 0.278), 0.687, 0xcbaf76);
+    if (fruit) sack(-side * 1.01, 0.629, 0xab905c);
     for (let j = 0; j < 3; j++) {
       const c = x + (j - 1) * l * 0.312;
       beam(c, 0.798, 0.301, l * 0.303, 0.068, 0.43, 0, 0x855431);
@@ -375,22 +495,22 @@ function shopfront(k, id, w, d, kind) {
         }
       } else
         for (let i = 0; i < 4; i++)
-          draw(
-            jar,
-            'pane',
-            hues[(id + j + (i % 2)) % 6],
+          pottery(
             c + (i - 1.5) * 0.269,
             0.831,
             0.32,
-            1,
             0.78 + 0.24 * ((j + i + id) % 3),
-            1,
+            id + j + (i % 2),
           );
     }
   } else if (inn || depot) {
     barrel(side * (w / 2 - 0.47), 0.248, 0.81);
     barrel(side * (w / 2 - 1.001), 0.234, 0.67);
     if (depot) barrel(side * (w / 2 - 1.53), 0.25, 0.83);
+    else {
+      sack(side * (w / 2 - 1.512), 0.662, 0xbfa16b);
+      pottery(side * (w / 2 - 0.47), 0.826, 0.298, 1.14, id);
+    }
   }
   if (!shop && !depot) {
     const c = inn ? 0 : side * bay;
@@ -401,20 +521,171 @@ function shopfront(k, id, w, d, kind) {
     }
     beam(c, 0.298, 0.281, 1.532, 0.076, 0.076);
   }
+  if (kind === 'home') {
+    if (id % 2 === 0) k.flowerbox(0, 0.682, 0.227, 1.71);
+    else {
+      beam(0, 0.756, 0.32, 1.352, 0.097, 0.38);
+      for (const sign of [-1, 1]) beam(sign * 0.477, 0.617, 0.226, 0.11, 0.227, 0.261);
+      pottery(-0.348, 0.805, 0.337, 1.146, id);
+      pottery(-0.036, 0.805, 0.337, 0.781, id + 1);
+      k.linen(0.356, 0.806, 0.506, 0.379, 0.624, 0xcdbb91, true);
+    }
+  }
+  // Back courts also face through streets. Mark the service entrance with
+  // a wall lamp and place stock against the opposite wall.
+  place(0, -d / 2, Math.PI);
+  verge(w, (d === 9 ? 1.5 : 1) * bay);
+  beam(1.261, 2.31, 0.207, 0.082, 0.072, 0.42);
+  lantern(1.261, 2.071, 0.361, 0.191);
+  if (shop || inn) {
+    barrel(-w / 2 + 0.54, 0.238, 0.777);
+    barrel(-w / 2 + 1.089, 0.244, 0.652);
+    k.flowerbox(0, 0.934, 0.199, 1.61);
+    sack(-w / 2 + 1.598, 0.695, 0xc8ac79);
+  } else if (depot) {
+    for (let j = 0; j < 4; j++)
+      sack(-w / 2 + 0.51 + j * 0.5, 0.65 + 0.09 * ((j + id) % 3), j % 2 ? 0xc8ac79 : 0x967747);
+  } else if (id % 2) k.flowerbox(-bay, 0.94, 0.198, 1.34);
+  else {
+    barrel(-1.316, 0.233, 0.71);
+    pottery(-1.316, 0.728, 0.298, 1.16, id);
+  }
   for (const s of [-1, 1]) {
     place((s * w) / 2, 0, (s * Math.PI) / 2);
+    verge(d, depot ? 0 : 10);
     // Stone plinth and vertical joinery on the former blind end walls.
     for (const u of [-1, 1]) {
       beam(u * (d / 2 - 0.18), 1.51, 0.099, 0.159, 3.02, 0.15);
       beam(u * 1.223, 1.52, 0.053, 0.148, 3.04, 0.134);
     }
-    if (depot) continue;
-    if ((id + s) % 3 === 0) k.flowerbox(0, 1.008, 0.22, 1.86);
-    else {
+    if (depot) {
+      // Light the loading gate and store cargo to one side of the opening.
+      beam(1.747, 2.498, 0.232, 0.088, 0.071, 0.462);
+      lantern(1.747, 2.223, 0.411, 0.207);
+      for (let j = 0; j < 3; j++) {
+        const u = -1.971 - 0.685 * j;
+        if ((id + j + s) % 2) {
+          barrel(u, 0.248, 0.834);
+          continue;
+        }
+        for (let n = 0; n < (j === 1 ? 2 : 1); n++) {
+          const y = n * 0.518;
+          box('wood', 0x936041, u, y + 0.261, 0.321, 0.612, 0.511, 0.457);
+          for (const r of [-1, 1]) beam(u, y + 0.261 + r * 0.218, 0.563, 0.619, 0.079, 0.042);
+          span(u - 0.261, y + 0.067, u + 0.261, y + 0.453, 0.573, 0.078);
+        }
+      }
+      continue;
+    }
+    // Make the second street frontage legible from either end of a lane.
+    // Where a merchant faces a crossing, the side bay is a display window.
+    const display = (shop || inn) && (s === side || id % 3 === 0);
+    if (display) {
+      canopy(0, 2.957, 7, dye);
+      k.windowBay(0, 1.586, 0.021, 1.92, 1.437, dye, false);
+      beam(0, 0.809, 0.281, 2.22, 0.099, 0.552);
+      for (const sign of [-1, 1])
+        box('wood', 0x70432f, sign * 0.842, 0.527, 0.294, 0.094, 0.108, 0.622, -0.846);
+      if (inn || id === 0 || id === 6) {
+        sack(0.435, 0.561, 0xc8ac79);
+        sack(-0.072, 0.693, 0xb19967);
+        for (const sign of [-1, 1]) {
+          beam(sign * 0.785, 2.711, 0.496, 0.056, 0.068, 0.981);
+          herbs(sign * 0.785, 2.328, 0.451, sign > 0);
+        }
+      } else k.linen(0.427, 0.849, 0.545, 0.627, 0.681, dye, true);
+      if (inn) {
+        barrel(-1.725, 0.232, 0.757);
+        k.flowerbox(0, 0.984, 0.327, 1.748);
+      } else {
+        // Tied rolls of dyed cloth or glazed pottery on the sill.
+        const tones = [0xaa552f, 0x398989, 0xc89942, 0x833c41];
+        if (id === 0 || id === 6) {
+          const fruit = new T.IcosahedronGeometry(0.5, 0);
+          for (let j = 0; j < 3; j++) {
+            const u = (j - 1) * 0.699;
+            beam(u, 0.914, 0.53, 0.681, 0.116, 0.044);
+            for (let i = 0; i < 7; i++)
+              draw(
+                fruit,
+                'plaster',
+                [0xc95226, 0xe4b952, 0x82944b][j],
+                u + ((i % 4) - (i < 4 ? 1.5 : 1)) * 0.158,
+                i < 4 ? 0.936 : 1.064,
+                i < 4 ? 0.418 : 0.369,
+                0.164,
+                0.17,
+                0.159,
+              );
+          }
+          fruit.dispose();
+        } else if (id === 1 || id === 7) {
+          for (let i = 0; i < 3; i++) {
+            const y = 0.973 + i * 0.219;
+            draw(
+              pole,
+              'plaster',
+              tones[i],
+              0,
+              y,
+              0.32,
+              0.218,
+              1.772 - i * 0.174,
+              0.218,
+              0,
+              0,
+              Math.PI / 2,
+            );
+            for (const r of [-1, 1])
+              draw(
+                pole,
+                'wood',
+                0xcba36a,
+                r * 0.54,
+                y,
+                0.32,
+                0.224,
+                0.035,
+                0.224,
+                0,
+                0,
+                Math.PI / 2,
+              );
+          }
+        } else {
+          for (let j = 0; j < 6; j++)
+            pottery((j - 2.5) * 0.325, 0.859, 0.352, 0.756 + 0.242 * ((j + id) % 4), j + id);
+          beam(0, 1.478, 0.32, 2.05, 0.059, 0.313);
+          for (const sign of [-1, 1]) beam(sign * 0.95, 1.17, 0.316, 0.067, 0.617, 0.082);
+          for (let j = -2; j <= 2; j++)
+            pottery(j * 0.335, 1.508, 0.351, 0.84 + 0.134 * Math.abs(j), id + j + 1);
+        }
+      }
+      // A hanging roundel above head height, visible along the street.
+      const post = -s * 1.715;
+      beam(post, 2.876, 0.612, 0.081, 0.106, 1.246);
+      for (const r of [-1, 1])
+        box('iron', 0x392f25, post, 2.712, 0.797 + r * 0.169, 0.027, 0.317, 0.027);
+      for (const [diameter, depth, tint] of [
+        [0.671, 0.084, 0x523524],
+        [0.599, 0.091, 0xe0b960],
+        [0.543, 0.099, dye],
+      ])
+        draw(pole, 'wood', tint, post, 2.334, 0.797, diameter, depth, diameter, 0, 0, Math.PI / 2);
+      for (let j = -1; j <= 1; j++)
+        box('wood', 0xf6d287, post, 2.334, 0.797 + j * 0.109, 0.106, 0.325, 0.039, j * 0.419);
+    } else if ((id + s) % 3 === 0) {
+      k.windowBay(0, 1.759, 0.043, 1.146, 1.18, dye, true);
+      k.flowerbox(0, 1.008, 0.22, 1.86);
+    } else {
       span(-1.16, 0.5, 1.16, 2.86, 0.07, 0.119);
       span(1.16, 0.5, -1.16, 2.86, 0.081, 0.118);
+      k.flowerbox(s * d * 0.32, 0.771, 0.235, 1.297);
     }
-    if (inn && s === side) lantern(-1.221, 2.08, 0.243, 0.184);
+    if (display || s === side) {
+      beam(1.223, 2.306, 0.212, 0.075, 0.065, 0.396);
+      lantern(1.223, 2.077, 0.365, 0.184);
+    }
   }
 }
 

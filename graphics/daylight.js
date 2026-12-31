@@ -75,7 +75,10 @@ export function shadeStreet(scene, baked, road, moisture) {
        float openness=${floor ? 'texture2D(shelter,site.xz/256.+.5).r' : 'texture(shelter,districtUV).r'};
        openness=mix(openness,1.,smoothstep(.94,1.,districtUV.y));
        float cover=texture2D(localShade,site.xz/300.+.5).r*(1.-smoothstep(.2,5.,site.y));
-       float share=sqrt(openness)*(1.-.36*cover);
+       // The sky survey already accounts for walls. Only add contact
+       // occlusion near the ground, leaving lit counters and faces clear.
+       cover*=1.-smoothstep(.04,.92,site.y);
+       float share=sqrt(openness)*(1.-.24*cover);
        reflectedLight.indirectDiffuse*=mix(vec3(.22,.155,.12),vec3(1.,1.06,1.13),share);
        reflectedLight.indirectSpecular*=mix(.16,1.,openness*(1.-.48*cover));`,
           );

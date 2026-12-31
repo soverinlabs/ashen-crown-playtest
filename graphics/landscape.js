@@ -814,6 +814,19 @@ export function landscape(scene, mats, cargo, layout) {
     const z = -25 + 65 * rnd();
     outcrop(layout.coast(z) - 2.5 - rnd() * 4, z, 0.26 + rnd() * 0.77);
   }
+  // Breakwater stones sit below the coping, clear of ships and gangways.
+  for (const centre of [-77, -37, -26, -5, 2, 13, 26, 39, 48]) {
+    for (let j = 0; j < 12; j++) {
+      const z = centre + 5 * (rnd() - 0.5);
+      const r = 0.35 + rnd() * 0.78;
+      rubble(
+        [layout.coast(z) + 0.42 + rnd() * 1.36, -1.05 + 0.28 * rnd(), z],
+        r,
+        rnd() * 6.28,
+        true,
+      );
+    }
+  }
   kit.finish('Fieldstones');
   const flowers = gardens(layout, kit, nursery);
   return (cam, t, feet) => {

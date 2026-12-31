@@ -1,13 +1,18 @@
 import { existsSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { identity } from '../graphics/residents/people.mjs';
+import { identity, jobs } from '../graphics/residents/people.mjs';
 import { paths, stalls, workstations, reserve } from '../graphics/rounds.js';
 import { dialogue } from '../graphics/dialogue.js';
 import { district } from '../graphics/districtVoices.js';
+import { doorOffset } from '../graphics/blocks.js';
+import { neighbours, localJob } from '../graphics/neighbours.js';
 import { region } from '../graphics/region.js';
 
 test('every district resident has a distinct ID and a shipped rig', () => {
-  const ids = [...paths, ...workstations].map(([id]) => Number(id));
+  const layout = region();
+  reserve(layout);
+  layout.index();
+  const ids = [...paths, ...neighbours(layout, paths), ...workstations].map(([id]) => Number(id));
   for (const { id } of stalls) ids.push(Number(id));
   expect(new Set(ids).size).toBe(ids.length);
   for (const id of ids) {
@@ -23,7 +28,17 @@ test('market counters and district delivery paths remain accessible', () => {
   for (const { id, x, z, side } of stalls) {
     expect(layout.open(x + 2 * side, z), 'counter ' + id).toBe(true);
   }
-  for (const path of paths) {
+  for (const p of layout.plots) {
+    const dx = doorOffset(p),
+      dz = p.d / 2 + 1.2;
+    const c = Math.cos(p.yaw),
+      s = Math.sin(p.yaw);
+    expect(
+      layout.open(p.x + c * dx + s * dz, p.z - s * dx + c * dz),
+      'door at ' + p.x + ',' + p.z,
+    ).toBe(true);
+  }
+  for (const path of [...paths, ...neighbours(layout, paths)]) {
     const [id, x, z, u, v] = path.map(Number);
     const steps = Math.ceil(Math.hypot(u - x, v - z) * 5);
     for (let i = 0; i <= steps; i++) {
@@ -66,4 +81,18 @@ test('district dialogue follows the visible task and keeps each seller’s own h
     expect(line[1]).toContain('One gold');
     expect(talk(id, 'buy', 6, 'day', { stock })[1]).not.toBe(line[1]);
   }
+});
+
+test('the working district includes all occupations with valid dialogue', () => {
+  const layout = region();
+  reserve(layout);
+  layout.index();
+  const roles = new Set<number>();
+  for (const trip of [...paths, ...neighbours(layout, paths)]) {
+    roles.add(Number(trip[7] ?? localJob(layout, trip)));
+  }
+  for (const stall of stalls) roles.add(stall.job);
+  for (const [id, , , , job] of workstations) roles.add(job ?? Math.floor(id / 3) % jobs.length);
+  expect([...roles].sort((a, b) => a - b)).toEqual(jobs.map((_, i) => i));
+  expect(district.length).toBe(jobs.length);
 });

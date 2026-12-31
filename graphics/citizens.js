@@ -2,6 +2,7 @@ import * as T from 'three';
 import { identity, people } from './residents/people.mjs';
 import { make } from './residents/model.js';
 import { compact } from './residents/low.js';
+import { neighbours, localJob } from './neighbours.js';
 import { market } from './market.js';
 import { horses } from './horses.js';
 import { place } from './life.js';
@@ -21,17 +22,21 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
     } else cargo.barrel(x, z, w);
   }
   const herdPromise = horses(scene, pad);
+  const trips = paths.concat(neighbours(layout, paths));
   const progress = document.querySelector('progress');
   if (progress) {
-    progress.max = paths.length + stalls.length + workstations.length;
+    progress.max = trips.length + stalls.length + workstations.length;
     progress.value = 0;
   }
   async function character(id, x, z, yaw, mode, job) {
-    // Each additional group of three shares an occupation, never a face,
-    // gait or dialogue history. The second roster uses already loaded rigs.
-    people[id] ??= { ...identity(id), job: Math.floor(id / 3) % district.length };
+    people[id] ??= { ...identity(id), job: job ?? Math.floor(id / 3) % district.length };
     const m = await make(id, job, mode === 'work');
     const low = await compact(m.actor);
+    // Hidden groups still recurse through every bone in Three's scene update.
+    const updateWorld = m.root.updateMatrixWorld;
+    m.root.updateMatrixWorld = function (force) {
+      if (this.visible) updateWorld.call(this, force);
+    };
     m.root.position.set(x, 0, z);
     m.root.rotation.y = yaw;
     const contacts = [];
@@ -46,7 +51,7 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
     });
     scene.add(m.root);
     if (progress) progress.value++;
-    return { m, x, z, yaw, mode, low, contacts, prev: -Infinity };
+    return { m, x, z, yaw, mode, low, contacts, offset: (id * 0.618034) % 1 };
   }
   const cast = await Promise.all([
     ...stalls.map(async ({ id, job, x, z, side }) => {
@@ -57,10 +62,11 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
     ...workstations.map(([id, x, z, turn, job]) =>
       character(id, x, z, turn * 2 * Math.PI, 'work', job),
     ),
-    ...paths.map(async ([id, x, z, u, v, side, load]) => {
+    ...trips.map(async (trip) => {
+      const [id, x, z, u, v, side, load, job = localJob(layout, trip)] = trip;
       const yaw = Math.atan2(u - x, v - z);
       const mode = load ?? (id === 10 ? 'carry' : 'walk');
-      const citizen = await character(id, x, z, yaw, mode);
+      const citizen = await character(id, x, z, yaw, mode, job);
       const { m } = citizen;
       const length = Math.hypot(u - x, v - z);
       const wait = 3.8 + 2.5 * m.person.phase;
@@ -100,7 +106,6 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
     talk,
     transfer,
     seed,
-    // Dialogue looks up each group of three by its resident IDs.
     district,
     stalls,
   );
@@ -124,6 +129,18 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
     for (const c of cast) {
       const { m, x, z, yaw, mode, contacts, low } = c;
       // Only the rig is culled. Routes, deliveries and tracked buyers keep moving.
+      // Errands use absolute time, so a distant walker can resume on the
+      // correct foot as soon as any point on the route comes into range.
+      if (
+        m.errand &&
+        !m.delivers &&
+        !m.motion.conversation &&
+        Math.max(Math.abs(cam.position.x - x), Math.abs(cam.position.z - z)) > 52 + m.errand[2]
+      ) {
+        if (m.root.visible) for (const { mark } of contacts) mark.visible = false;
+        m.root.visible = m.root.matrixWorldAutoUpdate = false;
+        continue;
+      }
       const time = place(
         m,
         x,
@@ -137,7 +154,9 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
       );
       const dist = point.copy(m.root.position).sub(cam.position).length();
       const visible =
-        dist < 5 || m.motion.conversation || (dist < 51 &&
+        dist < 5 ||
+        m.motion.conversation ||
+        (dist < 51 &&
           point.dot(dir) > dist * 0.42 - 2 &&
           (dist < 10 || !layout.hiddenByWall(cam.position, m.root.position, dist)));
       if (!visible) {
@@ -148,8 +167,12 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
       const wasVisible = m.root.visible;
       m.root.visible = m.root.matrixWorldAutoUpdate = true;
       const far = dist > 10;
-      if (wasVisible && far && t - c.prev < (dist > 25 ? 0.064 : 0.032) && t >= c.prev) continue;
-      c.prev = t;
+      const rate = dist > 25 ? 24 : 36;
+      const tick = Math.floor(t * rate + c.offset);
+      if (wasVisible && dist > 15 && c.far && tick === c.tick) continue;
+      c.tick = tick;
+      c.far = dist > 15;
+
       low(far);
       talk.pose(m, m.motion.route);
       m.update(time, mode, !far);

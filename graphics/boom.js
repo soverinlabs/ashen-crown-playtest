@@ -1,8 +1,7 @@
-// Veyra's closest street zoom uses a 4.5 m eye at 32 degrees.
-// Look two degrees farther down the street than her normal walking view.
+// Start at the original waterfront follow distance. Wheel back to the Veyra overview.
 export const distance = 4.5 / Math.tan((32 * Math.PI) / 180);
-export const pitch = (-(32 - 5.5 - 2) * Math.PI) / 180 + 0.052;
-const focus = 4.5 + distance * Math.tan(pitch);
+export const pitch = -0.18;
+const focus = 1.22;
 
 export async function districtBoom(region) {
   const image = new Image();
@@ -26,8 +25,8 @@ export async function districtBoom(region) {
 
 // A player can fit beneath a shop canopy that intersects the raised camera.
 export function eyeHeight(arm, rise, underCover = false) {
-  if (underCover) return 1.68 + arm * rise;
-  return focus + arm * rise + Math.max(0, 1.65 - arm) * 0.28;
+  if (underCover) return 1.14 + arm * rise;
+  return focus + arm * rise + Math.max(0, 1.65 - arm) * 0.59;
 }
 
 // Trace the centre and edges of the near plane. Pull in immediately on

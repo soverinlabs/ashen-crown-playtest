@@ -98,7 +98,15 @@ export async function compact(actor) {
   low.castShadow = low.receiveShadow = true;
   ref.parent.add(low);
   low.bind(ref.skeleton, ref.bindMatrix);
-  low.frustumCulled = false;
+  // The rig is in metres. Keep hands and the full stride inside the bound,
+  // without reskinning vertices for every camera and shadow cascade.
+  for (const mesh of [...parts, low]) {
+    // The face, sleeve and coat already cast the silhouette of these details.
+    if (/brows|eyes|lashes|thread|clasp|cuff|hairline|jewel|WrapBand/i.test(mesh.name))
+      mesh.castShadow = false;
+    mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 0.94, 0), 1.85);
+    mesh.frustumCulled = true;
+  }
   low.visible = false;
   return (far) => {
     for (const m of parts) m.visible = !far;

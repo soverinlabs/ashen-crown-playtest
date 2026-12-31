@@ -30,7 +30,11 @@ export function harbourShadows(scene, sun, roaming = false) {
   const axis = offset.clone().normalize(),
     right = new T.Vector3().crossVectors(close.up, axis).normalize();
   const up = new T.Vector3().crossVectors(axis, right);
-  const snap = (p, v) => Math.round(p.dot(v) * 128) / 128;
+  // Snap in light space using each cascade's actual world units per texel.
+  const texel = ({ shadow: { camera, mapSize } }) => (camera.right - camera.left) / mapSize.width;
+  const inner = texel(close),
+    middle = texel(sun);
+  const snap = (p, v, step) => Math.round(p.dot(v) / step) * step;
   // All three lights share one sun direction and only the first emits.
   const sample = (i) =>
     `getShadow(directionalShadowMap[${i}],directionalLightShadows[${i}].shadowMapSize,1.,directionalLightShadows[${i}].shadowBias,directionalLightShadows[${i}].shadowRadius,vDirectionalShadowCoord[${i}])`;
@@ -63,15 +67,15 @@ export function harbourShadows(scene, sun, roaming = false) {
   return (cam, refresh) => {
     close.target.position
       .copy(right)
-      .multiplyScalar(snap(cam.position, right))
-      .addScaledVector(up, snap(cam.position, up))
+      .multiplyScalar(snap(cam.position, right, inner))
+      .addScaledVector(up, snap(cam.position, up, inner))
       .addScaledVector(axis, cam.position.dot(axis));
     close.position.copy(close.target.position).add(offset);
     if (roaming) {
       sun.target.position
         .copy(right)
-        .multiplyScalar(Math.round(cam.position.dot(right) * 32) / 32)
-        .addScaledVector(up, Math.round(cam.position.dot(up) * 32) / 32)
+        .multiplyScalar(snap(cam.position, right, middle))
+        .addScaledVector(up, snap(cam.position, up, middle))
         .addScaledVector(axis, cam.position.dot(axis));
       sun.position.copy(sun.target.position).add(sunlight);
     }

@@ -17,8 +17,8 @@ export function clotheslines(scene, plots) {
         (p) =>
           !busy.has(p) &&
           p !== a &&
-          ((Math.abs(p.x - a.x) < 2.2 && Math.abs(p.z - a.z) > 11) ||
-            (Math.abs(p.z - a.z) < 2.2 && Math.abs(p.x - a.x) > 11)),
+          ((Math.abs(p.x - a.x) < 2.2 && Math.abs(p.z - a.z) > 7) ||
+            (Math.abs(p.z - a.z) < 2.2 && Math.abs(p.x - a.x) > 7)),
       )
       .sort((u, v) => Math.hypot(a.x - u.x, a.z - u.z) - Math.hypot(a.x - v.x, a.z - v.z))[0];
     if (!b) continue;
@@ -36,7 +36,7 @@ export function clotheslines(scene, plots) {
     const start = edge(a) - 0.18,
       span = length - edge(b) - start + 0.18;
     if (
-      span < 4 ||
+      span < 3.15 ||
       plots.some(
         (p) =>
           p !== a &&
@@ -61,7 +61,7 @@ export function clotheslines(scene, plots) {
     const point = (u, v = 0, bend = 0) =>
       new T.Vector3(
         a.x + x * (start + u) - z * bend,
-        5.32 - 0.075 * span * Math.sin((Math.PI * u) / span) - v,
+        4.68 + 0.37 * Math.sin(a.x + b.z) - 0.052 * span * Math.sin((Math.PI * u) / span) - v,
         a.z + z * (start + u) + x * bend,
       );
     const curve = new T.CatmullRomCurve3(
@@ -104,8 +104,22 @@ export function clotheslines(scene, plots) {
     vertexColors: true,
     roughness: 0.97,
   });
+  textile.defines = { USE_UV: 1 };
   textile.onBeforeCompile = (s) => {
     s.uniforms.lineTime = clock;
+
+    s.fragmentShader = s.fragmentShader.replace(
+      '#include <color_fragment>',
+      `
+      #include <color_fragment>
+      vec2 edge = min(vUv,1.-vUv);
+      float hem = min(edge.x,edge.y);
+      float band = smoothstep(.018,.026,hem)*(1.-smoothstep(.043,.051,hem));
+      float seam = smoothstep(.060,.065,hem)*(1.-smoothstep(.071,.077,hem));
+      diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.77,.57,.30),.72*(band+seam));
+      diffuseColor.rgb *= .93+.07*sin(vUv.x*42.0+vUv.y*3.);
+    `,
+    );
     s.vertexShader =
       'uniform float lineTime;\n' +
       s.vertexShader.replace(
