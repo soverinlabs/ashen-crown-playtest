@@ -1,4 +1,4 @@
-import { dx, dz, end } from './corridor.js';
+import { cottages, dx, dz, end } from './corridor.js';
 import * as T from 'three';
 import { town } from './town.js';
 import { weather, streetReflection, distantMasonry } from './facade.js';
@@ -17,7 +17,11 @@ const ids = {
   warehouse: [2, 5, 8],
   inn: [1, 4, 7],
 };
-function variant({ x, z, kind }) {
+function variant({ x, z, kind, cottage, frontage }) {
+  if (cottage) {
+    const id = cottages[cottage].id;
+    return frontage === 'garden' || frontage === 'shade' ? (id === 11 ? 10 : 11) : id;
+  }
   if (z >= end) {
     x -= dx;
     z -= dz;
@@ -40,26 +44,47 @@ export function doorOffset(p) {
 // Extend the quay's joinery to the working yards and lanes behind each house.
 // The western smallholdings are one storey with a loft. Keep door and sill
 // dimensions identical to the market kit regardless of overall roof height.
-function farmhouse(k, id, w, d) {
+function farmhouse(k, id, w, d, type, frontage) {
   const { place, box, dressed, entry, beam, span, windowBay, flowerbox, draw, pole, chimney } = k;
-  const rise = [2.71, 3.05, 2.31][id - 10],
-    h = 3.19,
-    pitch = Math.atan2(rise, w / 2);
-  const tint = paint[id - 10],
-    wall = lime[id - 10],
-    roof = [0x6f604a, 0x6b5540, 0x654e3b][id - 10];
+  const style = cottages[type];
+  const across = style?.across;
+  const garden = frontage === 'garden',
+    shade = frontage === 'shade';
+  const rise = (style?.rise ?? [2.71, 3.05, 2.31][id - 10]) + (garden ? -0.32 : shade ? 0.46 : 0),
+    h = type === 'press' ? 5.52 : type === 'saw' ? 3.85 : 3.19,
+    width = across ? d : w,
+    length = across ? w : d,
+    pitch = Math.atan2(rise, width / 2);
+  const tint = garden ? paint[5] : shade ? paint[4] : (style?.tint ?? paint[id - 10]),
+    wall = garden ? lime[3] : shade ? lime[8] : (style?.wall ?? lime[id - 10]),
+    roof = shade
+      ? 0x524d48
+      : garden
+        ? 0x795037
+        : (style?.roof ?? [0x6f604a, 0x6b5540, 0x654e3b][id - 10]);
   place(0, 0, 0);
   box('stone', 0xb3a186, 0, 0.49, 0, w + 0.09, 0.98, d + 0.09);
-  box(id === 12 ? 'stone' : 'plaster', wall, 0, (h + 0.98) / 2, 0, w, h - 0.98, d);
+  box(
+    type === 'cellar' || (!type && id === 12) ? 'stone' : 'plaster',
+    wall,
+    0,
+    (h + 0.98) / 2,
+    0,
+    w,
+    h - 0.98,
+    d,
+  );
+  // Turn only the roof frame. Doors stay aligned with the ground and menu anchors.
+  if (across) place(0, 0, Math.PI / 2);
   const front = new T.Shape();
-  front.moveTo(-w / 2, 0);
+  front.moveTo(-width / 2, 0);
   front.lineTo(0, rise);
-  front.lineTo(w / 2, 0);
+  front.lineTo(width / 2, 0);
   front.closePath();
-  k.extrusion(front, 'plaster', wall, 0, h, -d / 2, d);
+  k.extrusion(front, 'plaster', wall, 0, h, -length / 2, length);
   chimney(id === 11 ? 1.67 : -1.67, h + rise * 0.58, -1.58);
   for (const s of [-1, 1]) {
-    const run = w / 2 + 0.5;
+    const run = width / 2 + 0.5;
     box(
       'roof',
       roof,
@@ -68,7 +93,7 @@ function farmhouse(k, id, w, d) {
       0,
       run / Math.cos(pitch),
       0.19,
-      d + 1.08,
+      length + 1.08,
       0,
       0,
       -s * pitch,
@@ -83,16 +108,17 @@ function farmhouse(k, id, w, d) {
         0,
         run / 16 / Math.cos(pitch) + 0.07,
         0.062,
-        d + 1.1,
+        length + 1.1,
         0,
         0,
         -s * (pitch - 0.105),
       );
     }
   }
-  beam(0, h + rise + 0.24, 0, 0.28, 0.21, d + 1.2);
+  beam(0, h + rise + 0.24, 0, 0.28, 0.21, length + 1.2);
   for (let i = 0; i < 4; i++) {
     const end = i % 2 === 0,
+      gable = across ? !end : end,
       width = end ? w : d;
     place([0, w / 2, 0, -w / 2][i], [d / 2, 0, -d / 2, 0][i], (i * Math.PI) / 2);
     beam(0, h, 0.07, width + 0.18, 0.18, 0.2);
@@ -123,10 +149,31 @@ function farmhouse(k, id, w, d) {
             );
       } else {
         windowBay(u, 1.79, 0.043, 1.07, 1.28, tint, j !== 1);
-        if (j === 1 && end) flowerbox(u, 1.058, 0.24, 1.25);
+        if ((j === 1 || (garden && i === 2)) && end) flowerbox(u, 1.058, 0.24, 1.25);
       }
     }
-    if (end) {
+    if (type === 'press') {
+      beam(0, 3.08, 0.1, width + 0.26, 0.22, 0.28);
+      for (const j of [-1, 0, 1]) windowBay((j * width) / 3, 4.3, 0.04, 1, 1.34, tint, true);
+      if (i === 0) {
+        // Carved brackets carry a shallow gallery above the press doors.
+        beam(0, 3, 0.55, w + 0.18, 0.18, 1.15);
+        for (let j = -6; j <= 6; j++) {
+          const x = (j * w) / 12;
+          beam(x, 3.5, 1.05, 0.08, 0.92, 0.08);
+          if (j % 2 === 0) beam(x, 2.83, 0.54, 0.16, 0.18, 1.13);
+        }
+        beam(0, 3.96, 1.05, w + 0.15, 0.12, 0.13);
+        for (const x of [-1.8, 1.8]) flowerbox(x, 3.74, 1.19, 1.65);
+      }
+    }
+    if (type === 'saw' || type === 'timber') {
+      for (const side of [-1, 1]) {
+        const a = (side * width) / 2;
+        span(a, h - 1.04, a - side * 0.88, h - 0.04, 0.155, 0.14);
+      }
+    }
+    if (gable) {
       for (const s of [-1, 1]) {
         span(
           0,
@@ -138,15 +185,36 @@ function farmhouse(k, id, w, d) {
         );
         span(s * 0.7, h + rise * 0.58, s * width * 0.39, h + 0.08, 0.08, 0.14);
       }
-      windowBay(0, h + 0.9, 0.03, 0.74, 0.87, tint, true);
+      if (type === 'loft' || type === 'saw') {
+        // Vented drying lofts and shuttered timber loading hatches.
+        box('wood', 0x36241d, 0, h + 0.95, 0.04, 1.56, 1.75, 0.12);
+        for (let j = 0; j < 10; j++) {
+          if (type === 'loft') beam(0, h + 0.18 + j * 0.17, 0.16, 1.44, 0.095, 0.16, 0, tint);
+          else beam((j - 4.5) * 0.144, h + 0.95, 0.13, 0.136, 1.62, 0.12, 0, tint);
+        }
+        for (const s of [-1, 1]) beam(s * 0.8, h + 0.95, 0.16, 0.14, 1.9, 0.17);
+        beam(0, h + 1.87, 0.16, 1.95, 0.17, 0.24);
+        if (type === 'saw') {
+          span(-0.67, h + 0.21, 0.67, h + 1.65, 0.22, 0.12);
+          beam(0, h + 2.4, 0.62, 0.18, 0.21, 1.72);
+          draw(pole, 'iron', 0x42382c, 0, h + 2.23, 1.29, 0.29, 0.12, 0.29, 0, 0, Math.PI / 2);
+        }
+      } else windowBay(0, h + 0.9, 0.03, 0.74, 0.87, tint, true);
     } else {
-      k.ivy(i === 1 ? -2.98 : 2.97, h, 0.18, 2.6, 0.48);
+      if (!end || type === 'cellar')
+        k.ivy(
+          type ? (i === 0 || i === 1 ? -1 : 1) * (width / 2 - 0.23) : i === 1 ? -2.98 : 2.97,
+          h,
+          0.18,
+          2.6,
+          0.48,
+        );
       for (let a = -3; a <= 3; a++) beam(a, h - 0.25, 0.28, 0.16, 0.16, 0.64);
     }
   }
 }
-function dwelling(k, id, w, d, kind) {
-  if (id >= 10) return farmhouse(k, id, w, d);
+function dwelling(k, id, w, d, kind, type, frontage) {
+  if (id >= 10) return farmhouse(k, id, w, d, type, frontage);
   const { place, box, beam, span, windowBay, ivy, flowerbox, dressed } = k;
   // Alternate low eaves, merchant houses and tall granaries within the shared kit.
   const levels =
@@ -250,7 +318,7 @@ const glaze = [0x954e38, 0x49766c, 0xb28a4e, 0x784738];
 
 // Leave the full doorway and lane free. The cabinet, bench or casks sit
 // within the wall collision margin. Cloth and brackets start above head height.
-function shopfront(k, id, w, d, kind) {
+function shopfront(k, id, w, d, kind, type, frontage) {
   const { place, box, beam, draw, span, pole, lantern } = k;
   const side = id % 2 ? -1 : 1;
   const bay = w / (d === 9 ? 4 : 3);
@@ -307,6 +375,63 @@ function shopfront(k, id, w, d, kind) {
   place(0, d / 2, 0);
   if (id >= 10) {
     verge(w, -side * bay);
+    if (frontage === 'shade') canopy(side * bay * 0.52, bay * 1.71, 9, cottages[type].tint);
+    if (frontage === 'garden' || frontage === 'vines') {
+      // A shallow wall trellis inside the same collision margin as the barrels.
+      for (const s of [-1, 1]) {
+        const edge = s * (w / 2 - 0.23);
+        beam(edge, 1.46, 0.29, 0.092, 2.92, 0.095);
+        k.ivy(edge, 2.87, 0.32, 2.6, 0.42);
+      }
+      for (let i = 0; i < 3; i++) beam(0, 2.64 + i * 0.13, 0.28, w, 0.058, 0.06);
+      for (let i = -3; i <= 3; i++)
+        k.ivy((i * w) / 8, 2.95, 0.31, 0.34 + 0.14 * Math.cos(i * 3), 0.5);
+    }
+    if (frontage === 'garden') {
+      barrel(side * bay, 0.23, 0.78, 3);
+      sack(side * (bay - 0.61), 0.65, 0xc49c63);
+      return;
+    }
+    if (type === 'saw' || type === 'timber') {
+      for (let j = 0; j < 8; j++)
+        beam(
+          side * bay,
+          0.05 + j * 0.102,
+          0.29,
+          2.06 - 0.07 * (j % 3),
+          0.095,
+          0.46,
+          0,
+          j % 2 ? 0xb58458 : 0x8f643f,
+        );
+      return;
+    }
+    if (type === 'press' || type === 'cellar') {
+      for (let j = 0; j < 3; j++)
+        barrel(side * (bay + 0.46 - j * 0.56), 0.25, 0.96 - j * 0.07, j === 0 ? 1 : null);
+      return;
+    }
+    if (type === 'fruit' || type === 'loft') {
+      for (const x of [bay - 0.47, bay + 0.38]) {
+        for (let i = 0; i < 4; i++)
+          beam(side * x, 0.06 + i * 0.115, 0.3, 0.79, 0.093, 0.5, 0, 0xaa7950);
+        for (let j = -2; j <= 2; j++)
+          for (let l = -1; l <= 1; l++)
+            draw(
+              bulb,
+              'plaster',
+              (j + l) % 3 ? 0xb64424 : 0xd7a33b,
+              side * x + j * 0.132,
+              0.47 + 0.035 * Math.cos(j + l),
+              0.3 + l * 0.135,
+              0.14,
+              0.14,
+              0.14,
+            );
+      }
+      herbs(side * bay, 2.61, 0.16, true);
+      return;
+    }
     barrel(side * bay, 0.239, 0.825);
     sack(side * (bay - 0.59), 0.69, 0xd2b986);
     if (id !== 11) sack(side * (bay - 1.05), 0.51, 0xa08557);
@@ -392,7 +517,8 @@ function shopfront(k, id, w, d, kind) {
     }
   }
   verge(w, -side * (d === 9 ? 1.5 : 1) * bay);
-  function barrel(a, r, h) {
+  function barrel(a, r, h, jugTone = null) {
+    if (jugTone !== null) pottery(a, h + 0.016, 0.298, 1, jugTone);
     const base = 0x895736;
     draw(pole, 'wood', base, a, h * 0.5, 0.298, r * 2, h, r * 2);
     for (const v of [0.1, 0.32, 0.76, 0.9])
@@ -992,14 +1118,14 @@ export function blocks(scene, mats, cargo, plots) {
   for (const p of plots) {
     const key = variant(p),
       domestic = typeof key === 'number';
-    const w = domestic ? (p.kind === 'warehouse' ? 10 : 7.8) : p.w,
-      d = domestic ? (p.kind === 'warehouse' ? 9 : 7) : p.d;
-    const style = p.kind + ':' + key;
+    const w = p.cottage ? p.w : domestic ? (p.kind === 'warehouse' ? 10 : 7.8) : p.w,
+      d = p.cottage ? p.d : domestic ? (p.kind === 'warehouse' ? 9 : 7) : p.d;
+    const style = p.cottage ? p.cottage + ':' + (p.frontage ?? '') : p.kind + ':' + key;
     let template = templates.get(style);
     if (!template) {
       if (domestic) {
-        dwelling(k, key, w, d, p.kind);
-        shopfront(k, key, w, d, p.kind);
+        dwelling(k, key, w, d, p.kind, p.cottage, p.frontage);
+        shopfront(k, key, w, d, p.kind, p.cottage, p.frontage);
       } else landmark(k, key);
       k.finish(String(key));
       const near = new T.Group();

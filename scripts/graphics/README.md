@@ -42,3 +42,13 @@ Use metres for the playable district. In `graphics/corridor.js`, `move` translat
 Use V or scroll beyond the follow camera. The resident routes and building transforms must stay in the same world. Batch distant roofs and pedestrians from those transforms. Keep the survey camera separate from the traveller and suppress interactions until the camera returns.
 
 Check Region, all three hamlets, both ports and Island. Descend over a roof, pan through the quays and return with Escape. Check that cargo, directions and the traveller stayed put. Compare before and after shots for missing windows or laundry. Inspect both harbours for duplicate shorelines. Check the atlas crop in portrait for stripes from transparent pixels. Regenerate both map textures with atlas.py if the shore moves.
+
+### Small settlements
+
+Start with the local trade. Orchard Lane pairs fruit sheds with ventilated lofts. Sawyers’ Green needs space to stack timber around the warehouse. Vineyard Rise pairs low cellars with taller press houses. Each group uses the same building renderer as the towns.
+
+Set the footprint, roof rise, ridge direction and colours once in `cottages` in `graphics/corridor.js`. Use `plot` for a yard or `front` for a bend in the road. Keep the same plot for collision, camera clearance and live zoom. Pick a frontage per household. A garden needs clear space under the window for a barrel. A shade needs room below the eaves or gallery.
+
+Build small details in local coordinates in `graphics/blocks.js`. Anchor objects to their support. For example, pass the glaze to `barrel` so the jug follows the lid when the barrel changes height. Keep ground props inside the wall clearance and off the door side. Reuse the shared materials and geometry batches.
+
+Inspect every frontage at walking height, then compare the rooflines from each Region pin. Check the ground under each corner, the space between props and windows, and the clearance for workers carrying goods. Repeat on the published build and measure zoom frame times with recording off.
