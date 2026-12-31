@@ -2,6 +2,7 @@ import { elevation } from './corridor.js';
 import * as T from 'three';
 import { identity, people } from './residents/people.mjs';
 import { make } from './residents/model.js';
+import { aerialCrowd } from './residents/aerial.js';
 import { compact } from './residents/low.js';
 import { neighbours, localJob, countryTrips } from './neighbours.js';
 import { market } from './market.js';
@@ -33,6 +34,7 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
     people[id] ??= { ...identity(id), job: job ?? Math.floor(id / 3) % district.length };
     const m = await make(id, job, mode === 'work');
     const low = await compact(m.actor);
+    m.dye = new T.Color(m.actor.userData.dye);
     // Hidden groups still recurse through every bone in Three's scene update.
     const updateWorld = m.root.updateMatrixWorld;
     m.root.updateMatrixWorld = function (force) {
@@ -88,6 +90,17 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
       return citizen;
     }),
   ]);
+  const aerial = aerialCrowd(scene, cast);
+  const view = new T.Frustum(),
+    projection = new T.Matrix4(),
+    bound = new T.Sphere();
+  function inView(position, radius) {
+    bound.center.copy(position);
+    bound.center.y += 1;
+    bound.radius = radius;
+    return view.intersectsSphere(bound);
+  }
+  const survey = () => !!cam.userData.survey;
   const herd = await herdPromise;
   herd.forEach((h, i) => {
     const [x, z] = tethers[i];
@@ -110,6 +123,7 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
     seed,
     district,
     stalls,
+    survey,
   );
   const action = document.querySelector('#action');
   const busy = () => !!(visit.paused() || talk.active);
@@ -120,12 +134,20 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
     if (waiting) waiting.motion.delay = (waiting.motion.delay ?? 0) + dt;
     visit.setTime(t);
     transfer.frame(dt);
-    talk.frame(t);
+    const remote = survey();
+    if (remote) talk.finish();
+    else talk.frame(t);
     cam.getWorldDirection(dir);
+    const range = remote ? 51 + cam.position.y * 2.4 : 51;
+    if (remote)
+      view.setFromProjectionMatrix(
+        projection.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse),
+      );
     for (const { root } of herd) {
       const d = point.copy(root.position).sub(cam.position).length();
-      root.visible = root.matrixWorldAutoUpdate =
-        d < 6 || (d < 64 && point.dot(dir) > d * 0.36 - 3);
+      root.visible = root.matrixWorldAutoUpdate = remote
+        ? d < 180 && inView(root.position, 3)
+        : d < 6 || (d < 64 && point.dot(dir) > d * 0.36 - 3);
     }
     awnings(t, cam.position);
     for (const c of cast) {
@@ -140,7 +162,7 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
         !m.delivers &&
         !m.motion.conversation &&
         Math.max(Math.abs(cam.position.x - x), Math.abs(cam.position.z - z)) >
-          52 + (m.errand?.[2] ?? 0)
+          range + 1 + (m.errand?.[2] ?? 0)
       ) {
         if (m.root.visible) for (const { mark } of contacts) mark.visible = false;
         m.root.visible = m.root.matrixWorldAutoUpdate = false;
@@ -162,10 +184,14 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
       const visible =
         dist < 5 ||
         m.motion.conversation ||
-        (dist < 51 &&
-          point.dot(dir) > dist * 0.42 - 2 &&
+        (dist < range &&
+          (remote ? inView(m.root.position, 3) : point.dot(dir) > dist * 0.42 - 2) &&
           (dist < 10 || !layout.hiddenByWall(cam.position, m.root.position, dist)));
-      if (!visible) {
+      // Keep the full horse and cart for longer than a single pedestrian.
+      const mounted = mode === 'work' && (m.job === 13 || m.job === 14);
+      const distant = remote && dist > (mounted ? 125 : 47 + c.offset * 7);
+      if (visible && distant) aerial.add(c, dist);
+      if (!visible || distant) {
         if (m.root.visible) for (const { mark } of contacts) mark.visible = false;
         m.root.visible = m.root.matrixWorldAutoUpdate = false;
         continue;
@@ -195,15 +221,16 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
         }
       }
     }
+    aerial.flush();
     visit(t, dir, conditions);
   }
   return {
     cast,
     update,
     busy,
-    paused: () => busy() || !action.hidden,
+    paused: () => survey() || busy() || !action.hidden,
     locked: visit.paused,
-    approach: talk.approach,
+    approach: (dt, moving) => (survey() ? undefined : talk.approach(dt, moving)),
     restore: talk.restore,
   };
 }

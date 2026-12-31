@@ -906,7 +906,7 @@ function landmark(k, kind) {
 
 // Keep the large faces of the actual model for distant streets. Copy only
 // surviving vertices into one indexed surface, shared by every use of this kit.
-function distant(meshes, materials, material) {
+function distant(meshes, materials, material, aerial = false) {
   const positions = [],
     texcoords = [],
     colors = [],
@@ -923,7 +923,11 @@ function distant(meshes, materials, material) {
       mesh.material,
     );
     // Keep thin uprights and jambs, but strip small edge bevels and hidden laths.
-    const threshold = surface === 0 ? 0.005 : surface === 3 ? 0.022 : 0.009;
+    // Simplify timber and stone further for aerial views. Keep the same roof,
+    // plaster and canopy faces as the distant street model.
+    let threshold = surface === 0 ? 0.005 : surface === 3 ? 0.022 : 0.009;
+    if (aerial && surface === 0) threshold = 1;
+    if (aerial && surface === 1) threshold = 0.25;
     for (let j = 0; j < idx.length; j += 3) {
       a.fromBufferAttribute(p, idx[j]);
       b.fromBufferAttribute(p, idx[j + 1]).sub(a);
@@ -1001,13 +1005,15 @@ export function blocks(scene, mats, cargo, plots) {
       const near = new T.Group();
       near.add(...k.root.children.slice());
       const far = distant(near.children, k.surfaces, distantSurface);
-      template = { near, far };
+      const aerial = distant(near.children, k.surfaces, distantSurface, true);
+      template = { near, far, aerial, batches: new Map() };
       templates.set(style, template);
     }
     const building = new T.Group(),
       near = template.near.clone(),
       far = template.far.clone();
-    if (p.kind === 'store' && key === 6 && Math.cos(p.yaw) < 0) {
+    const dyed = p.kind === 'store' && key === 6 && Math.cos(p.yaw) < 0;
+    if (dyed) {
       for (const part of near.children)
         if (part.material === k.surfaces.cloth || part.material === k.surfaces.plaster)
           marketRow(part, d);
@@ -1021,17 +1027,74 @@ export function blocks(scene, mats, cargo, plots) {
     building.add(near, far);
     group.add(building);
     near.visible = false;
-    rows.push({ p, near, far, building, limit: domestic ? 26 : 42 });
+    let batch = template.batches.get(dyed);
+    if (!batch) {
+      const mesh = template.aerial.clone();
+      if (dyed) marketRow(mesh, d);
+      batch = { geometry: mesh.geometry, members: [] };
+      template.batches.set(dyed, batch);
+    }
+    building.updateMatrix();
+    const row = {
+      p,
+      near,
+      far,
+      building,
+      batch,
+      limit: domestic ? (p.kind === 'store' ? 30 : 26) : 42,
+      aerial: false,
+    };
+    batch.members.push(row);
+    rows.push(row);
   }
   weather(k.surfaces, streetReflection(Array.from(templates.values(), (t) => t.far)));
+  // Keep the survey group unchanged. Each elevated batch uses the exact street
+  // transforms and a conservative bound for every possible subset of its plots.
+  const batches = [];
+  for (const { batches: variants } of templates.values()) {
+    for (const batch of variants.values()) {
+      const { geometry, members } = batch;
+      const mesh = new T.InstancedMesh(geometry, distantSurface, members.length);
+      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      members.forEach(({ building }, i) => mesh.setMatrixAt(i, building.matrix));
+      mesh.computeBoundingSphere();
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.visible = false;
+      scene.add(mesh);
+      batch.mesh = mesh;
+      batches.push(batch);
+    }
+  }
   return function update(cam, t = 0) {
     k.clock.value = t;
     const eye = cam.position || cam;
-    for (const { p, near, far, building, limit } of rows) {
-      const d2 = (eye.x - p.x) ** 2 + (eye.z - p.z) ** 2;
-      building.visible = d2 < 210 ** 2;
+    const altitude = Math.max(0, (eye.y ?? 0) - 10);
+    // The zoom camera thins exponential fog. Keep the original street radius
+    // at minimum, then cull only beyond 99.8% haze in the forward direction.
+    const horizon = Math.max(210, 2.5 / (scene.fog?.density ?? 0));
+    for (const row of rows) {
+      const { p, near, far, building, limit } = row;
+      const planar = (eye.x - p.x) ** 2 + (eye.z - p.z) ** 2;
+      const d2 = planar + altitude ** 2;
+      const visible = planar < horizon ** 2;
+      const aerial = visible && d2 > (row.aerial ? 195 : 210) ** 2;
+      if (aerial !== row.aerial) {
+        row.aerial = aerial;
+        row.batch.dirty = true;
+      }
+      building.visible = visible && !aerial;
       near.visible = d2 < (limit + (near.visible ? 3 : 0)) ** 2;
       far.visible = !near.visible;
+    }
+    for (const batch of batches) {
+      if (!batch.dirty) continue;
+      const { mesh } = batch;
+      mesh.count = 0;
+      for (const { aerial, building } of batch.members)
+        if (aerial) mesh.setMatrixAt(mesh.count++, building.matrix);
+      mesh.visible = mesh.count > 0;
+      mesh.instanceMatrix.needsUpdate = true;
+      batch.dirty = false;
     }
   };
 }

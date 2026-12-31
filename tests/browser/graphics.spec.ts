@@ -198,6 +198,26 @@ test('district walk offers five leads and directions to Customs', async ({ page 
   test.setTimeout(90000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  await page.addInitScript(() => {
+    const events = new EventTarget();
+    Object.assign(window, { __THREE_DEVTOOLS__: events });
+    events.addEventListener('observe', (event) => {
+      const renderer = (event as CustomEvent<WebGLRenderer>).detail;
+      if (!('isWebGLRenderer' in renderer)) return;
+      const render = renderer.render.bind(renderer);
+      renderer.render = (scene, camera) => {
+        render(scene, camera);
+        if ((camera as PerspectiveCamera).isPerspectiveCamera && scene.getObjectByName('Traveller'))
+          Object.assign(window, {
+            lens: camera.position,
+            actor: scene.getObjectByName('Traveller')!.position,
+          });
+      };
+    });
+  });
   await page.goto('/graphics/');
   await page.locator('#hint').waitFor({ state: 'visible', timeout: 75000 });
   await expect(page.getByLabel('Restart walk as').locator('option')).toHaveCount(5);
@@ -237,5 +257,40 @@ test('district walk offers five leads and directions to Customs', async ({ page 
   await page.getByRole('button', { name: 'Island', exact: true }).click();
   await expect(scale).toHaveText('Island scale');
   await expect(page.locator('#district-you')).toBeInViewport();
+  await page.keyboard.press('Escape');
+  const pose = () =>
+    page.evaluate(() => {
+      const { lens, actor } = window as unknown as Record<
+        'lens' | 'actor',
+        { x: number; y: number; z: number }
+      >;
+      return { x: lens.x, y: lens.y, z: lens.z, actor: [actor.x, actor.z] };
+    });
+  const initial = await pose();
+  await page.keyboard.press('v');
+  const survey = page.locator('#survey');
+  await expect(survey).toBeVisible();
+  await survey.locator('nav').getByText('Region').click();
+  await expect.poll(async () => (await pose()).y).toBeGreaterThan(1100);
+  await survey.locator('.live-pin').getByText('South Docks').click();
+  await expect.poll(async () => (await pose()).z).toBeGreaterThan(660);
+  await expect.poll(async () => (await pose()).y).toBeLessThan(100);
+  await page.mouse.move(400, 300);
+  await page.mouse.wheel(0, -150);
+  await expect.poll(async () => (await pose()).y).toBeLessThan(65);
+  const port = await pose();
+  await page.keyboard.down('d');
+  await expect.poll(async () => (await pose()).x).toBeGreaterThan(port.x + 2);
+  await page.keyboard.up('d');
+  await page.keyboard.press('e');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  expect((await pose()).actor).toEqual(initial.actor);
+  await page.keyboard.press('Escape');
+  await expect(survey).toBeHidden();
+  await expect(page.locator('#district-controls [title="Clear route"]')).toBeVisible();
+  const restored = await pose();
+  expect(restored.actor).toEqual(initial.actor);
+  expect(restored.z).toBeCloseTo(initial.z, 1);
+  expect(restored.y).toBeCloseTo(initial.y, 1);
   expect(errors).toEqual([]);
 });

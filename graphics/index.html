@@ -163,6 +163,65 @@
           display: none;
         }
       }
+      .surveying :is(#moves, #hint, #guide, #site, #reply, #action, #district-controls) {
+        display: none !important;
+      }
+      .surveying canvas {
+        cursor: grab;
+      }
+      .surveying canvas:active {
+        cursor: grabbing;
+      }
+      #survey:not([hidden]) {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 5;
+      }
+      #survey nav {
+        display: flex;
+        justify-content: center;
+        gap: 4px;
+        flex-wrap: wrap;
+        margin: 12px;
+      }
+      #survey button,
+      #survey small {
+        color: #fff3d2;
+        background: #132021ee;
+        border: 1px solid #cba875aa;
+        border-radius: 24px;
+        font: 16px Georgia;
+        padding: 8px 14px;
+      }
+      #survey button {
+        pointer-events: auto;
+        cursor: pointer;
+        min-height: 44px;
+        min-width: 44px;
+      }
+      #survey button:hover,
+      #survey button:focus-visible {
+        background: #7c3e25;
+      }
+      #survey small,
+      #survey .live-pin {
+        position: absolute;
+        transform: translate(-50%, -50%);
+        text-align: center;
+        font-size: 14px;
+      }
+      #survey small {
+        bottom: 0;
+        left: 50%;
+        width: max-content;
+        max-width: 85%;
+      }
+      #survey .live-pin {
+        background: #102126bb;
+        min-height: 30px;
+        padding: 4px 10px;
+      }
       #atlas-wrap {
         width: min(68vw, 110dvh, 1070px);
         min-width: 0;
@@ -255,6 +314,17 @@
         font-size: 13px;
       }
       @media (max-width: 700px) {
+        #survey nav {
+          margin: 4px;
+          gap: 2px;
+        }
+        #survey button {
+          font-size: 14px;
+          padding: 5px 8px;
+        }
+        #survey small {
+          font-size: 12px;
+        }
         #atlas-wrap {
           width: 100%;
         }

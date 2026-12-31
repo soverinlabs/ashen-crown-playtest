@@ -2,7 +2,18 @@ import { workFor, senderKind } from './districtWork.js';
 import { dialogue } from './dialogue.js';
 import { browse } from '../src/frontier/flow/counter.ts';
 // Preview trades last for this walk only. One purchase per counter.
-export function visits(player, cast, horses, touch, talk, transfer, seed, district, sellers = []) {
+export function visits(
+  player,
+  cast,
+  horses,
+  touch,
+  talk,
+  transfer,
+  seed,
+  district,
+  sellers = [],
+  survey = () => false,
+) {
   const action = document.querySelector('#action'),
     note = document.querySelector('#reply');
   const stock = new Map([
@@ -109,7 +120,7 @@ export function visits(player, cast, horses, touch, talk, transfer, seed, distri
     action.hidden = true;
   }
   function use() {
-    if (!target || time < until || panel?.open || transfer.active) return;
+    if (survey() || !target || time < until || panel?.open || transfer.active) return;
     document.querySelector('#hint').style.opacity = 0;
     if (target.update) {
       const feed = pack.has('an apple') ? 'an apple' : pack.has('oats') ? 'oats' : null;
@@ -296,12 +307,17 @@ export function visits(player, cast, horses, touch, talk, transfer, seed, distri
       action.hidden = true;
       return;
     }
-    track(dir);
+    if (!survey()) track(dir);
     for (const h of horses) {
       if (!h.root.visible) continue;
       const u = t - (h.start ?? -10);
       h.update(t, Math.max(0, Math.min(1, u * 2, (2.7 - u) * 1.5)));
       talk.tend(h);
+    }
+    if (survey()) {
+      target = null;
+      action.hidden = note.hidden = guide.hidden = true;
+      return;
     }
     if (t < until && talk.active) return;
     until = 0;

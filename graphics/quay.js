@@ -1,3 +1,4 @@
+import { survey } from './survey.js';
 import { move, axis as roadX } from './corridor.js';
 import { pitch as streetPitch } from './boom.js';
 import { lead } from './leads.js';
@@ -297,6 +298,7 @@ function draw(t, manual = false) {
   if (!layout) talk.frame(t);
   cam.getWorldDirection(dir);
   const conditions = skyTime(t, cam);
+  if (cam.userData.survey) scene.fog.density /= 1 + Math.max(0, cam.position.y - 5) / 32;
   updateShadows(cam, import.meta.env.DEV && params.has('capture'));
   if (area) {
     sea.position.set(Math.round(cam.position.x), -1.2, Math.round(cam.position.z));
@@ -305,7 +307,7 @@ function draw(t, manual = false) {
     const pitch = cam.rotation.x;
     const pos = player.root.position;
     const distance = Math.hypot(cam.position.x - pos.x, cam.position.z - pos.z);
-    if (distance < 1.65) {
+    if (!cam.userData.survey && distance < 1.65) {
       const tilt = Math.atan2(cam.position.y - pos.y - player.height * 0.69, distance);
       cam.rotation.x = T.MathUtils.lerp(
         pitch,
@@ -389,12 +391,20 @@ if (layout) {
     draw(0, true);
     await new Promise(requestAnimationFrame);
   }
+  cam.userData.survey = true;
+  cam.position.set(42, 80, -37);
+  cam.rotation.set(-Math.PI / 2, 0, 0, 'YXZ');
+  draw(0, true);
+  await new Promise(requestAnimationFrame);
+  cam.userData.survey = false;
   player.root.position.set(42, 0, -37);
   player.root.rotation.y = Math.PI;
   cam.rotation.set(streetPitch, 0, 0, 'YXZ');
   follow(0.016, 0, 0, 0);
   draw(0, true);
 } else player.root.visible = false;
+const explore =
+  area && (await survey(scene, cam, layout, player, follow, area, r.domElement, stop));
 r.domElement.style.visibility = 'visible';
 document.querySelector('#load').remove();
 const hint = document.querySelector('#hint');
@@ -462,10 +472,11 @@ onresize = () => {
   resize();
 };
 const axis = (a, b) => Number(keys.has(a)) - Number(keys.has(b));
+
 function loop(now) {
   const dt = T.MathUtils.clamp((now - last) / 1000, 0, 0.05);
   last = now;
-  if (area ? area.menu.paused() || area.crowd.locked() : visit.paused()) {
+  if (explore?.(dt, time) || (area ? area.menu.paused() || area.crowd.locked() : visit.paused())) {
     stop();
     if (!area) transfer.frame(dt);
     else time += dt;

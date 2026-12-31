@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { axis, coastX, elevation, start, end } from './corridor.js';
-import { tuftMaterial } from './landscape.js';
+import { tuftMaterial, saddle } from './landscape.js';
 
 const { min, max, sin, cos, abs, PI } = Math;
 const smooth = T.MathUtils.smoothstep;
@@ -70,12 +70,17 @@ function ridge(scene, nursery, kit, rand) {
       0.47 * sin(0.13 * x - 0.082 * z) +
       0.3 * sin(0.25 * x + 0.19 * z);
     const falloff = smooth(min(z - start, end - z), 0, 65);
-    const y =
+    const crest =
       -1.25 +
-      falloff *
-        (elevation(x, z) +
-          smooth(r, 0, 24) * 6 +
-          smooth(r, 4, 112) * (33 + fold * 13 + rand() * 7));
+      elevation(x, z) +
+      smooth(r, 0, 24) * 6 +
+      smooth(r, 4, 112) * (33 + fold * 13 + rand() * 7);
+    const shore = 125 + 12 * sin(z * 0.063) + 6 * fold;
+    const y = T.MathUtils.lerp(
+      saddle(x - axis(z) + axis(start)),
+      -9 + (crest + 9) * smooth(shore - r, 0, 57),
+      falloff,
+    );
     p.setXYZ(i, x, y, z);
     const tint = moss
       .clone()
@@ -485,7 +490,7 @@ function woodland(scene, layout, { clear }, nursery, kit, rand) {
     tmp = new T.Matrix4(),
     cross = new T.Matrix4().makeRotationY(PI / 2);
   return (p) => {
-    if (p.distanceToSquared(prev) < 1.44) return;
+    if (p.distanceToSquared(prev) < 1.44 || (prev.y > 45 && p.y > 45)) return;
     prev.copy(p);
     for (const { trees, near, far } of sets) {
       let a = 0,
@@ -498,7 +503,7 @@ function woodland(scene, layout, { clear }, nursery, kit, rand) {
             if (m.customDepthMaterial) m.setColorAt(a, t.color);
           }
           a++;
-        } else if (far && dist < 200 ** 2) {
+        } else if (far && (p.y > 40 || dist < (200 + 30 * max(0, p.y - 8)) ** 2)) {
           far.setColorAt(b, t.color);
           far.setColorAt(b + 1, t.color);
           far.setMatrixAt(b++, t.card);
@@ -528,7 +533,7 @@ export function countryside(scene, mats, cargo, layout, nursery, kit) {
     const p = cam.position ?? cam;
     for (const mesh of plots) {
       const b = mesh.boundingSphere ?? mesh.geometry.boundingSphere;
-      const range = mesh.isInstancedMesh ? 23 : 112;
+      const range = mesh.isInstancedMesh ? 23 : 112 + 3 * max(0, p.y - 14);
       mesh.visible = p.distanceToSquared(b.center) < (range + b.radius) ** 2;
     }
     grass(p, walker);

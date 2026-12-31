@@ -36,3 +36,9 @@ Use metres for the playable district. In `graphics/corridor.js`, `move` translat
 4. Run `python3 scripts/graphics/atlas.py` after shoreline changes. This needs NumPy and SciPy alongside Pillow. It reuses the original island relief with a local shoreline mask. Test Tab, Streets, both city buttons, Find me and a Customs route. Check the marker after walking across a boundary.
 5. The lighting survey folds the two urban sections back into the original bake and excludes the open valley. Keep their samples disjoint. Outside these sections, use live shadows and terrain contact. Rebuild urban lighting with the commands above whenever solid geometry changes.
 6. Run `node_modules/.bin/vitest run tests/graphics*.test.ts`, `npm run build` and `node_modules/.bin/playwright test tests/browser/graphics.spec.ts`. Walk the entire route without a reload. Repeat the street and port checks on the published build. Compare matching camera positions against the local build and original waterfront references. Sample real frame times separately from any fixed-step recording.
+
+## Live zoom checks
+
+Use V or scroll beyond the follow camera. The resident routes and building transforms must stay in the same world. Batch distant roofs and pedestrians from those transforms. Keep the survey camera separate from the traveller and suppress interactions until the camera returns.
+
+Check Region, all three hamlets, both ports and Island. Descend over a roof, pan through the quays and return with Escape. Check that cargo, directions and the traveller stayed put. Compare before and after shots for missing windows or laundry. Inspect both harbours for duplicate shorelines. Check the atlas crop in portrait for stripes from transparent pixels. Regenerate both map textures with atlas.py if the shore moves.

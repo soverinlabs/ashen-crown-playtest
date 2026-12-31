@@ -43,9 +43,9 @@ export function plan(layout, shade = false) {
     g.save();
     g.translate(p.x, p.z);
     g.rotate(-p.yaw);
-    g.fillStyle = shade ? 'white' : '#0f0';
+    g.fillStyle = shade ? '#f00' : '#0f0';
     if (shade) {
-      g.shadowColor = '#fff';
+      g.shadowColor = '#f00';
       g.shadowBlur = 13;
       g.fillRect(-p.w * 0.5, -p.d * 0.5, p.w, p.d);
       g.shadowBlur = 3;
@@ -61,7 +61,33 @@ export function plan(layout, shade = false) {
     }
     g.restore();
   }
-  if (!shade) {
+  if (shade) {
+    // Contact lives in red. Green is the projected canopy of the planted
+    // trees, which are only textured cards outside the shadow cascades.
+    g.globalCompositeOperation = 'lighter';
+    g.fillStyle = '#0b0';
+    g.shadowColor = '#080';
+    g.shadowBlur = 7;
+    g.beginPath();
+    for (const o of layout.obstacles) {
+      if (!o.tree) continue;
+      const radius = 4.5 * o.w;
+      g.moveTo(
+        o.x - radius * 0.45 + radius * Math.cos(0.17),
+        o.z + radius * 1.6 + radius * Math.sin(0.17),
+      );
+      g.ellipse(
+        o.x - radius * 0.45,
+        o.z + radius * 1.6,
+        radius,
+        radius * 1.8,
+        0.17,
+        0,
+        Math.PI * 2,
+      );
+    }
+    g.fill();
+  } else {
     // Blue stores cart wheel tracks, following actual bends through both ports.
     g.globalCompositeOperation = 'lighter';
     g.strokeStyle = '#0000ff';
@@ -139,12 +165,21 @@ export async function ground(scene, mats, layout, moisture, relief) {
  float path=smoothstep(.06,.94,lanes.g);
  float tint=texture2D(pasture,tex*.123).r;
  vec3 grass=texture2D(pasture,tex*.83).rgb*vec3(.59,.94,.53)*(.46+2.*tint);
+ // Wider views need metre-scale changes of grass colour as the scanned
+ // blades approach a single texel. Keep these tied to the world surface.
+ float survey=smoothstep(20.,78.,cameraPosition.y);
+ if(survey>0.){
+   vec2 valley=vec2(q.x*.89+q.y*.68,q.y*.87-q.x*.71);
+   float soil=.42*n(valley*.025)+.36*n(valley*.097)+.22*n(q*.21);
+   vec3 field=texture2D(pasture,valley*.187).rgb;
+   grass=mix(grass,field*mix(vec3(.25,.53,.36),vec3(.91,1.08,.55),smoothstep(.24,.74,soil)),survey*.86);
+ }
  // Trace through the scanned 26 mm relief. Fade to the original sample
           // before the grazing angle makes the displaced UVs unstable.
           vec2 st = vMapUv;
           vec2 gx = dFdx(st), gy = dFdy(st);
           vec2 eye = cameraPosition.xz - q;
-          float nearWeight = 1.-smoothstep(3.,11.,length(eye));
+          float nearWeight = 1.-smoothstep(3.,11.,max(length(eye),cameraPosition.y));
           if(nearWeight>0. && paved>.01){
             vec2 stepUv = eye * (.026 / (3.5*10.)) * nearWeight / max(abs(cameraPosition.y),1.);
             float gap = 1.-textureGrad(cobbleHeight,st,gx,gy).r;
@@ -168,6 +203,9 @@ export async function ground(scene, mats, layout, moisture, relief) {
  stones*=mix(vec3(1.),vec3(.50,.57,.64),pool);
  stones*=mix(vec3(.77,.78,.76),vec3(.26,.25,.207),damp);
  bed*=1.-rut*.45;
+ float canopy=texture2D(localShade,vec2(q.x+.83*q.y+250.,q.y+160.)/vec2(460.,920.)).g;
+ diffuseColor.rgb*=mix(vec3(1.),vec3(.25,.32,.43),canopy*survey*(1.-wet*.65));
+
  diffuseColor.rgb*=mix(mix( grass,mix(bed*.53,vec3(.155,.092,.044),.33)*(1.-.34*rut),path),stones,paved)*(1.-.34*wet);
  `,
         )
@@ -193,7 +231,10 @@ export async function ground(scene, mats, layout, moisture, relief) {
     const [z, x] = shore[i];
     const count = 144;
     for (let j = 0; j <= count; j++) {
-      const u = x + (west(z) - 65 - x) * (1 - j / count);
+      // The survey ends under the northern and southern hills. Taper the
+      // hidden overlap to avoid a rectangular turf shelf in the open sea.
+      const extra = T.MathUtils.smoothstep(Math.min(z + 160, 1.89 * (dz + 145 - z)), 0, 63);
+      const u = x + (west(z) + 43 - extra * 108 - x) * (1 - j / count);
       pos.push(u, elevation(u, z), z);
       uv.push(u / 3.5, z / 3.5);
       const a = i * (count + 1) + j,

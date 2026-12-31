@@ -7,6 +7,8 @@
 - [x] Retain the waterfront study at `/graphics?walk=harbour`.
 - [x] Extend baked sky lighting, wet stone relief, staffed storefronts and planted side streets across the connected district.
 
+- [x] Use V or scroll past the follow camera to survey the live Aulon–South Docks route. Drag or use movement keys to pan. Escape returns to the traveller. The wider island uses labelled survey imagery.
+
 ## Vera and Riverside
 
 - [x] Return campaign movement at the cart after the guard clears the road or the cart wedges, including when all keys are released.

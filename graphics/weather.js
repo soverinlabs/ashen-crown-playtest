@@ -86,6 +86,7 @@ export function weather(scene, sky, sun, sea, moisture, regional = false) {
   return (t, cam) => {
     clock.value = t;
     dome.position.copy(cam.position);
+    dome.scale.setScalar(cam.far / 360);
     const u = t % 112;
     const overcast = (cloud.value =
       T.MathUtils.smoothstep(u, 22, 58) * (1 - T.MathUtils.smoothstep(u, 70, 99)));

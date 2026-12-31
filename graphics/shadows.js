@@ -64,26 +64,38 @@ export function harbourShadows(scene, sun, roaming = false) {
     #endif`,
   );
   const sunlight = sun.position.clone().sub(sun.target.position);
-  let frame = 0;
+  const ground = new T.Vector3();
+  let frame = 0,
+    wasSurvey = false;
   return (cam, refresh) => {
+    const remote = !!cam.userData.survey;
+    const anchor = remote ? ground.copy(cam.position) : cam.position;
+    if (remote) {
+      // Follow the ground under the lens so the sun still reaches the roofs.
+      const drop = Math.max(0, anchor.y - 3);
+      anchor.z -= drop / Math.tan(Math.max(0.4, -cam.rotation.x));
+      anchor.y -= drop;
+    }
+    refresh ||= wasSurvey !== remote;
+    wasSurvey = remote;
     close.target.position
       .copy(right)
-      .multiplyScalar(snap(cam.position, right, inner))
-      .addScaledVector(up, snap(cam.position, up, inner))
-      .addScaledVector(axis, cam.position.dot(axis));
+      .multiplyScalar(snap(anchor, right, inner))
+      .addScaledVector(up, snap(anchor, up, inner))
+      .addScaledVector(axis, anchor.dot(axis));
     close.position.copy(close.target.position).add(offset);
     if (roaming) {
       coast.target.position
         .copy(right)
-        .multiplyScalar(snap(cam.position, right, texel(coast)))
-        .addScaledVector(up, snap(cam.position, up, texel(coast)))
-        .addScaledVector(axis, cam.position.dot(axis));
+        .multiplyScalar(snap(anchor, right, texel(coast)))
+        .addScaledVector(up, snap(anchor, up, texel(coast)))
+        .addScaledVector(axis, anchor.dot(axis));
       coast.position.copy(coast.target.position).add(outerOffset);
       sun.target.position
         .copy(right)
-        .multiplyScalar(snap(cam.position, right, middle))
-        .addScaledVector(up, snap(cam.position, up, middle))
-        .addScaledVector(axis, cam.position.dot(axis));
+        .multiplyScalar(snap(anchor, right, middle))
+        .addScaledVector(up, snap(anchor, up, middle))
+        .addScaledVector(axis, anchor.dot(axis));
       sun.position.copy(sun.target.position).add(sunlight);
     }
     close.shadow.needsUpdate = true;

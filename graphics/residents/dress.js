@@ -49,6 +49,7 @@ function fitSleeves(mesh) {
 }
 export function dress(actor, id, base, job) {
   const [dye, trim, ...options] = looks[job];
+  actor.userData.dye = '#' + dye;
   const cut = id % 3,
     active = new Set(options[cut].split(' '));
   const remove = [];
@@ -93,6 +94,7 @@ export function dress(actor, id, base, job) {
       mat.color.set('#' + (fabric ? dye : trim));
       const v = (((id + 37) * 73) % 103) / 103;
       mat.color.offsetHSL(0.052 * (v - 0.5), 0.055 * (cut - 1), 0.096 * (v - 0.5));
+      if (fabric) actor.userData.dye = mat.color.getHex();
       mat.color.multiplyScalar(inset ? 1.29 : 1.62);
       mat.side = 2;
       mat.roughness = job === 6 ? 0.54 : 0.85;

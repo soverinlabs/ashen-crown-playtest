@@ -1,0 +1,366 @@
+import {
+  MathUtils as M,
+  Vector3,
+  Mesh,
+  MeshBasicMaterial,
+  PlaneGeometry,
+  CanvasTexture,
+  SRGBColorSpace,
+} from 'three';
+import { axis, west, zMin, zMax, scale, elevation, dx, dz } from './corridor.js';
+import { horizon, project, surroundings } from './districtAtlas.js';
+
+const [u, v] = project(0, 0);
+const island = [(560 - u) / scale, (320 - v) / scale];
+const places = [
+  ['Aulon', -3, -34],
+  ['Orchard Lane', axis(150), 150],
+  ['Sawyers’ Green', axis(340), 340],
+  ['Vineyard Rise', axis(530), 530],
+  ['South Docks', dx - 44, dz + 84],
+];
+const limit = (x, z, layout) => {
+  z = M.clamp(z, zMin, zMax);
+  return [M.clamp(x, west(z), layout.coast(z) + 29), z];
+};
+export async function survey(scene, cam, layout, player, follow, area, canvas, stop) {
+  const texture = new CanvasTexture(await surroundings(layout));
+  texture.colorSpace = SRGBColorSpace;
+  const border = new Mesh(
+    new PlaneGeometry(4096, 4096),
+    new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, fog: false }),
+  );
+  border.rotation.x = -Math.PI / 2;
+  border.position.set(-300, 0.01, 300);
+  border.renderOrder = 100;
+  border.visible = false;
+  scene.add(border);
+  const sheet = horizon((i) => pins[i].click()),
+    pos = player.root.position;
+  const saved = new Vector3(),
+    focus = new Vector3(),
+    pin = new Vector3();
+  const span = 2 * Math.tan(M.degToRad(cam.fov / 2));
+  const overview = () => Math.max(1300, 1120 / cam.aspect);
+  const maximum = () => Math.max(8100, 13600 / cam.aspect);
+  const controls = document.querySelector('#district-controls');
+  controls.insertAdjacentHTML('beforeend', '<button id="fly">Live view · V</button>');
+  const hud = document.createElement('section');
+  hud.id = 'survey';
+  hud.hidden = true;
+  hud.innerHTML =
+    '<nav aria-label="Live camera"><button>Return</button><button aria-label="Move farther away">−</button><button aria-label="Move closer">+</button><button>Aulon</button><button>South Docks</button><button>Region</button><button>Island</button></nav><small>Drag to pan · Scroll or pinch to zoom · Esc to return</small>';
+  document.body.append(hud);
+  const [back, out, into, city, docks, region, all] = hud.querySelectorAll('button');
+  const pins = places.map(([name, x, z], i) => {
+    const b = document.createElement('button');
+    b.textContent = name;
+    b.className = 'live-pin';
+    b.onclick = () => fly(x, z, i === 0 || i === 4 ? 95 : 53);
+    hud.append(b);
+    return b;
+  });
+  const pointers = new Map(),
+    keys = new Set();
+  let yaw,
+    pitch,
+    h = 0,
+    goal = 0,
+    x,
+    z,
+    tx,
+    tz,
+    flight,
+    returning = false;
+  function start() {
+    if (cam.userData.survey) return true;
+    if (
+      area.menu.paused() ||
+      area.crowd.busy() ||
+      area.crowd.locked() ||
+      document.querySelector('dialog[open]')
+    )
+      return false;
+    stop();
+    saved.copy(cam.position);
+    yaw = cam.rotation.y;
+    pitch = cam.rotation.x;
+    x = tx = pos.x;
+    z = tz = pos.z;
+    h = goal = 0;
+    returning = false;
+    cam.userData.survey = true;
+    hud.hidden = false;
+    document.body.classList.add('surveying');
+    return true;
+  }
+  function finish() {
+    cam.position.copy(saved);
+    cam.rotation.set(pitch, yaw, 0, 'YXZ');
+    cam.near = 0.25;
+    cam.far = 360;
+    cam.updateProjectionMatrix();
+    border.visible = false;
+    cam.userData.survey = false;
+    sheet(x, z, 1, 0);
+    hud.hidden = true;
+    document.body.classList.remove('surveying');
+    keys.clear();
+    pointers.clear();
+    stop();
+  }
+  function fly(a, b, height) {
+    if (!start()) return;
+    const distance = Math.hypot(a - x, b - z);
+    returning = height === 0;
+    // Clear the roofs before crossing town. Fit the route in view on long transfers.
+    flight = {
+      a,
+      b,
+      height,
+      peak: Math.max(h, height, Math.min(overview(), distance * 1.25), distance > 6 ? 38 : 0),
+      ox: x,
+      oz: z,
+      oh: h,
+      t: 0,
+      duration:
+        0.52 + Math.min(0.95, distance / 540) + 0.08 * Math.abs(Math.log((height + 6) / (h + 6))),
+    };
+    goal = height;
+    tx = a;
+    tz = b;
+  }
+  function leave() {
+    fly(pos.x, pos.z, 0);
+  }
+  function manual() {
+    if (flight) {
+      tx = x;
+      tz = z;
+      goal = h;
+      flight = null;
+    }
+    returning = false;
+  }
+  function constrain() {
+    const blend = M.smoothstep(goal, overview(), maximum());
+    if (goal > overview()) {
+      tx = M.lerp(-298, island[0], blend);
+      tz = M.lerp(307, island[1], blend);
+      return;
+    }
+    const margin = Math.max(0, goal - 80) * 0.32;
+    const [a, b] = limit(tx, tz, layout);
+    tx = M.clamp(tx, a - margin, a + margin);
+    tz = M.clamp(tz, b - margin, b + margin);
+  }
+  function zoom(factor, cx = innerWidth / 2, cy = innerHeight / 2) {
+    if (!start()) return;
+    manual();
+    const next = M.clamp((goal + 6) * factor - 6, 0, maximum());
+    if (next < 5 && goal <= 8 && factor < 1 && Math.hypot(tx - pos.x, tz - pos.z) < 1)
+      return leave();
+    // Scale around the cursor in the north-up projection.
+    const delta =
+      ((Math.min(goal, overview()) - Math.min(Math.max(next, 5), overview())) * span) / innerHeight;
+    if (goal >= 40) {
+      tx += (cx - innerWidth / 2) * delta;
+      tz += (cy - innerHeight / 2) * delta;
+    }
+    goal = Math.max(5, next);
+    constrain();
+  }
+  function pan(a, b) {
+    manual();
+    goal = Math.max(8, goal);
+    if (goal > overview()) return;
+    tx += a;
+    tz += b;
+    constrain();
+  }
+  document.querySelector('#fly').onclick = () => fly(pos.x, pos.z, 80);
+  back.onclick = leave;
+  out.onclick = () => zoom(1.65);
+  into.onclick = () => zoom(1 / 1.65);
+  city.onclick = () => pins[0].click();
+  docks.onclick = () => pins[4].click();
+  region.onclick = () => fly(-298, 307, overview());
+  all.onclick = () => fly(...island, maximum());
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      if (!cam.userData.survey && (e.deltaY <= 0 || !follow.atLimit())) return;
+      if (!e.deltaY || !start()) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      zoom(
+        Math.exp(M.clamp(e.deltaY * (e.deltaMode ? 0.09 : 0.004), -0.65, 0.65)),
+        e.clientX,
+        e.clientY,
+      );
+    },
+    { capture: true, passive: false },
+  );
+  addEventListener(
+    'keydown',
+    (e) => {
+      if (
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.code === 'Tab' ||
+        e.code === 'Enter' ||
+        e.code === 'Space'
+      )
+        return;
+      if (e.code === 'KeyV' && !e.repeat) {
+        if (cam.userData.survey) leave();
+        else document.querySelector('#fly').click();
+      }
+      if (!cam.userData.survey) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.code === 'Escape' && !e.repeat) leave();
+      if (e.code === 'Minus') zoom(1.45);
+      if (e.code === 'Equal') zoom(1 / 1.45);
+      keys.add(e.code);
+    },
+    true,
+  );
+  addEventListener('keyup', (e) => keys.delete(e.code));
+  addEventListener('blur', () => {
+    keys.clear();
+    pointers.clear();
+  });
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!cam.userData.survey) return;
+    e.stopPropagation();
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, e);
+  });
+  canvas.addEventListener('lostpointercapture', (e) => pointers.delete(e.pointerId));
+  canvas.addEventListener('pointermove', (e) => {
+    const prev = pointers.get(e.pointerId);
+    if (!prev) return;
+    pointers.set(e.pointerId, e);
+    const second = [...pointers.values()].find((p) => p !== e);
+    if (second) {
+      const length = (p) => Math.hypot(p.clientX - second.clientX, p.clientY - second.clientY);
+      if (length(e) > 1 && length(prev) > 1)
+        zoom(
+          length(prev) / length(e),
+          (e.clientX + second.clientX) / 2,
+          (e.clientY + second.clientY) / 2,
+        );
+    } else {
+      const pixel = (h * span) / innerHeight;
+      pan((prev.clientX - e.clientX) * pixel, (prev.clientY - e.clientY) * pixel);
+    }
+  });
+  const pressed = (a, b) => Number(keys.has(a) || keys.has(b));
+  const interpolate = (a, b, t) => Math.exp(M.lerp(Math.log(a + 6), Math.log(b + 6), t)) - 6;
+  return (dt, time) => {
+    if (!cam.userData.survey) return false;
+    const right = pressed('KeyD', 'ArrowRight') - pressed('KeyA', 'ArrowLeft'),
+      down = pressed('KeyS', 'ArrowDown') - pressed('KeyW', 'ArrowUp');
+    if (right || down) pan(right * h * dt * 0.75, down * h * dt * 0.75);
+    if (flight) {
+      const f = flight,
+        t = (f.t = Math.min(1, f.t + dt / f.duration));
+      const rise = f.peak > f.oh + 0.01,
+        fall = f.peak > f.height + 0.01;
+      const mid = rise && fall ? 0.5 : rise ? 1 : 0;
+      h =
+        t < mid
+          ? interpolate(f.oh, f.peak, M.smoothstep(t, 0, mid))
+          : interpolate(f.peak, f.height, M.smoothstep(t, mid, 1));
+      const slide =
+        rise && fall
+          ? M.smoothstep(t, 0.32, 0.68)
+          : rise
+            ? (h - f.oh) / (f.peak - f.oh)
+            : fall
+              ? (f.peak - h) / (f.peak - f.height)
+              : M.smoothstep(t, 0, 1);
+      x = M.lerp(f.ox, f.a, slide);
+      z = M.lerp(f.oz, f.b, slide);
+      if (t === 1) {
+        flight = null;
+        h = goal;
+      }
+    } else {
+      const t = 1 - Math.exp(-10 * dt);
+      h = M.lerp(h, goal, t);
+      x = M.lerp(x, tx, t);
+      z = M.lerp(z, tz, t);
+    }
+    if (returning && !flight) {
+      finish();
+      return false;
+    }
+    player.update(time, 'walk', true, undefined, {
+      time,
+      rest: 1,
+      strideWeight: 0,
+      gait: 0,
+      pace: 0,
+      turn: 0,
+      settle: 0,
+      stride: 1,
+    });
+    const y = Math.min(Math.max(1750, overview() + 470), h);
+    const lift = Math.max(
+      M.smoothstep(y, 0, 16),
+      M.smoothstep(Math.hypot(x - pos.x, z - pos.z), 0, 5),
+    );
+    const tilt = 0.65 * (1 - M.smoothstep(y, 8, 115));
+    const offset = y * Math.tan(tilt);
+    const ground = elevation(x, z) * (1 - M.smoothstep(y, 10, 50));
+    focus.set(x, ground + y + 1.25, z + offset);
+    // Raise the lens over solid roofs when inspecting a lane at low altitude.
+    if (y < 24) {
+      for (const p of layout.plots) {
+        const dx = x - p.x,
+          dz = focus.z - p.z;
+        if (Math.abs(dx) + Math.abs(dz) > p.w + p.d + 10) continue;
+        const c = Math.cos(p.yaw),
+          s = Math.sin(p.yaw);
+        const gap = Math.max(
+          Math.abs(dx * c - dz * s) - p.w / 2,
+          Math.abs(dx * s + dz * c) - p.d / 2,
+        );
+        focus.y = Math.max(focus.y, ground + 19 * (1 - M.smoothstep(gap, 1, 6)));
+      }
+    }
+    cam.position.lerpVectors(saved, focus, lift);
+    cam.rotation.set(
+      M.lerp(pitch, tilt - Math.PI / 2, lift),
+      M.lerp(Math.atan2(Math.sin(yaw), Math.cos(yaw)), 0, lift),
+      0,
+      'YXZ',
+    );
+    cam.near = Math.max(0.25, y * 0.012);
+    cam.far = Math.min(5200, 360 + y * 3);
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    const alpha = M.smoothstep(h, overview(), Math.max(1750, overview() + 470));
+    border.visible = y > 135 && alpha < 1;
+    border.material.opacity = M.smoothstep(y, 135, 335);
+    sheet(x, z, h * span, alpha);
+    places.forEach(([, a, b], i) => {
+      const el = pins[i];
+      pin.set(a, 0, b).project(cam);
+      el.hidden =
+        h < (i === 0 || i === 4 ? 145 : 235) ||
+        alpha > 0.55 ||
+        Math.abs(pin.x) > 0.91 ||
+        Math.abs(pin.y) > 0.87 ||
+        pin.z > 1;
+      if (!el.hidden) {
+        el.style.left = (pin.x + 1) * 50 + '%';
+        el.style.top = (1 - pin.y) * 50 + '%';
+      }
+    });
+    return true;
+  };
+}

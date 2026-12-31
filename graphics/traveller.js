@@ -190,5 +190,6 @@ export async function traveller(m, cast, cam, contacts, region) {
     }
   }
   step.blocked = blocked;
+  step.atLimit = () => zoom >= streetDistance;
   return step;
 }

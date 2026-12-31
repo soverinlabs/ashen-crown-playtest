@@ -1,6 +1,6 @@
-import { dx as portX, dz as portZ } from './corridor.js';
-import { coast } from './region.js';
-import { DataTexture, RGFormat, LinearFilter, LinearMipmapLinearFilter } from 'three';
+import { dx as portX, dz as portZ, start as seam, end as dockEdge } from './corridor.js';
+import { coast, shore } from './region.js';
+import { DataTexture, RedFormat, RGFormat, LinearFilter, LinearMipmapLinearFilter } from 'three';
 
 // Slice the actual indexed port batches at mean water level. The stone faces,
 // stairs and piles are too narrow to pick up reliably in a top-down depth pass.
@@ -39,7 +39,12 @@ function waterline(scene, level, regional) {
         for (let m = 0; m <= steps; m++) {
           const X = x + (dx * m) / steps,
             Z = z + (dz * m) / steps;
-          const port = regional && group.position.z + Z * cos - X * sin > 600;
+          // The atlas reuses each quay's local coordinates. The winding
+          // farm bank between them overlaps both halves in texture space.
+          // Exclude it before rasterising so it cannot ghost into a port.
+          const worldZ = group.position.z + Z * cos - X * sin;
+          if (regional && worldZ > seam && worldZ < dockEdge) continue;
+          const port = regional && worldZ >= dockEdge;
           const col = Math.floor(
             (group.position.x - (port ? portX : 0) + (regional ? 128 : 0) + X * cos + Z * sin) *
               scale,
@@ -64,7 +69,22 @@ function waterline(scene, level, regional) {
     if (['Tender', 'Coastal merchant', 'Lugger'].includes(group.name)) slice(group, 0, hulls);
   }
   // Two chamfer sweeps, 3 units per pixel and 4 on the diagonal.
-  for (const pixels of [coast, hulls])
+  chamfer([coast, hulls], n);
+  const pixels = new Uint8Array(n * n * 2);
+  for (let i = 0; i < coast.length; i++) {
+    pixels[i * 2] = coast[i];
+    pixels[i * 2 + 1] = hulls[i];
+  }
+  const map = new DataTexture(pixels, n, n, RGFormat);
+  map.magFilter = LinearFilter;
+  map.minFilter = LinearMipmapLinearFilter;
+  map.generateMipmaps = true;
+  map.needsUpdate = true;
+  return map;
+}
+
+function chamfer(channels, n) {
+  for (const pixels of channels)
     for (const d of [1, -1]) {
       const dy = n * d;
       let i = d > 0 ? n + 1 : pixels.length - n - 2;
@@ -80,15 +100,52 @@ function waterline(scene, level, regional) {
         }
       }
     }
-  const pixels = new Uint8Array(n * n * 2);
-  for (let i = 0; i < coast.length; i++) {
-    pixels[i * 2] = coast[i];
-    pixels[i * 2 + 1] = hulls[i];
+}
+
+// At district scale the port masks resolve individual posts but have no
+// coverage of the headlands. Measure the exposed shore from the same land
+// triangles and survey used for the road and docks, once at 2 m per texel.
+function shallows(scene, level) {
+  const n = 768,
+    pixels = new Uint8Array(n * n).fill(255);
+  function mark(x, z) {
+    pixels[Math.floor((z + 460) / 2) * n + Math.floor((x + 1100) / 2)] = 0;
   }
-  const map = new DataTexture(pixels, n, n, RGFormat);
-  map.magFilter = LinearFilter;
-  map.minFilter = LinearMipmapLinearFilter;
-  map.generateMipmaps = true;
+  for (let i = 1; i < shore.length; i++) {
+    const [z, x] = shore[i - 1],
+      [b, a] = shore[i];
+    const steps = Math.ceil(Math.hypot(a - x, b - z));
+    for (let j = 0; j <= steps; j++) mark(x + ((a - x) * j) / steps, z + ((b - z) * j) / steps);
+  }
+  scene.traverse((obj) => {
+    if (obj.name !== 'Coastal highlands' && obj.name !== 'Western highlands') return;
+    const p = obj.geometry.attributes.position,
+      idx = obj.geometry.index.array;
+    const offset = obj.matrixWorld.elements;
+    for (let i = 0; i < idx.length; i += 3) {
+      let u, v;
+      for (let j = 0; j < 3; j++) {
+        const a = idx[i + j],
+          b = idx[i + ((j + 1) % 3)],
+          y = p.getY(a),
+          h = p.getY(b);
+        if ((y - level) * (h - level) > 0 || h === y) continue;
+        const f = (level - y) / (h - y);
+        const x = offset[12] + p.getX(a) + (p.getX(b) - p.getX(a)) * f;
+        const z = offset[14] + p.getZ(a) + (p.getZ(b) - p.getZ(a)) * f;
+        if (u !== undefined) {
+          const steps = Math.ceil(Math.hypot(x - u, z - v));
+          for (let k = 0; k <= steps; k++)
+            mark(u + ((x - u) * k) / steps, v + ((z - v) * k) / steps);
+        }
+        u = x;
+        v = z;
+      }
+    }
+  });
+  chamfer([pixels], n);
+  const map = new DataTexture(pixels, n, n, RedFormat);
+  map.minFilter = map.magFilter = LinearFilter;
   map.needsUpdate = true;
   return map;
 }
@@ -104,10 +161,20 @@ export function tide(sea, regional = false) {
   if (!(start >= 0 && start < end && end < main && main < output)) {
     throw Error('Water shader changed. Check the quay and hull sections.');
   }
+  if (regional) {
+    // Only extend the last rings. Preserve the exact metre grid and
+    // displacement near boats as the sea follows the camera.
+    const p = sea.geometry.attributes.position;
+    const extend = (v) => v + Math.sign(v) * Math.max(0, Math.abs(v) - 292) ** 2 * 0.42;
+    for (let i = 0; i < p.count; i++) p.setXY(i, extend(p.getX(i)), extend(p.getY(i)));
+    sea.geometry.computeBoundingSphere();
+    m.uniforms.shelfMap = { value: null };
+  }
   sea.receiveShadow = true;
   m.uniforms.shoreMap = { value: null };
   const mirror = sea.onBeforeRender;
   sea.onBeforeRender = function (renderer, scene, camera) {
+    if (regional) m.uniforms.shelfMap.value = shallows(scene, sea.position.y);
     m.uniforms.shoreMap.value = waterline(scene, sea.position.y, regional);
     sea.onBeforeRender = regional ? reflectWhenVisible(sea, mirror) : mirror;
     mirror.call(this, renderer, scene, camera);
@@ -115,7 +182,7 @@ export function tide(sea, regional = false) {
   m.fragmentShader =
     m.fragmentShader.slice(0, start) +
     `
-    uniform sampler2D shoreMap;
+    uniform sampler2D shoreMap, shelfMap;
     // Rain hits the displaced water itself. Short crests bend the reflection
     // and fade before they reach the cell boundary or fall below a pixel.
     vec3 impact(vec2 p, float pixel) {
@@ -146,9 +213,12 @@ export function tide(sea, regional = false) {
     vec2 uv = ${regional ? `(q-(q.y>600.?vec2(${portX},${portZ}):vec2(0.)))/256.+.5` : '(q+vec2(0.,14.))/64.'};
     vec2 distances = texture2D(shoreMap,uv).rg * (255./${regional ? '24.' : '48.'});
     distances = mix(distances,vec2(5.31),smoothstep(.49,.5,max(abs(uv.x-.5),abs(uv.y-.5))));
+    // Each port owns one side of the shared atlas. The open channel
+    // between them has no contact shadows from either harbour.
+    ${regional ? `if (q.y > ${seam}. && q.y < ${dockEdge}) distances=vec2(5.31);` : ''}
     float coast = distances.x;
     float contact = min(coast,distances.y);
-    float shelter = smoothstep(-.06,.91,contact);
+    float shelter = mix(smoothstep(-.06,.91,contact),1.,smoothstep(100.,260.,rangeM));
     // The three cascades in shadows.js share one sun. Avoid multiplying all
     // three at each fragment. The district cascade covers the moorings.
     #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS == 3
@@ -184,7 +254,9 @@ export function tide(sea, regional = false) {
                             -(tilt.y+(.55+breeze+.55*storm)*ripples.y)));
     float nv = clamp(dot(N,V),.01,1.);
     vec2 bend = N.xz * (.021+.34/max(1.,rangeM)) * distortionScale;
-    vec3 mirrorLight = texture2D(mirrorSampler,mirrorCoord.xy/mirrorCoord.w+bend).rgb;
+    float aerial = ${regional ? 'smoothstep(28.,80.,eye.y)' : '0.'};
+    vec3 mirrorLight = vec3(.36,.48,.56)*(.7-.35*storm);
+    if (aerial < 1.) mirrorLight = mix(texture2D(mirrorSampler,mirrorCoord.xy/mirrorCoord.w+bend).rgb, mirrorLight,aerial);
     float F = .02+.98*pow(1.-nv,5.);
 
     // Estimate depth from shore distance until a seabed mesh exists.
@@ -195,6 +267,26 @@ export function tide(sea, regional = false) {
     vec3 through = exp(-vec3(1.15,.66,.84)*depth*2.);
     vec3 bed = vec3(.24,.205,.137)*(.46+grit);
     vec3 body = mix(vec3(.011,.056,.061),bed,through);
+    ${
+      regional
+        ? `
+    if(aerial>0.){
+      float shelf = texture2D(shelfMap,(q+vec2(1100.,460.))/1536.).r * 170.;
+      vec2 waterUv = q/286.+time*.0015;
+      vec2 stream = texture2D(normalSampler,waterUv).rg - .5;
+      stream = .55*stream + .45*texture2D(normalSampler, mat2(.62,.43,-.43,.62)*waterUv).rg - .225;
+      float tide = texture2D(normalSampler,q/82. + stream*.39 - time*.002).r - .5;
+      float shoal = exp(-shelf*.024)*(1.+.94*tide);
+      vec3 deep = vec3(.008,.037,.056)*(1.+.57*stream.x+.33*tide);
+      body = mix(body,deep + vec3(.009,.091,.073)*shoal,aerial);
+    }`
+        : ''
+    }
+    // Diffuse subsurface light still reaches the water under the long
+    // building shadows. Disturb the penumbra with the surface ripples.
+    float highSun = ${regional ? 'smoothstep(18.,78.,eye.y)' : '0.'};
+    float transmitted = mix(.24,.66,smoothstep(.5,6.,contact));
+    light = mix(light,1.,highSun*transmitted*clamp(.98+.35*chop.x+.31*swell.y, .78, 1.15));
     body *= vec3(.65,.79,.83)+.92*sunColor*light;
     vec3 H = normalize(V+sunDirection);
     float spec = pow(clamp(dot(N,H),0.,1.),mix(850.,240.,breeze));
@@ -225,6 +317,10 @@ function reflectWhenVisible(sea, mirror) {
     pending = true;
   };
   return function (renderer, scene, camera) {
+    if (camera.position.y >= 80) {
+      sea.material.uniforms.eye.value.copy(camera.position);
+      return;
+    }
     const gl = renderer.getContext();
     if (!query || !gl.isQuery(query)) {
       query = gl.createQuery();

@@ -395,7 +395,8 @@ export function districtMenu(layout, player, cam) {
     true,
   );
   function update(blocked) {
-    controls.hidden = !!document.querySelector('#load');
+    controls.hidden = cam.userData.survey || !!document.querySelector('#load');
+    if (cam.userData.survey) return;
     controls.style.top = npcGuide.hidden ? '' : '72px';
     target = null;
     if (!blocked) {

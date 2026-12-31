@@ -1,6 +1,7 @@
+import hinterland from './hinterland.webp';
 import preview from '../docs/island-preview.webp';
 import relief from '../docs/island.webp';
-import { scale } from './corridor.js';
+import { scale, zMin, zMax, west } from './corridor.js';
 import survey from './atlas.webp';
 
 // Same published survey as src/frontier/flow/island.ts. Copy the coordinates
@@ -195,4 +196,121 @@ export function bindAtlas(panel, pos) {
   return () => {
     render(1, 560, 320);
   };
+}
+
+// The outer camera uses the same north-up survey as Tab, but places labels in
+// screen pixels so their size stays constant during continuous travel.
+export function horizon(visit) {
+  const layer = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  layer.style.cssText =
+    'position:fixed;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;background:#061d2d;display:none';
+  layer.setAttribute('aria-label', 'Ardea');
+  layer.innerHTML = `
+    <g>
+      <image width="1120" height="640" href="${preview}"/>
+      <image width="1120" height="640"/>
+      <image x="520" y="399" width="118" height="123" href="${survey}"/>
+    </g>`;
+  const sheet = layer.firstElementChild;
+  const detail = sheet.children[1];
+  const measure = document.createElement('canvas').getContext('2d');
+  // Reserve space for the two playable locations before surrounding towns.
+  const places = [...new Set([aulon, docks, ...seats, ...districts])].map((entry) => {
+    const [x, y, name] = entry;
+    const local = entry === aulon || entry === docks;
+    const size = local ? 18 : seats.includes(entry) ? 16 : 14;
+    const pin = document.createElementNS(layer.namespaceURI, 'g');
+    const font = 'bold ' + size + 'px Georgia, serif';
+    measure.font = font;
+    pin.innerHTML = `<path d="M0 -5L5 0 0 5 -5 0Z" fill="#ffe2a6" stroke="#291b10"/>
+      <text text-anchor="middle" fill="${local ? '#ffe4a9' : '#fff3d2'}" stroke="#112226"
+        stroke-width="4" stroke-linejoin="round" paint-order="stroke" style="font:${font}">${name}</text>`;
+    if (local) {
+      pin.style.pointerEvents = 'all';
+      pin.style.cursor = 'pointer';
+      pin.onclick = () => visit(entry === aulon ? 0 : 4);
+    }
+    layer.append(pin);
+    return { pin, x, y, size, half: Math.ceil(measure.measureText(name).width / 2) + 5 };
+  });
+  document.body.append(layer);
+  let lastX, lastZ, lastRatio, lastWidth;
+  return (x, z, height, opacity) => {
+    if (opacity <= 0) {
+      layer.style.display = 'none';
+      return;
+    }
+    if (!detail.hasAttribute('href')) {
+      detail.setAttribute('href', relief);
+      // The survey leaves the playable corridor clear for the street plan.
+      // Reuse only its roads, coast, piers and plots, without IDs or labels.
+      const streets = document.getElementById('street-sheet');
+      if (streets) {
+        const plan = streets.cloneNode(false);
+        plan.removeAttribute('id');
+        for (const shape of streets.querySelectorAll('polyline,rect,circle'))
+          plan.append(shape.cloneNode(false));
+        sheet.append(plan);
+      }
+    }
+    layer.style.display = 'block';
+    layer.style.opacity = String(opacity);
+    const [cx, cy] = project(x, z);
+    const ratio = innerHeight / (height * scale);
+    const left = innerWidth / 2 - cx * ratio;
+    const top = innerHeight / 2 - cy * ratio;
+    if (lastX === left && lastZ === top && lastRatio === ratio && lastWidth === innerWidth) return;
+    lastX = left;
+    lastZ = top;
+    lastRatio = ratio;
+    lastWidth = innerWidth;
+    sheet.setAttribute('transform', `translate(${left} ${top}) scale(${ratio})`);
+    const boxes = [];
+    for (const { pin, x, y, size, half } of places) {
+      const px = left + x * ratio;
+      const py = top + y * ratio;
+      pin.style.display = 'none';
+      if (px < 6 || px > innerWidth - 6 || py < 6 || py > innerHeight - 6) continue;
+      const tx = Math.min(innerWidth - half, Math.max(half, px));
+      for (const above of [true, false]) {
+        const l = tx - half,
+          r = tx + half;
+        const t = py - (above ? size + 15 : 7);
+        const b = py + (above ? 7 : size + 15);
+        if (t < 0 || b > innerHeight) continue;
+        if (boxes.some((a) => a.r > l && a.l < r && a.b > t && a.t < b)) continue;
+        boxes.push({ l, r, t, b });
+        pin.setAttribute('transform', `translate(${px} ${py})`);
+        const text = pin.lastElementChild;
+        text.setAttribute('x', tx - px);
+        text.setAttribute('y', above ? -11 : size + 9);
+        pin.style.display = '';
+        break;
+      }
+    }
+  };
+}
+
+// Carry the neighbouring coastline into the outer edge of the live view.
+// Cut the playable route out along its real banks, including both ports.
+export async function surroundings(layout) {
+  const image = new Image();
+  image.src = hinterland;
+  await image.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 2048;
+  const g = canvas.getContext('2d');
+  g.drawImage(image, 0, 0, 2048, 2048);
+  g.setTransform(0.5, 0, 0, 0.5, 1174, 874);
+  g.globalCompositeOperation = 'destination-out';
+  g.beginPath();
+  for (let z = zMin - 100; z <= zMax + 100; z += 2)
+    g.lineTo(west(Math.max(zMin, Math.min(zMax, z))) - 58, z);
+  for (let z = zMax + 100; z >= zMin - 100; z -= 2)
+    g.lineTo(layout.coast(Math.max(zMin, Math.min(zMax, z))) + 113, z);
+  g.closePath();
+  g.filter = 'blur(13px)';
+  g.fill();
+  g.fill();
+  return canvas;
 }
