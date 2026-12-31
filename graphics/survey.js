@@ -4,6 +4,7 @@ import { axis, clusters, scale, dx, dz } from './corridor.js';
 import { horizon, project } from './districtAtlas.js';
 
 import { westSites, surveyPoint } from './westGeo.js';
+const tacticalHeight = 18;
 const [u, v] = project(0, 0);
 const island = [(560 - u) / scale, (320 - v) / scale];
 const places = [
@@ -137,21 +138,20 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
   function zoom(factor, cx = innerWidth / 2, cy = innerHeight / 2) {
     if (!start()) return;
     manual();
-    const next = M.clamp((goal + 6) * factor - 6, 0, maximum());
-    if (next < 5 && goal <= 8 && factor < 1 && Math.hypot(tx - pos.x, tz - pos.z) < 1)
-      return leave();
+    const next = M.clamp((goal + 6) * factor - 6, tacticalHeight, maximum());
     // Scale around the cursor in the north-up projection.
-    const delta = ((goal - Math.max(next, 5)) * span) / innerHeight;
+    const delta = ((goal - next) * span) / innerHeight;
     if (goal >= 40) {
       tx += (cx - innerWidth / 2) * delta;
       tz += (cy - innerHeight / 2) * delta;
     }
-    goal = Math.max(5, next);
+    goal = next;
+    into.disabled = goal <= tacticalHeight;
     constrain();
   }
   function pan(a, b) {
     manual();
-    goal = Math.max(8, goal);
+    goal = Math.max(tacticalHeight, goal);
 
     tx += a;
     tz += b;
@@ -160,7 +160,7 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
   document.querySelector('#fly').onclick = () => fly(pos.x, pos.z, 80);
   back.onclick = leave;
   function landing() {
-    if (flight || returning || h > 100) return;
+    if (flight || returning || h < tacticalHeight - 0.1 || h > 100) return;
     for (let r = 0; r <= 6; r += 1)
       for (let i = 0; i < Math.max(1, 6 * r); i++) {
         const a = x + r * Math.cos(i / Math.max(1, r)),
@@ -321,12 +321,12 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
       M.smoothstep(y, 0, 16),
       M.smoothstep(Math.hypot(x - pos.x, z - pos.z), 0, 5),
     );
-    const tilt = 0.65 * (1 - M.smoothstep(y, 8, 115)) + 0.38 * (1 - M.smoothstep(y, 5, 27));
+    const tilt = 0.52 * (1 - M.smoothstep(y, tacticalHeight, 115));
     const offset = y * Math.tan(tilt);
     const ground = Math.max(0, layout.height(x, z)) * (1 - M.smoothstep(y, 250, 900));
     focus.set(x, ground + y + 1.25, z + offset);
     // Raise the lens over solid roofs when inspecting a lane at low altitude.
-    if (y < 24) {
+    if (y < tacticalHeight) {
       for (const p of plots) {
         const dx = x - p.x,
           dz = focus.z - p.z;
@@ -353,6 +353,7 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
     cam.updateMatrixWorld();
     const alpha = M.smoothstep(h, overview(), Math.max(1750, overview() + 470));
     cam.userData.fullAtlas = alpha === 1;
+    into.disabled = !flight && goal <= tacticalHeight;
     walk.hidden = !landing();
     sheet(x, z, (h + 1.25) * span, alpha);
     places.forEach(([, a, b], i) => {

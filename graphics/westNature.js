@@ -175,10 +175,11 @@ function meadow(scene, time, clear, surface, layout) {
       mesh.computeBoundingSphere();
     }
   }
-  return (p, feet) => {
+  return (p, feet, survey) => {
     if (feet) walker.value.copy(feet);
     for (const m of patches) if (m) m.visible = false;
     if (
+      survey ||
       p.y > 70 + (layout.height?.(p.x, p.z) ?? 0) ||
       (!layout.outer?.(p.x, p.z) && p.x > west(p.z) + 145)
     )
@@ -356,8 +357,8 @@ export function westNature(scene, layout, nursery, kit, sets) {
   const tile = layout.islandRoads ? islandNature(layout, clear) : null;
   const treesAround = tile && canopy(scene, crowns, tile);
   const last = new T.Vector3(Infinity, 0, 0);
-  return (p, feet) => {
-    grass(p, feet);
+  return (p, feet, survey) => {
+    grass(p, feet, survey);
     treesAround?.(p);
     if (last.distanceToSquared(p) < 1) return;
     last.copy(p);

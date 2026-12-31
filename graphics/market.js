@@ -341,13 +341,21 @@ export function market(scene, materials, cargo, locations) {
     scene.add(mesh);
     const p = g.attributes.position,
       phase = center * 2.15;
-    wind.push((t) => {
+    g.computeBoundingSphere();
+    let still = true;
+    wind.push((t, eye) => {
+      const strength = eye
+        ? 1 - T.MathUtils.smoothstep(g.boundingSphere.center.distanceTo(eye), 38, 55)
+        : 1;
+      if (!strength && still) return;
+      still = !strength;
       for (let k = 17 * (n + 1); k < p.count; k++) {
         const v = sway[2 * k],
           u = sway[2 * k + 1];
         p.setX(
           k,
-          arr[3 * k] + v * (0.027 * sin(2.25 * t + phase + 9 * u) + 0.011 * sin(4 * t - u * 32)),
+          arr[3 * k] +
+            strength * v * (0.027 * sin(2.25 * t + phase + 9 * u) + 0.011 * sin(4 * t - u * 32)),
         );
       }
       p.needsUpdate = true;
@@ -765,6 +773,6 @@ export function market(scene, materials, cargo, locations) {
       const center = mesh.geometry.boundingSphere.center;
       mesh.visible = !eye || center.distanceToSquared(eye) < (mesh.visible ? 38 : 35) ** 2;
     }
-    for (const flap of wind) flap(t);
+    for (const flap of wind) flap(t, eye);
   };
 }

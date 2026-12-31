@@ -183,7 +183,7 @@ export function wharf({
   bar([bx, 8, bz], [bx, 8.76, bz], 0.52, 0xffba53, flat, 9, 0.15);
 }
 export function coasterRig(
-  { box, bar, quad, rope, wood, flat, oak, tar, hemp, brass },
+  { box, bar, quad, clothPanel, rope, wood, flat, oak, tar, hemp, brass },
   point,
   canvas,
 ) {
@@ -239,7 +239,7 @@ export function coasterRig(
     for (let j = 0; j < 7; j++) {
       const v = j / 7,
         w = (j + 1) / 7;
-      quad(flat, j === 6 ? 0x875438 : canvas, sail(a, v), sail(b, v), sail(b, w), sail(a, w));
+      clothPanel(j === 6 ? 0x875438 : canvas, sail(a, v), sail(b, v), sail(b, w), sail(a, w));
     }
     if (furled && i % 2 === 0) rope([0, sail(a, 0)[1], sail(a, 0)[2]], sail(a, 1), 0.019, hemp);
   }

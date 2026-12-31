@@ -102,3 +102,19 @@ Place a market once in `graphics/islandSites.js`. Use the survey coordinates for
 Bake terrain before baking the atlas. Use the same triangle heights for the camera, walking and tree placement. Keep tree seeds tied to world tiles. Exclude island plots from the original district contact sheet. Rasterize the separate island road mask on the CPU to avoid queuing thousands of blurred shadows on the GPU at startup.
 
 Run `node_modules/.bin/vitest run tests/graphics*.test.ts` and `node_modules/.bin/playwright test tests/browser/graphics.spec.ts`. Run `node scripts/graphics/flight.cjs http://localhost:5180/graphics/ /tmp/ardea-flight` with the correct server port and a fresh output directory. Repeat against production after publishing. Inspect the island, each market and both descents. Compare road bends and roofs across zoom levels. Check moving workers, feet, water and shadows at street height. Reject missing terrain, context loss or a camera flight that moves the traveller before Walk here.
+
+### Closest survey view
+
+Use a single zoom floor for the wheel, pinch, keyboard, buttons and panning during a flight. At the limit the camera sits 19.25 metres above flat terrain, looking about 60 degrees down. Keep streets and moving people readable together. Further zoom input must leave the player in survey mode. Return and Escape restore the original traveller. Walk here explicitly changes location.
+
+Survey mode keeps the ground textures, tree crowns, work equipment and animated residents. Hide the town and rural grass groups and skip western and island meadow patch generation. Restore those layers in walking mode. Keep the roof check on transitions below the survey floor.
+
+Verify the limit at South Docks and both ends of the island flight test. Repeat zoom input at the cap. Check a worker crossing a street, the shadow under the worker, the surrounding buildings and the return to third person. Measure frame times separately from screenshot capture. Do not infer an FPS gain from fewer grass instances.
+
+### Ground and cloth in motion
+
+For every new district, trace the spawn street and each shoreline against the indexed island grid. Keep the island surface at least 10 cm below flat paving wherever both render. Aulon uses 12 cm. Apply this to mesh vertices in `islandGround.js` and retain the original walking heights on adjacent roads. Check the full hull footprint against the latest terrain after road grading. The Aulon flight check samples all four corners under the first walking segment and 24 vertices around the anchorage. Extend these checks with each new site.
+
+Build sails with `clothPanel` in `port.js`. Match normals across dye boundaries and keep hard edges on fittings. Sample the shortest fold at least five times per cycle. Keep stitching in the cloth colour when a rope would run through the surface. Filter thin painted edges by pixel width. Fade market wind over 38–55 m and stop writing static vertex buffers beyond that range.
+
+Run `node_modules/.bin/vitest run tests/graphics*.test.ts` and the Chrome walk tests. Record the first walk from a fresh load, including the strip from (42, −37) to (42, −43). Pan across both sail types with the sky centred on the lens. Compare successive frames for alternating materials, flashes, cloth seams and the waterline. Check the unmodified public walk after deployment. Record camera motion separately from frame timing.

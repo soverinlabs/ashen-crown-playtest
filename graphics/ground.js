@@ -497,9 +497,10 @@ export function quays(layout, work) {
       vessel(x, z, 15.3, 2.28, angle, true, null, true, berth === berths[0] ? work : null);
     }
     for (const [x, z, length, width, angle, canvas] of [
-      [109, -55, 15.3, 2.28, 0],
-      [98, -49, 10.4, 1.6, 1.57, 0xb65636],
-      [97, -68, 4.9, 0.96, 0.4],
+      // Keep the fleet south of the raised road to Riverside church.
+      [87, -5, 15.3, 2.28, 0],
+      [78, 6, 10.4, 1.6, 1.57, 0xb65636],
+      [62, -14, 4.9, 0.96, 0.4],
 
       [-30, 92, 5, 0.94, 1.22],
       [-20, 105, 10.4, 1.6, 0.3, 0x975438],

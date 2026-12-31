@@ -114,8 +114,9 @@ export function clotheslines(scene, plots) {
       #include <color_fragment>
       vec2 edge = min(vUv,1.-vUv);
       float hem = min(edge.x,edge.y);
-      float band = smoothstep(.018,.026,hem)*(1.-smoothstep(.043,.051,hem));
-      float seam = smoothstep(.060,.065,hem)*(1.-smoothstep(.071,.077,hem));
+      float px = max(.004,.5*fwidth(hem));
+      float band = smoothstep(.022-px,.022+px,hem)-smoothstep(.047-px,.047+px,hem);
+      float seam = smoothstep(.0625-px,.0625+px,hem)-smoothstep(.074-px,.074+px,hem);
       diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.77,.57,.30),.72*(band+seam));
       diffuseColor.rgb *= .93+.07*sin(vUv.x*42.0+vUv.y*3.);
     `,

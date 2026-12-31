@@ -32,11 +32,22 @@ export function batchKit(scene, materials) {
       else uv.push(q, r, q, r + u * 0.86, q + v * 0.64, r + u * 0.86, q + v * 0.64, r);
     } else uv.push(0, 0, u * 0.48, 0, u * 0.48, v * 0.48, 0, v * 0.48);
   }
+  // Cloth panels need separate dye colours but a continuous surface normal.
+  function clothPanel(tint, ...corners) {
+    quad(flat, tint, ...corners);
+    const batch = batches.get(flat);
+    const seams = (batch.seams ??= new Map());
+    corners.forEach((point, i) => {
+      const key = point.join(',');
+      if (!seams.has(key)) seams.set(key, []);
+      seams.get(key).push(batch.p.length / 3 - 4 + i);
+    });
+  }
   function finish(name, shadow = true) {
     const group = new T.Group();
     group.name = name;
     scene.add(group);
-    for (const [mat, { p, i, uv, rgb }] of batches) {
+    for (const [mat, { p, i, uv, rgb, seams }] of batches) {
       const g = new T.BufferGeometry();
       for (const [key, arr, size] of [
         ['position', p, 3],
@@ -46,6 +57,17 @@ export function batchKit(scene, materials) {
         g.setAttribute(key, new T.Float32BufferAttribute(arr, size));
       g.setIndex(i);
       g.computeVertexNormals();
+      if (seams) {
+        const normal = g.attributes.normal,
+          sum = P(),
+          n = P();
+        for (const ids of seams.values()) {
+          sum.set(0, 0, 0);
+          for (const id of ids) sum.add(n.fromBufferAttribute(normal, id));
+          sum.normalize();
+          for (const id of ids) normal.setXYZ(id, sum.x, sum.y, sum.z);
+        }
+      }
       g.computeBoundingSphere();
       const mesh = new T.Mesh(g, mat);
       mesh.castShadow = mesh.receiveShadow = shadow;
@@ -96,7 +118,7 @@ export function batchKit(scene, materials) {
     quad(m, col, [x, y, z], [x, H, z], [X, H, z], [X, y, z], h, w);
     quad(m, col, [x, y, Z], [X, y, Z], [X, H, Z], [x, H, Z], w, h);
   }
-  return { flat, wood, stone, bar, quad, box, finish };
+  return { flat, wood, stone, bar, quad, clothPanel, box, finish };
 }
 
 // Local coordinates of each boat are relative to its waterline. Positive Z is aft.
@@ -112,7 +134,7 @@ export function port(
     { sin, cos, PI, abs } = Math;
   let seed = 31217;
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-  const { flat, wood, stone, bar, quad, box, finish } = batchKit(scene, materials);
+  const { flat, wood, stone, bar, quad, clothPanel, box, finish } = batchKit(scene, materials);
   const iron = 0x393637,
     tar = 0x302322,
     hemp = 0x816040,
@@ -289,6 +311,7 @@ export function port(
     finish('Quay stores');
   }
   const tools = {
+    clothPanel,
     box,
     bar,
     quad,
@@ -541,28 +564,27 @@ export function port(
             z - 0.12 + fold - 0.37 * bend * (1 - q * q),
           ];
         };
-        const nx = 48,
+        // Sample the 27.7 fine folds at least five times each. Keep 48 dye bands.
+        const nx = 144,
           ny = reef ? 2 : 8;
         for (let i = 0; i < nx; i++) {
           const t = i / nx,
+            band = Math.floor(i / 3),
             u = (i + 1) / nx;
           for (let j = 0; j < ny; j++) {
             const v = j / ny,
               d = (j + 1) / ny;
             const color =
-              i % 6 === 0
+              band % 6 === 0
                 ? 0xb9aa8a
-                : i < 2 || i > 45 || (j === ny - 1 && ny > 2)
+                : band < 2 || band > 45 || (j === ny - 1 && ny > 2)
                   ? 0x88432c
                   : 0xd9c5a1;
-            quad(flat, color, sail(t, v), sail(u, v), sail(u, d), sail(t, d));
+            clothPanel(color, sail(t, v), sail(u, v), sail(u, d), sail(t, d));
           }
-          rope(sail(t, 1), sail(u, 1), 0.018, hemp);
-          if (i % 6 === 0 && i > 0) {
-            if (reef) rope([w * (2 * t - 1) * 0.96, y + 0.08, z - 0.11], sail(t, 1), 0.022, tar);
-            else
-              for (let j = 0; j < ny; j++) rope(sail(t, j / ny), sail(t, (j + 1) / ny), 0.01, hemp);
-          }
+          if (i % 3 === 0) rope(sail(t, 1), sail((i + 3) / nx, 1), 0.018, hemp);
+          if (reef && i % 18 === 0 && i > 0)
+            rope([w * (2 * t - 1) * 0.96, y + 0.08, z - 0.11], sail(t, 1), 0.022, tar);
         }
         for (const k of [-1, 1]) {
           rope([k * w, y, z], [0, y + 1.67, z], 0.019);

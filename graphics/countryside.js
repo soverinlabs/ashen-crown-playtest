@@ -148,7 +148,9 @@ function pasture(scene, clear, time, rand) {
       grass.add(clump);
     }
   }
-  return (p, walker) => {
+  return (p, walker, survey) => {
+    grass.visible = !survey;
+    if (survey) return;
     if (walker) feet.value.copy(walker);
     for (const c of grass.children) {
       const b = c.boundingSphere;
@@ -452,8 +454,8 @@ function woodland(scene, layout, { clear }, nursery, kit, rand) {
   }
   const prev = new T.Vector3(Infinity, 0, 0);
   const western = westNature(scene, layout, nursery, kit, sets);
-  return (p, walker) => {
-    western(p, walker);
+  return (p, walker, survey) => {
+    western(p, walker, survey);
     if (p.distanceToSquared(prev) < 1.44 || (prev.y > 45 && p.y > 45)) return;
     prev.copy(p);
     for (const { trees, near, far } of sets) {
@@ -498,7 +500,7 @@ export function countryside(scene, mats, cargo, layout, nursery, kit) {
       const range = mesh.isInstancedMesh ? 23 : 112 + 3 * max(0, p.y - 14);
       mesh.visible = p.distanceToSquared(b.center) < (range + b.radius) ** 2;
     }
-    grass(p, walker);
-    trees(p, walker);
+    grass(p, walker, cam.userData?.survey);
+    trees(p, walker, cam.userData?.survey);
   };
 }

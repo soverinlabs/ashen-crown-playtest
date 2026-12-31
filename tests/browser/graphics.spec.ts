@@ -298,6 +298,11 @@ test('district walk offers five leads and directions to Customs', async ({ page 
   await page.mouse.move(400, 300);
   await page.mouse.wheel(0, -150);
   await expect.poll(async () => (await pose()).y).toBeLessThan(65);
+  for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -500);
+  await expect(survey.getByRole('button', { name: 'Move closer' })).toBeDisabled();
+  await expect.poll(async () => (await pose()).y).toBeCloseTo(19.25, 0);
+  await page.keyboard.press('Equal');
+  await expect(survey).toBeVisible();
   const port = await pose();
   await page.keyboard.down('d');
   await expect.poll(async () => (await pose()).x).toBeGreaterThan(port.x + 2);

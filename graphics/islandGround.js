@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { coast } from './region.js';
 import { crossing } from './islandSites.js';
 import grid from './islandField.json' with { type: 'json' };
 import { elevation, woodDensity } from './westGeo.js';
@@ -273,7 +274,11 @@ function tile(scene, mat, i0, j0) {
         a = j * stride + i;
       const overlap = Math.min(x + 2816, edge - x, z + 640, 768 - z);
       pos[a * 3] = x;
-      pos[a * 3 + 1] = samples[k] - 1.2 * smooth(overlap, 0, step);
+      // Only sink the rendered underlay. The east road still needs the original height samples.
+      const underDistrict = z >= zMin && z <= zMax && x >= edge && x <= coast(z);
+      pos[a * 3 + 1] = underDistrict
+        ? Math.min(samples[k], -0.12)
+        : samples[k] - 1.2 * smooth(overlap, 0, step);
       pos[a * 3 + 2] = z;
       const u = (samples[k - 1] ?? samples[k]) - (samples[k + 1] ?? samples[k]),
         v = (samples[k - cols] ?? samples[k]) - (samples[k + cols] ?? samples[k]);

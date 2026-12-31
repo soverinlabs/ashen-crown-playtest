@@ -49,6 +49,31 @@ require('node:fs').mkdirSync(output);
     console.log('ready', await p.evaluate(() => performance.now()));
     const snap = async (name) => p.screenshot({ path: join(output, name + '.jpg'), quality: 92 });
     const nav = p.locator('#survey nav');
+    await p.evaluate(() => {
+      const street = new Set(),
+        fleet = new Set();
+      for (const mesh of world.children) {
+        if (mesh.name !== 'Ardea survey') continue;
+        const g = mesh.geometry;
+        const b = g.boundingBox;
+        if (b && (b.max.x < 40 || b.min.x > 96 || b.max.z < -48 || b.min.z > 8)) continue;
+        const v = g.attributes.position;
+        for (let i = 0; i < v.count; i++) {
+          const x = v.getX(i),
+            z = v.getZ(i),
+            y = v.getY(i);
+          if ((x === 40 || x === 48) && (z === -40 || z === -48)) {
+            if (y > -0.1) throw Error('Survey intersects Aulon paving');
+            street.add(x + ',' + z);
+          }
+          if (x >= 56 && x <= 96 && z >= -16 && z <= 8) {
+            if (y > -2.8) throw Error('Shallow ground in Aulon anchorage');
+            fleet.add(x + ',' + z);
+          }
+        }
+      }
+      if (street.size !== 4 || fleet.size !== 24) throw Error('Missing terrain samples');
+    });
     await snap('start');
     await p.keyboard.press('v');
     await nav.getByText('Island').click();
@@ -101,8 +126,19 @@ require('node:fs').mkdirSync(output);
       if (metrics.moving < 1) throw Error('No moving people in ' + name);
       await snap(id);
       if (i === 0 || i === sites.length - 1) {
-        for (let n = 0; n < 3; n++) await nav.getByText('+', { exact: true }).click();
+        const closer = nav.getByText('+', { exact: true });
+        for (let n = 0; n < 4 && (await closer.isEnabled()); n++) await closer.click();
+        if (await closer.isEnabled()) throw Error('No tactical zoom limit');
+        await p.mouse.wheel(0, -1000);
         await p.waitForTimeout(800);
+        const overhead = await p.evaluate(
+          () =>
+            cam.userData.survey &&
+            Math.abs(cam.position.y - 19.25) < 0.2 &&
+            cam.rotation.x < -1 &&
+            !world.getObjectByName('Hay meadow, grain and wildflowers').visible,
+        );
+        if (!overhead) throw Error('Survey lost tactical height or drew close grass');
         await snap(id + '-close');
         await nav.getByText('Walk here').click();
         await p.waitForFunction(() => !cam.userData.survey);

@@ -421,7 +421,9 @@ function fields(scene, margin, time, walker) {
       clump.computeBoundingSphere();
       grass.add(clump);
     }
-  return (p) => {
+  return (p, survey) => {
+    grass.visible = !survey;
+    if (survey) return;
     for (const clump of grass.children) {
       const bounds = clump.boundingSphere;
       clump.visible = bounds.center.distanceToSquared(p) < (45 + bounds.radius) ** 2;
@@ -964,7 +966,7 @@ function townGarden(scene, mats, world, south) {
     flowers(p);
     trees(p);
     undergrowth(p);
-    grass(p);
+    grass(p, cam.userData?.survey);
   };
 }
 

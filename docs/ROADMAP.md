@@ -12,6 +12,7 @@
 - [x] Extend the live survey and walk west to Tarentum via the olive groves, grain market, pottery district and two coastal crossroads. Use West in the live view or open `/graphics?place=tarentum`.
 - [x] Give all six western markets distinct courts, structures and working equipment. Compare generated silhouettes and placements in the graphics tests.
 - [x] Connect 19 more markets and roadside housing to the live survey with graded roads, a timber crossing and local workers.
+- [x] Stop survey zoom at overhead RTS scale and skip close grass geometry until the player returns to third person.
 - [ ] Review each settlement for bespoke architecture, trades and local landmarks.
 
 ## Vera and Riverside
