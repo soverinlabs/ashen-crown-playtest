@@ -51,6 +51,14 @@ export function visits(
     [9, 'a jug'],
   ]);
   if (district) for (const id of [3, 4]) wants.set(id, 'a jug');
+  // Both purchases have a local, single-use buyer. The jug seller and
+  // collector share a job rig, so only the unstaffed-counter workbench buys.
+  for (const a of actors) {
+    const town = islandResident(a.id);
+    if (town?.id !== 'sabratha' || a.mode !== 'work' || a.m.counterSide) continue;
+    const request = town.work.find(([job]) => job === a.m.job);
+    if (request) wants.set(a.id, request[1]);
+  }
   const stalls = {
     30: 'Fruit stand',
     31: 'Bakery',
@@ -71,7 +79,12 @@ export function visits(
   for (const [seller, original] of Object.entries(counterparts)) {
     stock.set(Number(seller), stock.get(original));
     stalls[seller] = stalls[original];
-    uses[seller] = uses[original];
+    uses[seller] =
+      islandResident(Number(seller))?.id === 'sabratha'
+        ? original === 34
+          ? 'The stable worker in the square buys oats.'
+          : 'The tax collector needs a jug for the drivers.'
+        : uses[original];
   }
   const guide = document.querySelector('#guide');
   let order;
@@ -91,11 +104,15 @@ export function visits(
     const angle = Math.atan2(x * -dir.z + z * dir.x, x * dir.x + z * dir.z);
     guide.firstElementChild.style.transform = 'rotate(' + angle + 'rad)';
     const name = returning
-      ? need === 'a jug'
-        ? 'Dockworker'
-        : buyer.id === 62
-          ? 'Infirmary worker'
-          : 'Cup buyer'
+      ? islandResident(buyer.id)?.id === 'sabratha'
+        ? need === 'oats'
+          ? 'Stable worker'
+          : 'Tax collector'
+        : need === 'a jug'
+          ? 'Dockworker'
+          : buyer.id === 62
+            ? 'Infirmary worker'
+            : 'Cup buyer'
       : stalls[supplier.id];
     const label = name + ' · ' + Math.round(Math.hypot(x, z)) + ' m';
     if (guide.lastElementChild.textContent !== label) guide.lastElementChild.textContent = label;

@@ -145,7 +145,12 @@ require('node:fs').mkdirSync(output);
       console.log(id, JSON.stringify(metrics));
       if (metrics.moving < 1) throw Error('No moving people in ' + name);
       await snap(id);
-      if (i === 0 || i === sites.length - 1 || eastRoad.some((s) => s.id === id)) {
+      if (
+        id === 'sabratha' ||
+        i === 0 ||
+        i === sites.length - 1 ||
+        eastRoad.some((s) => s.id === id)
+      ) {
         const closer = nav.getByText('+', { exact: true });
         for (let n = 0; n < 4 && (await closer.isEnabled()); n++) await closer.click();
         if (await closer.isEnabled()) throw Error('No tactical zoom limit');

@@ -1,3 +1,5 @@
+import { caravanCourt } from './sabrathaLife.js';
+import { sabrathaState } from './sabrathaState.js';
 import { sites } from './islandSites.js';
 import { identity } from './residents/people.mjs';
 import { jobs } from './lightmaps/residents.mjs';
@@ -41,14 +43,10 @@ const trades = {
     ],
     ['Apples from the upper rows.', 'Empty jars for the fruit press.'],
   ),
-  sabratha: trade(
-    'crossing',
-    [34, 32],
-    [14, 19],
-    [8, 9, 13, 15, 17],
-    ['Drivers pay by the load here.', 'We change horses before the carts leave for the coast.'],
-    ['New buckles for the harnesses.', 'Water jars for the drivers.'],
-  ),
+  sabratha: {
+    ...trade('sabratha', [34, 32], [14, 19], [8, 9, 13, 15, 17, 23]),
+    ...caravanCourt(sabrathaState),
+  },
   'salt-pans': trade(
     'inlet',
     [32, 28],
@@ -334,10 +332,12 @@ const first = 10000,
   span = 1024;
 export const islandMarkets = sites.map((site, i) => {
   const t = trades[site.id];
-  const work = t.workers.map((job) => {
-    const [item, reason, reply] = requests[job];
-    return [job, item, 'The ' + jobs[job][0].toLowerCase() + ' ' + reason, reply];
-  });
+  const work =
+    t.work ??
+    t.workers.map((job) => {
+      const [item, reason, reply] = requests[job];
+      return [job, item, 'The ' + jobs[job][0].toLowerCase() + ' ' + reason, reply];
+    });
   return {
     ...site,
     ...t,
@@ -395,12 +395,17 @@ export function islandCounters(markets, baseStalls) {
           village: town.roof,
           town: site.id,
           shift: town.shifts?.[i],
+          shade:
+            town.id === 'sabratha' && i
+              ? { x: x - side * 5.07, z: z - sign * offset, side }
+              : undefined,
           gear:
             !i && town.gear
-              ? town.gear.map(([dx, dz, kind]) => ({
+              ? town.gear.map(([dx, dz, kind, loads]) => ({
                   x: x + dx,
                   z: z + dz,
                   kind,
+                  loads,
                   side: -Math.sign(dx),
                 }))
               : undefined,

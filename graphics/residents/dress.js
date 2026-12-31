@@ -1,3 +1,4 @@
+import { caravanDyes } from '../sabrathaLife.js';
 import { Color } from 'three';
 import { finery } from './finery.js';
 // Job order follows Motion/residents.mjs. Each entry has three fitted layer combinations.
@@ -49,7 +50,8 @@ function fitSleeves(mesh) {
   mesh.geometry.setAttribute('skinIndex', indices);
 }
 export function dress(actor, id, base, job, style) {
-  const [dye, trim, ...options] = looks[job];
+  const [dye, trim] = (style?.name === 'sabratha' && caravanDyes[job]) || looks[job];
+  const options = looks[job].slice(2);
   actor.userData.dye = '#' + dye;
   const cut = id % 3,
     active = new Set(options[cut].split(' '));

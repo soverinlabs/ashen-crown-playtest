@@ -134,3 +134,42 @@ Use the 50 m centre and 80 m outer ring in `graphics-east-towns.test.ts` to watc
 For the 1280 × 800 Chrome walk, count distinct scene render timestamps. Several passes can draw the same frame. Hold forward on the clear approach and verify movement at every render. The test fails on a missed render, frozen step, 95th percentile over 34 ms or any interval over 50 ms. Run without other GPU tests. For visual review use `canvas.captureStream()` at native cadence and preserve variable frame timestamps. Compare the decoded frame count with scene timestamps before attributing duplicates to the game.
 
 Keep third-person grass at full height through 34 m. Fade it to zero at the shared 48 m cutoff. Extending past 48 m would expose unplanted cells in the current five-by-five tile pool. Check the farm at (892, −544) facing west. Sprint through camera x = 888 and check both sides of the lane for sudden changes. Keep individual tufts hidden in the overhead survey.
+
+## Extending a region from the Sabratha example
+
+Start from the island's existing coast, height, roads and market coordinates in
+`islandGround.js` and `islandSites.js`. Capture the old build from fixed camera positions before moving anything.
+Trace one local industry from source to buyer. In Sabratha that means the gardens, exchange,
+weighing table, freight lane and ship. Walk the whole route in both directions.
+
+Use the same ground masks for vegetation and surface cover. Check the boundary on foot and
+from overhead for isolated patches of leaf litter, changes in tree scale and abrupt colour changes.
+Use the building ticket in `islandTowns.js` for both the street mesh and the distant silhouette.
+Keep roof height and signs consistent when switching distance. Check both sides of hanging fabric.
+Test swept routes for carts and people against every new object, including temporary stock.
+Use one deck height for collision, cargo, people and planks. Rebuild the three atlas images
+with `python3 scripts/graphics/atlas.py` after changing the layout.
+
+Open `/graphics?place=sabratha&as=Darian`. Under Harbour accounts pay the guards,
+accept Elena’s offer, then settle wages. Also test accepting her offer directly.
+Each choice reloads the preview and resets the bag. An active delivery blocks the change.
+Compare the same view at each stage. Check shops, warehouse seals, goods, freight shifts,
+ship traffic and dialogue. Expect two porters, a lone watch, then one porter and the watch.
+Keep the same faces and walking speeds as shifts change. Confirm both market and pier spawns.
+
+Run `npm run build`, `node_modules/.bin/vitest run tests/graphics*.test.ts`,
+the Chrome suite in `tests/browser/graphics.spec.ts` and the flight check below.
+Use a single active browser for timing.
+
+```sh
+node scripts/graphics/flight.cjs http://127.0.0.1:5972/graphics/ /tmp/graphics-flight
+node scripts/graphics/harbour.cjs http://127.0.0.1:5972/graphics/ /tmp/graphics-harbour
+```
+
+Reject frozen steps, 95th percentile frame times above 34 ms or any step above 50 ms.
+Capture at least 15 matching views locally and on production, including street corners,
+the transition out of town, the shore, the deck and long sightlines. Compare crops at native
+resolution against the previous build and inspect material detail against the reference scenes.
+Review recorded market and pier walks for footing, fabric clipping, shadow shimmer and
+ground or sail flicker. Check the live survey flight and return to walking.
+Keep the campaign root byte-identical when packaging a graphics-only preview.

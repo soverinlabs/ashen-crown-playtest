@@ -169,7 +169,7 @@ export function tradeProps(village, i, w, kit) {
     for (let j = 0; j < 3; j++) cask(0.33 + j * 0.52, z, 0.69 - 0.06 * ((i + j) % 3));
     if (i) jar(1.82, 0, 0.49, 0x7d4233);
     else sack(1.8, z, 0.71, 0.14, rope);
-  } else if (village === 'crossing' || village === 'cloth-market') {
+  } else if (village === 'sabratha' || village === 'crossing' || village === 'cloth-market') {
     // Dyed rolls stand in a slatted bin. Inner rings expose the winding.
     plank(1.03, 0.05, 1.8);
     for (const s of [-1, 1]) {

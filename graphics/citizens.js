@@ -1,3 +1,6 @@
+import { islandMarket, islandResident } from './islandLife.js';
+import { freightTrips } from './sabrathaLife.js';
+import { sabrathaState } from './sabrathaState.js';
 import { localStyle } from './localStyle.js';
 import { westPool, assignTrip } from './westRounds.js';
 import { elevation as westernElevation } from './westGeo.js';
@@ -29,6 +32,8 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
   }
   const herdPromise = horses(scene, pad);
   const trips = paths.concat(neighbours(layout, paths), countryTrips());
+  const port = layout.markets?.find(({ site }) => site.id === 'sabratha');
+  if (port) trips.push(...freightTrips(islandMarket(port.site).start, sabrathaState));
   const progress = document.querySelector('progress');
   if (progress) {
     progress.max = trips.length + stalls.length + workstations.length;
@@ -36,7 +41,10 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
   }
   async function character(id, x, z, yaw, mode, job) {
     people[id] ??= { ...identity(id), job: job ?? Math.floor(id / 3) % district.length };
-    const m = await make(id, job, mode === 'work', localStyle(x, z));
+    // Wharf crews wear their home colours beyond the town's style radius.
+    const town = islandResident(id);
+    const style = town?.id === 'sabratha' ? localStyle(town.x, town.z) : localStyle(x, z);
+    const m = await make(id, job, mode === 'work', style);
     const low = await compact(m.actor);
     m.dye = new T.Color(m.actor.userData.dye);
     // Hidden groups still recurse through every bone in Three's scene update.

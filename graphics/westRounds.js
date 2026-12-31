@@ -154,6 +154,9 @@ export function westPool(layout, cast, trips) {
     const town = islandResident(trip[0]);
     const jobs = town?.errands ?? occupations[localMarket(route).village];
     const court = courts.get(town);
+    // Job coverage in a busy square must not depend on how many roads
+    // another town generated. Prefer new faces and trades within this queue.
+    const queue = court && trip[0] >= town.start + 16 && trip[0] < town.start + 20;
     const nearby = court?.filter((c) => (route.x - c.x) ** 2 + (route.z - c.z) ** 2 < 18 ** 2);
     let chosen,
       best = -Infinity;
@@ -176,12 +179,16 @@ export function westPool(layout, cast, trips) {
       let repeat = 0;
       if (nearby)
         for (const c of nearby) {
+          if (queue && c.queue) {
+            if (c.base === slot.base) repeat += 400;
+            if (c.job === trade) repeat += 120;
+          }
           if (c.job === trade) repeat += 17;
           if (c.base === slot.base) repeat += c.job === trade ? 70 : 9;
         }
       const score =
         Math.min(space, 155) +
-        (jobs.includes(trade) ? (town ? 35 : 9) : 0) -
+        (jobs.includes(trade) ? (queue ? 600 : town ? 35 : 9) : 0) -
         slot.routes.length * 1.5 -
         repeat;
       if (space > 110 && score > best) {
@@ -191,7 +198,7 @@ export function westPool(layout, cast, trips) {
     }
     if (chosen) {
       chosen.routes.push(route);
-      court?.push({ x: route.x, z: route.z, job: chosen.c.m.job, base: chosen.base });
+      court?.push({ x: route.x, z: route.z, job: chosen.c.m.job, base: chosen.base, queue });
     }
   }
   let lastX = Infinity,

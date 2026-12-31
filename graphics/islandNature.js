@@ -1,9 +1,10 @@
+import { aridity, irrigated, courtyard, wharfClearance, datePalm, palmKind } from './desert.js';
 import { crownGeometry } from './grove.js';
 import { eastField } from './eastFields.js';
 import * as T from 'three';
 import { localStyle } from './localStyle.js';
 
-const { floor, sin, cos, min } = Math;
+const { floor, sin, cos, min, max } = Math;
 export function islandNature(layout, clear) {
   const cache = new Map();
   function tile(i, j) {
@@ -19,10 +20,10 @@ export function islandNature(layout, clear) {
         const a = 48 * i + 6 * u + 3,
           b = 48 * j + 6 * v + 3;
         // Align fruit trees without changing tile ownership or the number of instances.
-        const spread = eastField(a, b) === 'orchard' ? 0.65 : 4;
+        const spread = eastField(a, b) === 'orchard' || irrigated(a, b) > 0.57 ? 0.65 : 4;
         const x = a + (rand() - 0.5) * spread,
           z = b + (rand() - 0.5) * spread;
-        if (!layout.outer(x, z)) continue;
+        if (!layout.outer(x, z) || wharfClearance(x, z)) continue;
         const y = layout.height(x, z);
         if (y < -0.77) continue;
         const gap = clear(x, z);
@@ -33,7 +34,26 @@ export function islandNature(layout, clear) {
         const scree = Math.min(1, y / 92);
         let kind, h;
         const field = y >= 0 && woods < 0.44 ? eastField(x, z) : undefined;
-        if (field === 'orchard' && gap > 2.6 && rand() < 0.94) {
+        const heat = aridity(x, z);
+        if (!field && heat > 0 && y >= 0 && rand() < heat) {
+          const watered = irrigated(x, z),
+            yard = courtyard(x, z);
+          if (
+            gap > 3.1 - 0.55 * yard &&
+            y < 10 &&
+            heat > 0.58 &&
+            rand() < watered * 0.51 + 0.24 * yard + 0.009 * (1 + max(0, patch))
+          ) {
+            kind = palmKind;
+            h = min(gap * 3.1, 8 + 6.8 * rand() + watered);
+          } else if (rand() < 0.095 + scree * 0.6) {
+            kind = 5;
+            h = min(gap - 0.25, 0.34 + rand() ** 2 * (1.35 + scree * 2));
+          } else if (rand() < 0.085 + 0.39 * watered + 0.08 * patch) {
+            kind = 4;
+            h = min(gap, 0.39 + rand() * (0.53 + watered * 0.53));
+          } else continue;
+        } else if (field === 'orchard' && gap > 2.6 && rand() < 0.94) {
           kind = 2;
           h = 5.4 + 1.6 * rand() + 0.3 * patch;
         } else if (field === 'hedge' || field === 'garden') {
@@ -77,7 +97,8 @@ export function islandNature(layout, clear) {
       for (let j = floor((z - 3) / 48); j <= floor((z + 3) / 48); j++)
         for (const item of tile(i, j)) {
           if (item.kind === 4 || y > item.y + item.h) continue;
-          const radius = 0.28 + item.h * (item.kind < 4 ? 0.036 : 0.53);
+          const radius =
+            0.28 + item.h * (item.kind < 4 ? 0.036 : item.kind === palmKind ? 0.026 : 0.53);
           if ((item.x - x) ** 2 + (item.z - z) ** 2 < radius ** 2) return true;
         }
     return false;
@@ -86,7 +107,7 @@ export function islandNature(layout, clear) {
 }
 
 // Bounded instance buffers share the western crown shader and its 37 m branch transition.
-export function canopy(scene, sources, tile) {
+export function canopy(scene, sources, tile, time) {
   const geometry = crownGeometry(true);
   const groups = sources.map(({ material }) => {
     const mesh = new T.InstancedMesh(geometry, material, 16384);
@@ -97,6 +118,9 @@ export function canopy(scene, sources, tile) {
     scene.add(mesh);
     return mesh;
   });
+  const palms = datePalm(time);
+  scene.add(palms);
+  const all = [...groups, palms];
   const scale = new T.Vector3(),
     matrix = new T.Matrix4(),
     color = new T.Color();
@@ -107,12 +131,18 @@ export function canopy(scene, sources, tile) {
     const key = p.y > 580 ? null : a * 1000 + b;
     if (last === key) return;
     last = key;
-    for (const m of groups) m.count = 0;
+    for (const m of all) m.count = 0;
     if (key !== null)
       for (let i = a - 9; i <= a + 9; i++)
         for (let j = b - 9; j <= b + 9; j++) {
           if ((i - a) ** 2 + (j - b) ** 2 > 80) continue;
           for (const { x, y, z, h, angle, kind, shade } of tile(i, j)) {
+            if (kind === palmKind) {
+              matrix.makeRotationY(angle).scale(scale.setScalar(h)).setPosition(x, y, z);
+              palms.setMatrixAt(palms.count, matrix);
+              palms.setColorAt(palms.count++, color.setRGB(shade, shade, shade));
+              continue;
+            }
             if (kind >= 4) continue;
             const m = groups[kind],
               w = h * (kind === 2 ? 1.08 : 0.75);
@@ -124,7 +154,8 @@ export function canopy(scene, sources, tile) {
             m.setColorAt(m.count++, color.setRGB(shade, shade, shade));
           }
         }
-    for (const m of groups) {
+    if (palms.count) palms.computeBoundingSphere();
+    for (const m of all) {
       m.visible = m.count > 0;
       if (m.visible)
         for (const attr of [m.instanceMatrix, m.instanceColor]) {

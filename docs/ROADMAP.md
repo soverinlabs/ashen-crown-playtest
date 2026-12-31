@@ -1,5 +1,12 @@
 # Ashen Crown development checklist
 
+## Sabratha graphics preview
+
+- [x] Connect the exchange to the freight pier on the existing island. Keep shoreline and roads aligned at each zoom.
+- [x] Give the dry coast its own gardens, rooflines, work clothes, stalls and freight schedules.
+- [x] Show how paying guards first, accepting Elena’s grain contract and paying remaining wages affect trade.
+- [ ] Connect these preview choices to a persistent campaign ledger when campaign work resumes.
+
 ## Eastern road graphics preview
 
 - [x] Connect Aulon, Riverside church, Cloth market and Epidaurus in the East survey view and on foot.

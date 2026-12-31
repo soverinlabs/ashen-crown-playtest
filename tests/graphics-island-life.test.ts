@@ -160,9 +160,9 @@ test('all island markets connect to Aulon through the live road graph', () => {
   expect(gaps).toEqual([]);
 }, 20000);
 
-test('eastern sellers check both ends of the counter without moving the furniture or leaving the stall', () => {
+test('eastern and Sabratha sellers check both ends of the counter without moving the furniture or leaving the stall', () => {
   const sellers = layout.stalls.filter((s) => s.shift);
-  expect(sellers).toHaveLength(4);
+  expect(sellers).toHaveLength(6);
   for (const { id, x, z, side, width, shift } of sellers) {
     const [period, start, span] = shift;
     expect(Math.abs(span) + 0.45).toBeLessThan(width / 2);

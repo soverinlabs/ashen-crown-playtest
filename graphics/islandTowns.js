@@ -117,6 +117,15 @@ const east = {
 
 // The caravan terminus has two wide freight lanes joined by loading courts.
 // Lodging and workshops sit in narrower alleys off those courts.
+// The northwest road carries hides and salt. Its large storage doors give
+// way to the cloth shops on the main crossing, then private terrace lanes.
+const freight = ['warehouse', 'home', 'warehouse', 'store', 'warehouse', 'inn'];
+const merchant = ['inn', 'store', 'store', 'home', 'store', 'inn', 'store'];
+const quarter = ['home', 'home', 'inn', 'home', 'store', 'home'];
+function caravanTrade(x, z) {
+  if (z < -52 || (x < -68 && z < 30)) return freight;
+  return Math.abs(x) < 13 || Math.abs(z) < 12 || Math.hypot(x, z) < 42 ? merchant : quarter;
+}
 const caravan = [
   [7, [-125, -7], [-67, 0], [60, 0], [121, -31]],
   [6, [13, -121], [0, -45], [0, 52], [44, 117]],
@@ -128,6 +137,15 @@ const caravan = [
   [3.3, [-54, 46], [-104, 45], [-125, -7]],
   [3.2, [114, 36], [91, -16], [85, -84]],
   [3.4, [-104, 45], [-44, 91]],
+  [3, [-99, -68], [-103, -32], [-92, -3], [-86, 24], [-54, 46]],
+  [3.6, [-39, -99], [-30, -45], [-35, 0], [-25, 49], [-30, 92]],
+  [3.1, [-67, 0], [-54, 22], [0, 25], [34, 22], [64, 46]],
+  [3, [9, -92], [46, -65], [37, -44], [29, 0], [34, 22], [25, 49], [30, 96]],
+  [3.1, [46, -65], [85, -84], [105, -58], [121, -31]],
+  [3, [64, 46], [74, 15], [114, 36]],
+  [3.2, [0, 52], [13, 71], [65, 66], [87, 85]],
+  [3, [-54, 46], [-15, 71], [13, 71]],
+  [3, [13, -121], [56, -113], [85, -84]],
 ];
 
 const ports = [
@@ -153,7 +171,7 @@ const courts = [
 const profiles = {
   Naupactos: [quay, fishing, 'hall'],
   Orestis: [ridge, mining, 'hall'],
-  Sabratha: [exchange, caravan, 'hall'],
+  Sabratha: [caravanTrade, caravan, 'hall'],
   'Salt pans': [quay, farm],
   'Grain market': [grain, courts, 'hall'],
   'North pass': [ridge, slope],

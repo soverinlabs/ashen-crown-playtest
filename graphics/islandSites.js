@@ -75,3 +75,15 @@ arteries.push({
     arteries.find((r) => r.id === 23).points.at(-1),
   ],
 });
+
+// The old northern market lane carries freight down to the deep-water berth.
+arteries.push({
+  id: routes.roads.length + 1,
+  width: 5.6,
+  points: [
+    [2295, -399],
+    [2270, -438],
+    [2220, -490],
+    [2216, -554],
+  ],
+});

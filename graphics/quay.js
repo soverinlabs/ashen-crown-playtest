@@ -1,3 +1,4 @@
+import { wharf } from './sabrathaPort.js';
 import { sites as islandSites } from './islandSites.js';
 import { westSites } from './westGeo.js';
 import { survey } from './survey.js';
@@ -397,7 +398,8 @@ if (layout) {
     ([name]) => name.toLowerCase().split(' ')[0].replace('’', '') === params.get('place'),
   );
   const town = islandSites.find(({ id }) => id === params.get('place'));
-  player.root.position.set(town?.x ?? site?.[1] ?? 42, 0, town?.z ?? site?.[2] ?? -37);
+  const spawn = town?.id === 'sabratha' && params.get('berth') === '1' ? wharf : town;
+  player.root.position.set(spawn?.x ?? site?.[1] ?? 42, 0, spawn?.z ?? site?.[2] ?? -37);
   player.root.rotation.y = Math.PI;
   cam.rotation.set(streetPitch, 0, 0, 'YXZ');
   follow(0.016, 0, 0, 0);

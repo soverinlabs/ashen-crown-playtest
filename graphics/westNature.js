@@ -1,3 +1,4 @@
+import { aridity, irrigated, wharfClearance, palmKind } from './desert.js';
 import { eastField } from './eastFields.js';
 import { islandNature, canopy } from './islandNature.js';
 import { localStyle } from './localStyle.js';
@@ -138,13 +139,16 @@ export function meadow(scene, time, clear, surface, layout) {
         const outside = layout.outer?.(x, z);
         if (outside ? layout.height(x, z) < 0 : !westLand(x, z)) continue;
         const gap = clear(x, z);
-        if (gap < 0.12) continue;
+        if (gap < 0.12 || wharfClearance(x, z)) continue;
         const holding = outside && eastField(x, z);
         const field = holding && gap > 0.9 && layout.woodland(x, z) < 0.44 ? holding : undefined;
         const crop = field === 'grain' || (!outside && gap > 0.75 && harvest(x, z));
         const bloom = field === 'flowers' || field === 'garden';
         const patch =
           sin(x * 0.5 + z * 0.21) + cos(z * 0.81 - x * 0.12) + 0.63 * sin(z * 1.7 + x * 0.91);
+        const sand = outside && !field ? aridity(x, z) * (1 - irrigated(x, z)) : 0;
+        // Leave wind-scoured patches bare, and protect the openings to the gardens.
+        if (sand && patch < 2.05 * sand - 0.71) continue;
         if (bloom && Math.abs(z + 0.31 * x) % 3.6 < 0.84) continue;
         if (!crop && !bloom && patch < rand() * 2 - 1.35) continue;
         const y = outside ? layout.height(x, z) : surface(x, z, slope),
@@ -153,13 +157,16 @@ export function meadow(scene, time, clear, surface, layout) {
             : bloom
               ? 0.56 + 0.34 * rand()
               : 0.13 + (0.12 + 0.33 * rand()) * min(1, gap) + 0.04 * patch;
-        const kind = crop
-          ? 3 + floor(rand() * 5)
-          : bloom || (patch > 1 && rand() < 0.4)
-            ? 2
-            : rand() < 0.35
-              ? 1
-              : 0;
+        const kind =
+          sand > 0.6
+            ? 1
+            : crop
+              ? 3 + floor(rand() * 5)
+              : bloom || (patch > 1 && rand() < 0.4)
+                ? 2
+                : rand() < 0.35
+                  ? 1
+                  : 0;
         const dx = outside ? layout.height(x + 1, z) - y : slope.x,
           dz = outside ? layout.height(x, z + 1) - y : slope.z;
         const angle = rand() * PI;
@@ -167,7 +174,7 @@ export function meadow(scene, time, clear, surface, layout) {
         const width = 0.98 + 0.5 * rand();
         // Reserve the full .47 m foot bend and .078 card widths of gust.
         if (outside && gap < 0.55) continue;
-        scale.set(outside ? min(width, 1.65 * (gap - 0.47)) : width, h, 1);
+        scale.set(outside ? min(width, 1.65 * (gap - 0.47)) : width, h * (1 - 0.36 * sand), 1);
         for (let k = 0; k < 2; k++) {
           matrix
             .makeRotationY(angle + (k * PI) / 2)
@@ -365,7 +372,7 @@ export function westNature(scene, layout, nursery, kit, sets) {
       }),
   );
   const tile = layout.islandRoads ? islandNature(layout, clear) : null;
-  const treesAround = tile && canopy(scene, crowns, tile);
+  const treesAround = tile && canopy(scene, crowns, tile, nursery.time);
   const last = new T.Vector3(Infinity, 0, 0);
   return (p, feet, survey) => {
     grass(p, feet, survey);
@@ -381,6 +388,7 @@ export function westNature(scene, layout, nursery, kit, sets) {
           const items = original && added?.length ? original.concat(added) : (original ?? added);
           if (!items) continue;
           for (const { x, y, z, h, kind, angle, shade } of items) {
+            if (kind === palmKind) continue;
             const dist = (p.x - x) ** 2 + (p.z - z) ** 2 + (p.y - y) ** 2;
             if (dist > (kind >= 5 ? 108 : 38) ** 2) continue;
             const height = kind < 4 ? h / 8 : h,

@@ -627,7 +627,7 @@ export function market(scene, materials, cargo, locations) {
             ellipse(2.067, y, z * (w / 2 - 0.24), 0.009, 0.018, 0.018, 0x514942);
         }
         if (village === 'tarentum') drape(2.087, 0.88, 0, 0.87, 0.68, dye, edging);
-      } else if (village === 'crossing' || village === 'cloth-market') {
+      } else if (village === 'sabratha' || village === 'crossing' || village === 'cloth-market') {
         for (const j of [-1, 0, 1])
           drape(
             front,
@@ -747,6 +747,15 @@ export function market(scene, materials, cargo, locations) {
   // Render the same fixtures the pedestrian layout reserves. The centre
   // of each footprint is local (1,0), with the goods facing the aisle.
   for (const site of locations ?? []) {
+    if (site.shade) {
+      side = site.shade.side;
+      center = site.shade.z;
+      origin = site.shade.x + side * 3.93;
+      shelter(site.town, 1, 2.4, { board, place, wood, fabric, canopy, bar, V, band });
+      contact(1, 0, 0, 1.3, 1.45, 0.55);
+      board(0.09, 2.12, 0, 0.08, 0.08, 2.4, 0x67402e);
+      drape(0.09, 2.12, 0, 1.98, 1.22, 0x84452f, 0xedad56);
+    }
     if (!site.gear) continue;
     for (const fixture of site.gear) {
       side = fixture.side;
@@ -755,7 +764,67 @@ export function market(scene, materials, cargo, locations) {
       const { kind } = fixture;
       const oak = 0x825038;
       contact(1, 0, 0, 1.4, 0.83, 0.78);
-      if (kind === 'dyer') {
+      if (kind === 'water') {
+        // Glazed shoulders, unglazed feet, painted neck rings and paired handles.
+        for (let j = 0; j < fixture.loads; j++) {
+          const x = [1, 0.36, 1.64][j],
+            z = [0.16, -0.12, -0.22][j];
+          const clay = [0xa24e31, 0xc88755, 0x954835][j];
+          pot(
+            x,
+            0,
+            z,
+            [
+              [0.14, 0],
+              [0.19, 0.08],
+              [0.24, 0.38],
+              [0.21, 0.53],
+              [0.11, 0.62],
+              [0.1, 0.75],
+              [0.12, 0.77],
+              [0.12, 0.8],
+              [0.086, 0.8],
+              [0.086, 0.69],
+              [0, 0.64],
+            ],
+            clay,
+          );
+          band(x, 0.565, z, 0.174, 0.018, 0x274e5f);
+          band(x, 0.594, z, 0.14, 0.011, 0xe5bd7b);
+          for (const d of [-1, 1])
+            place(
+              new T.TorusGeometry(0.099, 0.021, 5, 14).scale(1, 1.24, 1),
+              x + d * 0.184,
+              0.62,
+              z,
+              clay,
+            );
+          contact(x, 0, z, 0.26, 0.26, 0.92);
+        }
+      } else if (kind === 'fodder') {
+        for (const x of [0.08, 1.92]) board(x, 1.15, -0.4, 0.112, 1.3, 0.112, oak);
+        board(1, 1.8, -0.4, 2.14, 0.1, 0.105, oak);
+        for (let j = 0; j < fixture.loads; j++) {
+          const x = [1, 0.49, 1.51][j];
+          const h = [0.39, 0.31, 0.34][j];
+          place(
+            new T.TorusGeometry(0.12, 0.024, 6, 22).scale(1, h / 0.12, 1),
+            x,
+            1.8 - h,
+            -0.312,
+            0x572e20,
+          );
+          board(x, 1.8, -0.32, 0.065, 0.065, 0.2, 0xb3854d);
+          board(x + 0.12, 1.78 - h, -0.31, 0.086, 0.065, 0.055, 0xd9a054);
+        }
+        for (const z of [-0.4, 0.4]) {
+          board(1, 0.07, z, 2.04, 0.14, 0.105, oak);
+          for (const x of [0.08, 1.92]) board(x, 0.27, z, 0.116, 0.53, 0.116, oak);
+          board(1, 0.42, z, 2.04, 0.084, 0.06, oak);
+        }
+        for (let j = 0; j < fixture.loads; j++)
+          sack([1, 0.41, 1.59][j], 0, 0.91 - j * 0.105, 0.267, [0xe1b36f, 0xb48252, 0xd5b680][j]);
+      } else if (kind === 'dyer') {
         for (const z of [-0.96, 0.96]) {
           board(1, 1.06, z, 0.1, 2.12, 0.1, oak);
           board(1, 0.054, z, 1.06, 0.108, 0.17, oak);

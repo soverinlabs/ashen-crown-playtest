@@ -1,3 +1,5 @@
+import { accounts, sabrathaState } from './sabrathaState.js';
+import { wharf } from './sabrathaPort.js';
 import { eastRoad } from './islandSites.js';
 import { islandMarkets, nearestIslandMarket } from './islandLife.js';
 import { westernMarkets, localMarket } from './westLife.js';
@@ -409,6 +411,13 @@ export function districtMenu(layout, player, cam) {
   const panel = document.querySelector('#district-menu');
   const controls = document.querySelector('#district-controls');
   const [mapButton, guide] = controls.children;
+  const city = markets.find((m) => m.id === 'sabratha');
+  const ledger = accounts[sabrathaState];
+  const harbour = document.createElement('button');
+  harbour.textContent = 'Harbour accounts';
+  harbour.hidden = true;
+  harbour.onclick = () => show(ledger);
+  controls.append(harbour);
   const query = (s) => panel.querySelector(s);
   const openAtlas = bindAtlas(panel, pos);
   let target, goal;
@@ -473,7 +482,25 @@ export function districtMenu(layout, player, cam) {
       }
     }
     let choices = destinations;
-    if (door?.village) {
+    if (door === ledger) {
+      query('aside b').textContent = 'Darian’s trade preview';
+      if (work.active) info.textContent += ' Finish your delivery before changing the port.';
+      else {
+        info.textContent +=
+          ' Each choice restarts this walk at the market or pier. Your bag resets.';
+        for (const [label, state] of ledger.choices)
+          option(label, () => {
+            const url = new URL(location.href);
+            url.searchParams.set('place', 'sabratha');
+            url.searchParams.set('economy', state);
+            if (distance(pos, wharf) < 80) url.searchParams.set('berth', '1');
+            else url.searchParams.delete('berth');
+            location.assign(url);
+          });
+      }
+      choices = [wharf, city];
+    } else if (door?.village) {
+      if (door.village === 'sabratha') option(wharf.name, () => work.guide(wharf));
       const market = markets.find((m) => m.village === door.village);
       const nearby = counters.filter((p) => Math.hypot(p.x - market.x, p.z - market.z) < 12);
       const inn = doors
@@ -570,6 +597,7 @@ export function districtMenu(layout, player, cam) {
   function update(blocked) {
     controls.hidden = cam.userData.survey || !!document.querySelector('#load');
     if (cam.userData.survey) return;
+    harbour.hidden = !city || (distance(pos, city) > 165 && distance(pos, wharf) > 165);
     controls.style.top = npcGuide.hidden ? '' : '72px';
     target = null;
     if (!blocked) {

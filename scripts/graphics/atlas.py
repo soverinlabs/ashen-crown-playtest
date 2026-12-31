@@ -12,6 +12,8 @@ from scipy import ndimage as nd
 
 scene = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', """
 import {region,coast,piers} from './graphics/region.js';
+import {wharf} from './graphics/sabrathaPort.js';
+piers.push([wharf.x,wharf.z-32,6,64]);
 import {scale,zMin,zMax,west} from './graphics/corridor.js';
 import {sites,arteries} from './graphics/islandSites.js';
 import {islandTowns,hamlets} from './graphics/islandTowns.js';

@@ -78,6 +78,18 @@ export function dialogue(seed, district) {
     }
     const stevedore = district && (id === 3 || id === 4);
     if (event === 'sell' || event === 'donate' || event === 'credit') {
+      if (event === 'sell' && islandResident(id)?.id === 'sabratha') {
+        const horse = context.job === 14;
+        memory.set(
+          id,
+          horse
+            ? ['Did the horses eat?', 'They finished every grain. Thanks for bringing the oats.']
+            : ['Did the jug hold up?', 'Yes. The drivers have already emptied it twice.'],
+        );
+        return horse
+          ? ['Are these enough oats?', 'Enough for the pair. Here’s your two gold.']
+          : ['Will this jug do for the drivers?', 'It’ll hold plenty. Here’s your two gold.'];
+      }
       memory.set(id, followUp[stevedore ? 9 : id]);
       if (event === 'sell') return sold[stevedore ? 9 : id];
       return [
@@ -97,6 +109,8 @@ export function dialogue(seed, district) {
       const island = islandResident(id);
       const town = island ?? localMarket(context);
       if (context.mode === 'carry') return ['What’s in the crate?', pick(town.cargo)];
+      if (town.quay && id === town.start + 11)
+        return ['What’s happening on the wharf?', pick(town.quay)];
       const voice = town.voices?.[context.job];
       if (voice && context.mode === 'work') return ['What are you working on here?', pick(voice)];
       if (island || context.mode === 'work' || previous === undefined || context.job === 0)

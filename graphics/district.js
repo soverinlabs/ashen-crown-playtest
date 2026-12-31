@@ -9,6 +9,7 @@ import { blocks } from './blocks.js';
 import { landscape } from './landscape.js';
 import { districtMenu } from './districtMenu.js';
 import { ground, plan, quays } from './ground.js';
+import { pierHeight, sabrathaPort } from './sabrathaPort.js';
 import { port } from './port.js';
 import { shadeStreet } from './daylight.js';
 export async function district(
@@ -25,7 +26,7 @@ export async function district(
 ) {
   const towns = islandTowns(sites, height, arteries);
   Object.assign(layout, {
-    height,
+    height: (x, z) => pierHeight(x, z) ?? height(x, z),
     outer,
     woodland,
     islandPlots: towns.plots,
@@ -37,7 +38,11 @@ export async function district(
   reserve(layout);
   const terrain = islandGround(scene, mats, layout.islandRoads, moisture, towns.plots);
   const surface = ground(scene, mats, layout, moisture, baked.relief);
-  const ships = port(scene, mats, cargo, wave, quays(layout, workFor(player.root)));
+  const berths = quays(layout, workFor(player.root));
+  const ships = port(scene, mats, cargo, wave, (tools) => {
+    berths(tools);
+    sabrathaPort(tools, layout);
+  });
   const city = blocks(scene, mats, cargo, [...layout.plots, ...towns.plots]);
   const breeze = clotheslines(scene, layout.plots);
   const drying = clotheslines(

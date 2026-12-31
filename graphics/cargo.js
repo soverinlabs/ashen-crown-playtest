@@ -52,7 +52,7 @@ export async function loadCargo(scene, capacity = 32) {
       });
       scene.add(marks);
     },
-    barrel: (x, z, h) => barrel(x, 0, z, 0.65 * h, h, 0.65 * h, x + z * 3),
+    barrel: (x, z, h, y = 0) => barrel(x, y, z, 0.65 * h, h, 0.65 * h, x + z * 3),
     crate: (x, z, w, y = 0) =>
       crate(
         x,

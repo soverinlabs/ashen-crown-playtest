@@ -1,5 +1,6 @@
 import { cottages, dx, dz, end } from './corridor.js';
 import * as T from 'three';
+import { sabrathaHouse, sabrathaStyle } from './sabrathaHouse.js';
 import { town } from './town.js';
 import { weather, streetReflection, distantMasonry } from './facade.js';
 
@@ -35,6 +36,7 @@ function variant({ x, z, kind, cottage, frontage }) {
   return choices[(hash >>> 0) % choices.length];
 }
 export function doorOffset(p) {
+  if (p.village === 'sabratha') return 0;
   const id = variant(p);
   if (typeof id !== 'number') return 0;
   const bays = p.kind === 'warehouse' ? 4 : 3;
@@ -1116,14 +1118,20 @@ export function blocks(scene, mats, cargo, plots) {
   group.name = 'Aulon and South Docks';
   scene.add(group);
   for (const p of plots) {
-    const key = variant(p),
-      domestic = typeof key === 'number';
+    const desert = p.village === 'sabratha';
+    const key = desert ? sabrathaStyle(p) : variant(p),
+      domestic = typeof key === 'number' && p.kind !== 'hall';
     const w = p.cottage ? p.w : domestic ? (p.kind === 'warehouse' ? 10 : 7.8) : p.w,
       d = p.cottage ? p.d : domestic ? (p.kind === 'warehouse' ? 9 : 7) : p.d;
-    const style = p.cottage ? p.cottage + ':' + (p.frontage ?? '') : p.kind + ':' + key;
+    const style = desert
+      ? 'sabratha:' + p.kind + ':' + key
+      : p.cottage
+        ? p.cottage + ':' + (p.frontage ?? '')
+        : p.kind + ':' + key;
     let template = templates.get(style);
     if (!template) {
-      if (domestic) {
+      if (desert) sabrathaHouse(k, key, w, d, p.kind);
+      else if (domestic) {
         dwelling(k, key, w, d, p.kind, p.cottage, p.frontage);
         shopfront(k, key, w, d, p.kind, p.cottage, p.frontage);
       } else landmark(k, key);
