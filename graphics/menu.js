@@ -48,7 +48,9 @@ export function actionMenu(player) {
     weight = elapsed = 0;
   }
   addEventListener('blur', reset);
-  document.querySelector('#action').addEventListener('click', reset);
+  document
+    .querySelectorAll('#site, #action')
+    .forEach((button) => button.addEventListener('click', reset));
   document.addEventListener('visibilitychange', reset);
   return (dt, moving) => {
     if (moving && (desired || !list.hidden)) choose('');

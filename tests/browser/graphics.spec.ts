@@ -170,5 +170,26 @@ test('waterfront starts, walks, releases controls and leaves saves alone', async
   await counter(1.5, 3, 'Talk or trade');
   await drag(/Sell a jug/, '5 gold left');
   await expect(page.locator('#guide')).toBeHidden();
+  const site = page.locator('#site');
+  await face(0, 26.9, Math.PI);
+  await expect(site).toContainText('Sit down');
+  await page.keyboard.press('e');
+  await expect(site).toContainText('Stand up');
+  await expect.poll(z).toBeGreaterThan(27.5);
+  await page.waitForTimeout(1150);
+  const seated = await joint('Hips');
+  await site.click();
+  await expect(site).toContainText('Sit down');
+  expect((await joint('Hips'))[1]).toBeGreaterThan(seated[1] + 0.1);
+  for (const [x, z, yaw] of [
+    [0, -44.4, 0],
+    [16.75, 19.6, Math.PI],
+  ]) {
+    await face(x, z, yaw);
+    await expect(site).toContainText('Toss a pebble');
+    await site.click();
+    await expect(site).toBeHidden();
+    await expect(site).toBeVisible();
+  }
   expect(errors).toEqual([]);
 });

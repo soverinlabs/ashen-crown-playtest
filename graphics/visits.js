@@ -13,7 +13,11 @@ export function visits(player, cast, horses, touch, talk, transfer, seed) {
   ]);
   const pack = new Set(),
     served = new Set();
-  const actors = cast.map(({ m }) => ({ m, root: m.root, id: m.person.id })).concat(horses);
+  const actors = cast
+    .map(({ m, mode }) => ({ m, root: m.root, id: m.person.id, mode }))
+    .concat(horses);
+  const canShare = (a) =>
+    pack.has('a loaf') && (a.mode !== 'carry' || a.m.motion.route?.grip === 0);
   const line = dialogue(seed);
   let weather;
   let target,
@@ -69,9 +73,18 @@ export function visits(player, cast, horses, touch, talk, transfer, seed) {
   }
   let panel,
     credit = false;
-  function say(event, receipt = '') {
+  function say(event, receipt = '', model, item) {
     const [question, answer] = line(target.id, event, time, weather);
-    until = talk.begin(target.m, time, question, answer, receipt);
+    until = talk.begin(
+      target.m,
+      time,
+      question,
+      answer,
+      receipt,
+      model,
+      item,
+      event === 'buy' || event === 'collect',
+    );
     note.textContent = question;
     note.hidden = false;
     action.hidden = true;
@@ -86,7 +99,7 @@ export function visits(player, cast, horses, touch, talk, transfer, seed) {
       note.textContent = feed
         ? target.name + ' takes the ' + (feed === 'oats' ? 'oats' : 'apple') + '.'
         : target.name + ' leans in.';
-      until = time + 2.8;
+      until = talk.feed(target, time, feed);
       action.hidden = true;
       note.hidden = false;
       return;
@@ -105,7 +118,7 @@ export function visits(player, cast, horses, touch, talk, transfer, seed) {
           transfer.start(
             m,
             item,
-            () => {
+            (model) => {
               served.add(id);
               pack.add(item);
               coins -= cost;
@@ -113,6 +126,8 @@ export function visits(player, cast, horses, touch, talk, transfer, seed) {
               say(
                 free ? 'collect' : 'buy',
                 (free ? 'Collected ' : 'Bought ') + item + ' · ' + coins + ' gold left',
+                model,
+                item,
               );
             },
             true,
@@ -139,7 +154,7 @@ export function visits(player, cast, horses, touch, talk, transfer, seed) {
                 ? 'Collect a loaf at the bakery for helping.'
                 : undefined,
           confirm: () =>
-            transfer.start(m, need, () => {
+            transfer.start(m, need, (model) => {
               if (order?.need === need) clearOrder();
               pack.delete(need);
               wants.delete(id);
@@ -148,6 +163,8 @@ export function visits(player, cast, horses, touch, talk, transfer, seed) {
               say(
                 gift ? 'credit' : aid ? 'donate' : 'sell',
                 aid ? 'Cup donated' : 'Sold ' + need + ' · ' + coins + ' gold left',
+                model,
+                need,
               );
             }),
         });
@@ -162,13 +179,13 @@ export function visits(player, cast, horses, touch, talk, transfer, seed) {
           });
         }
       }
-      if (pack.has('a loaf'))
+      if (canShare(target))
         choices.push({
           label: 'Share bread',
           confirm: () =>
-            transfer.start(m, 'a loaf', () => {
+            transfer.start(m, 'a loaf', (model) => {
               pack.delete('a loaf');
-              say('share');
+              say('share', '', model, 'a loaf');
             }),
         });
       const ask = () => say('ask');
@@ -207,8 +224,9 @@ export function visits(player, cast, horses, touch, talk, transfer, seed) {
     for (const h of horses) {
       const u = t - (h.start ?? -10);
       h.update(t, Math.max(0, Math.min(1, u * 2, (2.7 - u) * 1.5)));
+      talk.tend(h);
     }
-    if (t < until && (talk.active || target?.update)) return;
+    if (t < until && talk.active) return;
     until = 0;
     note.hidden = true;
     target = null;
@@ -239,7 +257,7 @@ export function visits(player, cast, horses, touch, talk, transfer, seed) {
           : 'Buy ' + item + ' · 1 gold'
         : wants.has(target.id)
           ? 'Talk or trade'
-          : pack.has('a loaf')
+          : canShare(target)
             ? 'Share bread'
             : 'Ask about work';
     const text = (touch ? '' : 'E  ·  ') + label;

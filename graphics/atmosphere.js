@@ -61,7 +61,7 @@ export function atmosphere(picture) {
         haze+=density;
         light+=density*visible;
       }
-      vec3 scatter=vec3(1.,.69,.36)*phase*light*.008*(1.-storm)
+      vec3 scatter=vec3(1.,.69,.36)*phase*light*.0053*(1.-storm)
          +mix(vec3(.45,.59,.78),vec3(.63,.70,.8),storm)*haze*.00085;
       vec4 old=prevVP*vec4(origin+ray*lengthToMarch,1.);
       vec2 uv=old.xy/old.w*.5+.5;

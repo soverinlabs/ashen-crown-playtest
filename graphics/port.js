@@ -336,6 +336,19 @@ export function port(
             L / N,
             (rim(t) + 1) / rows,
           );
+          // Thin caulking follows the actual plank edges, including the
+          // curved stems. Leave submerged planks out of the extra pass.
+          if (v > (big ? 0.42 : 0.5)) {
+            const gap = big ? 0.005 : 0.012;
+            quad(
+              flat,
+              tar,
+              point(t, v, k, 0.004),
+              point(u, v, k, 0.004),
+              point(u, v + gap, k, 0.004),
+              point(t, v + gap, k, 0.004),
+            );
+          }
           if (j === 0 && k === 1)
             quad(
               wood,
@@ -390,15 +403,65 @@ export function port(
           bar([a[0], a[1] + 0.36, a[2]], [b[0], b[1] + 0.36, b[2]], 0.044, oak, wood, 5);
         }
       }
-    if (!big) {
+    if (big) {
+      // Rope-wrapped fenders hang from the rail and move with the hull.
+      for (const k of [-1, 1])
+        for (const i of [0.33, 0.71]) {
+          const [x, y, z] = point(i, 1, k, 0.15);
+          const end = y - 0.91;
+          rope([x - k * 0.15, y + 0.36, z], [x, y - 0.15, z], 0.028, hemp);
+          bar([x, end, z], [x, y - 0.15, z], 0.115, hemp, flat, 8, 0.115);
+          for (let j = 0; j < 9; j++) {
+            const h = end + j * 0.085;
+            bar(
+              [x, h, z],
+              [x, h + 0.061, z],
+              j % 4 === 0 ? 0.129 : 0.12,
+              j % 4 === 0 ? tar : 0xb69872,
+              flat,
+              8,
+            );
+          }
+        }
+    } else {
+      // Internal ribs and paired thole pins sit on the same hull curve.
+      for (const k of [-1, 1]) {
+        for (let j = 2; j < N; j += 2) {
+          const t = j / N;
+          for (const h of [0.45, 0.7])
+            bar(point(t, h, k, -0.025), point(t, h + 0.25, k, -0.025), 0.037, 0x946749, wood, 5);
+        }
+        for (const t of [0.44, 0.61]) {
+          const [x, y, z] = point(t, 1, k);
+          box(x, y + 0.025, z, 0.115, 0.041, 0.22, 0xa77752);
+          for (const dz of [-0.064, 0.064])
+            bar([x, y + 0.032, z + dz], [x, y + 0.155, z + dz], 0.022, brass, flat, 6);
+        }
+      }
+      // The coiled painter sits on a triangular bow platform.
+      const tip = point(0, 0.88, 1),
+        left = point(0.15, 0.88, -1),
+        right = point(0.15, 0.88, 1);
+      quad(wood, oak, left, right, tip, tip, 1, 1);
+      const bow = (t) => {
+        const r = 0.157 - 0.0034 * t;
+        const f = 0.097 + (r * sin(t)) / L;
+        return [r * cos(t), tip[1] + ((left[1] - tip[1]) * f) / 0.15 + 0.018, L * (f - 0.5)];
+      };
+      for (let j = 0; j < 68; j++) rope(bow(j * 0.37), bow((j + 1) * 0.37), 0.014, 0xd7b17b);
       for (let j = 1; j < 5; j++) box(0, 0.28, (j / 6 - 0.5) * L, width(j / 6) * 1.86, 0.07, 0.28);
       for (const k of [-1, 1]) {
-        bar([k * 0.42, 0.37, -1.65], [k * 0.41, 0.37, 1.3], 0.028, oak, wood);
-        box(k * 0.41, 0.37, 1.51, 0.138, 0.045, 0.59);
+        const x = k * W * 0.42;
+        const y = 0.28 + 0.07 / 2 + 0.028;
+        bar([x, y, -0.33 * L], [x, y, 1.3], 0.028, oak, wood);
+        box(x, y, 1.51, 0.138, 0.045, 0.59);
+        for (const dz of [-0.52, -0.46, -0.4])
+          bar([x, y, dz], [x, y, dz + 0.047], 0.039, hemp, flat, 6);
       }
-    } else if (canvas) {
+    }
+    if (canvas) {
       coasterRig(tools, point, canvas);
-    } else {
+    } else if (big) {
       const crimson = 0x903c25,
         green = 0x234c48;
       // Raised stern cabin and gallery.
@@ -415,8 +478,32 @@ export function port(
         for (let i = 0; i < 6; i++)
           box(k * 1.776, 2.53, 5.15 + i * 0.46, 0.065, 0.7, 0.063, brass, flat);
         for (const j of [6, 10, 14, 18, 22, 26]) {
-          const p = point(j / N, 0.72, k, 0.033);
-          box(...p, 0.05, 0.21, 0.39, tar, flat);
+          const fore = point((j - 0.47) / N, 0.72, k, 0.036);
+          const aft = point((j + 0.47) / N, 0.72, k, 0.036);
+          const corner = (q, h, d = 0) => [q[0] + k * d, q[1] + h, q[2]];
+          quad(
+            flat,
+            tar,
+            corner(fore, -0.125),
+            corner(aft, -0.125),
+            corner(aft, 0.125),
+            corner(fore, 0.125),
+          );
+          for (const q of [fore, aft])
+            bar(corner(q, -0.13), corner(q, 0.13), 0.023, brass, flat, 4);
+          for (const h of [-0.13, 0.13])
+            bar(corner(fore, h), corner(aft, h), 0.023, brass, flat, 4);
+          // Propped shutters with two iron hinges.
+          quad(
+            wood,
+            0x9d5134,
+            corner(fore, 0.13),
+            corner(aft, 0.13),
+            corner(aft, 0.075, 0.185),
+            corner(fore, 0.075, 0.185),
+          );
+          for (const q of [fore, aft])
+            bar(corner(q, 0.13), corner(q, 0.075, 0.185), 0.017, iron, flat, 4);
         }
       }
       bar([0, 1.58, -5.73], [0, 4.08, -10.94], 0.153, oak, wood, 10, 0.073);

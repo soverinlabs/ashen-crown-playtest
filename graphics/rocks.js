@@ -136,7 +136,7 @@ function outcropMaterial(random) {
     `,
         );
   };
-  return { mat, noise };
+  return { mat, noise, joints };
 }
 
 // Cut a family of half-buried angular stones from icospheres. Use the low
@@ -162,7 +162,7 @@ function cutStone(random, detail) {
 }
 
 export function geology({ quad, box, bar, stone, flat, roof, random }) {
-  const { mat: rock, noise } = outcropMaterial(random);
+  const { mat: rock, noise, joints } = outcropMaterial(random);
   const pieces = Array.from({ length: 8 }, (_, i) => cutStone(random, i % 2));
   function rubble([x, y, z], r, angle) {
     const stone = pieces[2 * Math.floor(random() * 4) + Number(r > 1.04)];
@@ -286,6 +286,7 @@ export function geology({ quad, box, bar, stone, flat, roof, random }) {
     const distant = new T.MeshBasicMaterial({ side: T.DoubleSide, vertexColors: true });
     distant.onBeforeCompile = (shader) => {
       shader.uniforms.granite = { value: noise };
+      shader.uniforms.joints = { value: joints };
       shader.vertexShader =
         'varying vec3 summit;\n' +
         shader.vertexShader.replace(
@@ -296,7 +297,7 @@ export function geology({ quad, box, bar, stone, flat, roof, random }) {
       `,
         );
       shader.fragmentShader =
-        'uniform sampler2D granite; varying vec3 summit;\n' +
+        'uniform sampler2D granite, joints; varying vec3 summit;\n' +
         shader.fragmentShader
           .replace(
             '#include <color_fragment>',
@@ -316,9 +317,16 @@ export function geology({ quad, box, bar, stone, flat, roof, random }) {
         float plate = smoothstep(.26,.77,.41*cut+.23*grit+.36*spur);
         float exposure = smoothstep(.07,.29,elevation+.08*(ridge-.5));
         float edge = smoothstep(.53,.83,crag)*exposure*sun;
+        // Tilted strata follow the slope. Break them into rock shelves with
+        // the same nearest-joint field as the shore, at a coarser scale.
+        float bed = dot(summit, vec3(.06,.28,-.04))+.83*ridge+.29*spur;
+        float joint = texture2D(joints,vec2(dot(summit.xz,vec2(.021,-.017)),bed*.097)).r;
+        float shelf = smoothstep(.66,.82,fract(bed))*(1.-smoothstep(.82,1.,fract(bed)));
+        float strata = mix(.52,1.,smoothstep(.02,.28,joint))*(1.-.31*shelf);
+        diffuseColor.rgb *= strata;
         diffuseColor.rgb *= (.29+crag*1.32)*(.78+.45*plate);
         diffuseColor.rgb += sun*vec3(.083,.072,.049)*exposure*(.23+plate);
-        diffuseColor.rgb += edge*vec3(.31,.19,.09);
+        diffuseColor.rgb += edge*vec3(.31,.19,.09)*strata;
       `,
           )
           .replace(
@@ -326,7 +334,7 @@ export function geology({ quad, box, bar, stone, flat, roof, random }) {
             `
         #ifdef FOG_EXP2
           float density = fogDensity * length(summit-cameraPosition);
-          density *= mix(mix(.62,.17,smoothstep(.02,.23,elevation+.05*(crag-.5))),.88,smoothstep(.006,.019,fogDensity));
+          density *= mix(mix(.46,.135,smoothstep(.02,.23,elevation+.05*(crag-.5))),.88,smoothstep(.006,.019,fogDensity));
           gl_FragColor.rgb = mix(fogColor, gl_FragColor.rgb,exp(-density*density));
         #endif
       `,
@@ -341,9 +349,10 @@ export function geology({ quad, box, bar, stone, flat, roof, random }) {
         const hill = field(a * 2.7, 37 + layer);
         const spur = field(a * 11.4, 91 + layer);
         const ridge =
-          0.066 +
-          0.07 * layer +
-          hill * 0.156 +
+          0.031 +
+          0.052 * layer +
+          hill * 0.205 +
+          0.052 * field(a * 5.4, 9 + layer) +
           0.049 * spur +
           0.022 * field(a * 47, 8 + layer) +
           0.011 * field(a * 131, layer) +
@@ -354,7 +363,7 @@ export function geology({ quad, box, bar, stone, flat, roof, random }) {
           const t = level + 0.48 * level * (1 - level) * (field(a * 31, level * 19 + layer) - 0.5);
           const spurLine = field(a * 19 + t * 1.2, 1.8 * t + layer);
           const ravine = Math.abs(field(a * 42 - t * 1.67, 2.6 * t + layer) - 0.5);
-          const r = radius * (0.78 + 0.19 * t + 0.045 * spur + 0.045 * spurLine + 0.048 * ravine);
+          const r = radius * (0.69 + 0.25 * t + 0.073 * spur + 0.071 * spurLine + 0.059 * ravine);
           return [cos(a) * r, radius * ridge * t - 2, sin(a) * r];
         });
         if (prev)

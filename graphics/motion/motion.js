@@ -248,7 +248,7 @@ export async function createMotion(actor, name = 'Iria', resident) {
     const change = Q().setFromUnitVectors(axis.clone().applyQuaternion(base), desired.normalize());
     set(id, parent, change.multiply(base));
   }
-  function timing(t, mode) {
+  function timing(t, mode, controlled) {
     const demo = mode === 'demo',
       loop = mode === 'walk' || mode === 'carry';
     const load = mode === 'carry' || (demo && name === 'Dock');
@@ -257,7 +257,7 @@ export async function createMotion(actor, name = 'Iria', resident) {
     const pace = name === 'Iria' ? 0.12 : name === 'Market' ? -0.18 : (cfg.style?.pace ?? 0);
     let phase = demo ? progress * end + pace * sin(progress * PI) ** 2 : loop ? t / period : 0;
     const gait = !load && (resident?.gait ?? gaits[name]);
-    if (gait && (demo || loop)) {
+    if (!controlled && gait && (demo || loop)) {
       // Change when each foot lands without resetting the clock on cycle boundaries.
       const ramp = demo ? smooth(0, 0.6, progress * end) * smooth(0, 0.6, (1 - progress) * end) : 1;
       phase += ramp * gait.skew * (gait.lead * sin(PI * phase) ** 2 + 0.63 * sin(2.36 * phase));
@@ -273,7 +273,13 @@ export async function createMotion(actor, name = 'Iria', resident) {
     return { demo, loop, load, end, phase, travel, distance, gait };
   }
   function pose(t, mode = 'idle', floor, route) {
-    const { demo, loop, load, end, phase, travel, distance, gait } = timing(route?.gait ?? t, mode);
+    const controlled = route?.rest !== undefined;
+    const run = controlled ? route.pace : 0;
+    const { demo, loop, load, end, phase, travel, distance, gait } = timing(
+      route?.gait ?? t,
+      mode,
+      controlled,
+    );
     const stepLength = route?.stride ?? stride;
     const walking = demo
       ? smooth(0, 0.53, phase) * smooth(end, end - 0.53, phase)
@@ -355,13 +361,24 @@ export async function createMotion(actor, name = 'Iria', resident) {
       a[1].premultiply(rot(Y, -0.107 * twist)).premultiply(rot(Z, 0.049 * roll));
       for (let j = 2; j <= 8; j++) {
         const tilt = j === 2 ? -0.025 : j < 5 ? 0.025 : j === 5 ? 0.016 : j === 6 ? 0 : 0.048;
+        // Carry the counter-swing up the back and through the shoulders,
+        // tapering at the neck so the head stays on the route.
+        const shoulder = controlled
+          ? j === 2
+            ? 0.24
+            : j < 5 || j > 6
+              ? 1
+              : j === 5
+                ? 0.38
+                : 0
+          : 0;
         const yaw = j === 2 ? -0.024 : j < 5 ? 0.044 : j === 5 ? 0.018 : j === 6 ? -0.014 : 0.066;
         // Reduce the forward pitch inherited from the source shoulders.
         const pitch = (clip === 'walk' ? -0.082 : -0.01) * drive * (j < 5 || j > 6 ? 1 : 0.26);
         a[j]
           .premultiply(rot(X, pitch + 0.036 * preparation + (j === 6 ? -0.009 : 0.012) * aim))
-          .premultiply(rot(Y, yaw * twist))
-          .premultiply(rot(Z, -tilt * roll));
+          .premultiply(rot(Y, (yaw + 0.044 * shoulder) * twist))
+          .premultiply(rot(Z, -(tilt + 0.025 * shoulder) * roll));
       }
     }
     const legs = [];
@@ -369,7 +386,8 @@ export async function createMotion(actor, name = 'Iria', resident) {
     const balance = presence
       ? presence * ((style.sway - 1) * sway + (1 - walking) * (style.weight + 0.006 * breath))
       : 0;
-    const transfer = 0.032 * weight + 0.006 * sin(cycle * 2 + 0.4);
+    const transfer =
+      (controlled ? 0.043 - 0.01 * run : 0.032) * weight + 0.006 * sin(cycle * 2 + 0.4);
     const shift =
       sway +
       balance +
@@ -388,8 +406,11 @@ export async function createMotion(actor, name = 'Iria', resident) {
       0.003 * sin(t * 2.7);
     if (drive) {
       // Lower the body at double support. Rise as the free knee passes.
-      const drop = 0.032 * stepLength * stepLength;
-      const level = -0.012 - drop * (0.5 + 0.5 * Math.cos(2 * cycle + 0.09));
+      const drop = (0.032 - 0.021 * run) * stepLength * stepLength;
+      const level =
+        -0.012 -
+        drop * (0.5 + 0.5 * Math.cos(2 * cycle + 0.09)) -
+        run * (0.033 - 0.036 * Math.cos(2 * cycle + 0.72));
       pelvis.y += drive * (level + 0.028 - bob * (style?.bob ?? 1));
     }
     pelvis.y -= 0.009 * preparation;
@@ -421,33 +442,52 @@ export async function createMotion(actor, name = 'Iria', resident) {
         // width on departure, then open back out for the last planted turn.
         const lane = (p) =>
           !loop && (p <= 0 || p >= cycles) ? spread : gait.width + 0.005 * sin(p * 2.4 + s);
-        const step = smooth(0.091, 0.968, swing);
+        // At a jog support shortens and the heel folds under the thigh.
+        // Keep the sole fixed through stance, including heel and toe rolls.
+        const release = 0.5 - 0.11 * run;
+        const step = controlled ? smooth(release, 1, f) : smooth(0.091, 0.968, swing);
         z =
           stepLength * (anchor(contact) + (anchor(contact + 1) - anchor(contact)) * step - travel);
         lateral =
           lane(contact) + (lane(contact + 1) - lane(contact)) * step + 0.014 * reach * reach;
+        if (controlled) z -= stepLength * 0.061 * run;
         // Roll around the toe at push-off and the heel on landing. The ankle
         // follows the pivot arc, including the fore-aft component of the rotation.
         const power = (last ? 0.62 : 1) * (0.82 + 0.18 * stepLength) * (1 + s * 0.037 * gait.lead);
-        const push = smooth(0, 0.31, swing) * smooth(0.729, 0.31, swing);
-        const land = smooth(0.615, 0.884, swing) * smooth(1, 0.884, swing);
-        pitch = power * (0.465 * push - 0.188 * land);
+        const push = controlled
+          ? smooth(release - 0.15, release + 0.095, f) * smooth(0.86, release + 0.095, f)
+          : smooth(0, 0.31, swing) * smooth(0.729, 0.31, swing);
+        const landing = f < 0.5 ? f + 1 : f;
+        const land = controlled
+          ? smooth(0.8, 0.97, landing) * smooth(1.085, 0.97, landing)
+          : smooth(0.615, 0.884, swing) * smooth(1, 0.884, swing);
+        pitch = power * ((0.465 + 0.32 * run) * push - (0.188 - 0.105 * run) * land);
         const edge = (gait.toe + gait.heel) * smooth(-0.055, 0.055, pitch) - gait.heel;
         const radius = P[foot].y - bottom;
         const sn = sin(pitch),
           cs = Math.cos(pitch);
         const rollZ = edge * (1 - cs) + radius * sn;
-        const rollY = edge * sn + radius * (cs - 1) + 0.005 * (land + push);
-        const clearance = smooth(0.11, 0.46, swing) * smooth(0.9, 0.46, swing);
+        // The traveller wears rounded boots. Their soles make contact
+        // inside the tip of the toe and heel as the foot rolls.
+        const rounding = controlled ? -0.016 * Math.abs(sn) : 0.005 * (land + push);
+        const rollY = edge * sn + radius * (cs - 1) + rounding;
+        const clearance = controlled
+          ? smooth(release, release + 0.16, f) * smooth(1, release + 0.16, f)
+          : smooth(0.11, 0.46, swing) * smooth(0.9, 0.46, swing);
         z += rollZ;
-        h = 0.049 * heel + rollY + power * (0.048 * clearance + 0.01 * reach * reach);
+        h =
+          0.049 * heel + rollY + power * ((0.048 + 0.089 * run) * clearance + 0.01 * reach * reach);
       }
       // End the stride in a planted stance while the breathing and eye clocks keep running.
       if (loop && walking < 1) {
-        lateral = spread + (lateral - spread) * walking;
-        h *= walking;
-        pitch *= walking;
-        z *= walking;
+        // On key release the root stops at once. Return one boot at a time.
+        const delay = f < 0.5 ? 0.155 : 0;
+        const landing = controlled && route.rest ? smooth(delay + 0.155, delay, route.rest) : 1;
+        const legWeight = controlled && route.rest ? route.settle * landing : walking;
+        lateral = spread + (lateral - spread) * legWeight;
+        h = (h + 0.13 * (1 - landing)) * legWeight;
+        pitch *= legWeight;
+        z *= legWeight;
       }
       const pos = V(s * lateral, P[foot].y - bottom + h, P[foot].z + z).applyQuaternion(pivot);
       const orientation = pivot.multiply(rot(Y, 0.078 * s)).multiply(rot(X, pitch));
@@ -529,11 +569,10 @@ export async function createMotion(actor, name = 'Iria', resident) {
           gait.arc *
           (route?.stride ? 1.13 + 0.32 * route.pace : 1) *
           (1 + s * gait.lead * 0.058 + 0.035 * sin(phase * 1.56));
-        const shoulderAngle = -0.112 - s * arc * Math.cos(cycle - 0.1);
-        const elbowAngle =
-          0.205 + 0.21 * (route?.pace ?? 0) - s * arc * 1.22 * Math.cos(cycle - 0.45);
+        const shoulderAngle = -0.112 - 0.21 * run - s * arc * Math.cos(cycle - 0.1);
+        const elbowAngle = 0.205 + 0.63 * run - s * arc * 1.22 * Math.cos(cycle - 0.45);
         const wristAngle = 0.155 - s * arc * 1.14 * Math.cos(cycle - 0.73);
-        const reach = style?.arm ?? 0.203;
+        const reach = (style?.arm ?? 0.203) + (controlled ? 0.045 + 0.092 * s * forward : 0);
         d.lerp(
           V(s * reach, -Math.cos(shoulderAngle), sin(shoulderAngle)),
           drive * 0.78,

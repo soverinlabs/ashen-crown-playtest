@@ -141,9 +141,11 @@ export function createActions(m) {
     const w = MathUtils.clamp(weight, 0, 1);
     if (!w || !name) return;
     const dancing = name === 'dance',
-      low = name === 'crouch',
+      sit = name === 'sit',
+      toss = name === 'toss',
+      low = name === 'crouch' || sit,
       strike = name === 'punch';
-    if (!dancing && !low && !strike && name !== 'block') return;
+    if (!dancing && !low && !strike && !toss && name !== 'block') return;
     if (w < 1) {
       for (const { b, prior } of pose) prior.copy(b.quaternion);
       hipsBefore.copy(Hips.position);
@@ -155,8 +157,8 @@ export function createActions(m) {
       const load = strike ? step(0, 0.19) - step(0.19, 0.33) : 0;
       const hit = strike ? step(0.19, 0.36) - step(0.39, 0.685) : 0;
       const breath = Math.sin(t * 3.65);
-      const bend = low ? 0.327 : 0.067 + 0.035 * load + 0.016 * hit;
-      const lean = low ? 0.454 : 0.081 + 0.115 * hit;
+      const bend = sit ? 0.205 : low ? 0.327 : 0.067 + 0.035 * load + 0.016 * hit;
+      const lean = sit ? 0.105 : low ? 0.454 : 0.081 + 0.115 * hit;
       const yaw = low ? 0 : -0.119 - 0.18 * load + 0.654 * hit;
       const pelvis = neutral
         .clone()
@@ -164,7 +166,7 @@ export function createActions(m) {
           v(
             0.033 * (hit - load),
             -bend + 0.005 * breath,
-            low ? -0.155 : 0.054 * hit - 0.045 * load,
+            sit ? -0.482 : low ? -0.155 : 0.054 * hit - 0.045 * load,
           ),
           scale,
         );
@@ -184,8 +186,21 @@ export function createActions(m) {
       turn(Head, Y, -yaw * 0.45);
       turn(Head, X, -lean * 0.78 + 0.046);
       for (const l of limbs) {
-        if (low) {
-          const target = at(l.arm).addScaledVector(v(0.105 * l.s, -0.3, 0.324), scale);
+        if (toss) {
+          const swing = step(0.21, 0.49) - step(0.58, 0.94);
+          const target = at(l.arm).addScaledVector(
+            l.s < 0
+              ? v(-0.06, -0.49 + 0.54 * swing, -0.16 + 0.76 * swing)
+              : v(0.12, -0.49, 0.16 - 0.25 * swing),
+            scale,
+          );
+          reach(l.arm, l.elbow, l.wrist, target, v(0.52 * l.s, -0.86, -0.56));
+          aim(l.wrist, l.middle, target.clone().add(v(0, -0.54 + swing, 1)));
+        } else if (low) {
+          const target = at(l.arm).addScaledVector(
+            v(0.105 * l.s, sit ? -0.42 : -0.3, 0.324),
+            scale,
+          );
           reach(l.arm, l.elbow, l.wrist, target, v(0.49 * l.s, -0.83, -0.63));
           aim(l.wrist, l.middle, target.clone().add(v(0, -0.3, 1)));
         } else fist(l, hit, load, breath);
@@ -201,7 +216,7 @@ export function createActions(m) {
         reach(l.hip, l.knee, l.foot, l.goal.lerp(l.anchor, w), v(l.s * (low ? 0.36 : 0.18), 0, 1));
         orient(l.foot, l.orientation.slerp(l.sole, w));
       }
-      m.clothPose(t, 0, 0, low ? w : 0);
+      m.clothPose(t, 0, 0, low ? w : 0, sit ? w : 0);
     }
     m.root.updateMatrixWorld(true);
   };

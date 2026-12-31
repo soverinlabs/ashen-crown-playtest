@@ -64,7 +64,7 @@ export function weather(scene, sky, sun, sea, moisture) {
       float tip=mod(float(gl_VertexID),2.);
       p.y-=tip*.126;
       vec3 v=mod(p+clock*vec3(1.1,-9.,.22)-cameraPosition*vec3(1,0,1)+vec3(12,0,12),vec3(24,12,24))-vec3(12,0,12);
-      v.xz+=cameraPosition.xz;
+      v.xz+=cameraPosition.xz; v.y-=1.35;
       v+=vec3(-.015,.126,-.003)*tip;
       alpha=.32*smoothstep(.55,.94,cloud)*smoothstep(.65,2.,distance(v,cameraPosition))*(1.-smoothstep(8.,12.,distance(v,cameraPosition)));
       gl_Position=projectionMatrix*viewMatrix*vec4(v,1.);
@@ -93,7 +93,7 @@ export function weather(scene, sky, sun, sea, moisture) {
     sun.intensity =
       (6.2 - 2.65 * dusk) * (1 - 0.93 * overcast) * (0.96 + 0.04 * Math.cos(t * 0.29));
     scene.environmentIntensity = 0.405 - 0.125 * overcast - 0.19 * dusk;
-    scene.fog.density = 0.0055 + 0.017 * overcast;
+    scene.fog.density = 0.0044 + 0.0181 * overcast;
     scene.fog.color
       .copy(clear)
       .lerp(storm, overcast)

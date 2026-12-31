@@ -103,7 +103,30 @@ export function tide(sea) {
   };
   m.fragmentShader =
     m.fragmentShader.slice(0, start) +
-    'uniform sampler2D shoreMap;\n' +
+    `
+    uniform sampler2D shoreMap;
+    // Rain hits the displaced water itself. Short crests bend the reflection
+    // and fade before they reach the cell boundary or fall below a pixel.
+    vec3 impact(vec2 p, float pixel) {
+      vec2 cell = floor(p);
+      vec3 phase = fract(cell.xyx*vec3(.1031,.11369,.13787));
+      phase += dot(phase,phase.yzx+19.19);
+      float cycle = time*1.59 + fract((phase.x+phase.y)*phase.z);
+      vec3 seed = fract(vec3(cell,floor(cycle))*vec3(.1031,.11369,.13787));
+      seed += dot(seed,seed.yzx+19.19);
+      vec3 h = fract((seed.xxy+seed.yzz)*seed.zyx);
+      vec2 delta = fract(p)-.5-.47*(h.xy-.5);
+      float d = length(delta), age = fract(cycle);
+      float radius = age*(.37+.12*h.z);
+      float crest = d-radius;
+      float w = .019+pixel;
+      float front = 1.-smoothstep(.0,w,abs(crest));
+      float wake = 1.-smoothstep(.0,w,abs(crest+.075));
+      float crown = (1.-smoothstep(.0,.14,age))*(1.-smoothstep(.01,.065+pixel,d));
+      float life = (1.-smoothstep(.063,.245,radius))*.019/w;
+      return life*vec3(delta/max(.01,d)*(.16*front-.09*wake),(.09+.17*h.z)*front+.058*wake+1.17*crown);
+    }
+    ` +
     m.fragmentShader.slice(end, main) +
     `
     vec2 q = worldPosition.xz;
@@ -138,6 +161,14 @@ export function tide(sea) {
     float film = texture2D(normalSampler,q.yx/1.3-time*.038).r;
     float breeze = smoothstep(-.26,.22,swell.x+.6*chop.y);
     vec2 ripples = (.13*swell+.18*chop+.16*cap*(1.-smoothstep(10.,42.,rangeM)));
+    float pixel = max(length(dFdx(q)),length(dFdy(q)));
+    float rain = smoothstep(.55,.94,storm)*(1.-smoothstep(.03,.12,pixel));
+    vec3 splash = vec3(0.);
+    if (rain>0.) {
+      vec2 surface = q+.038*chop.xy+.028*cap.xy;
+      splash = rain*(impact(surface*1.68,pixel*1.68)+impact(surface.yx*2.41+73.2,pixel*2.41).yxz);
+      ripples += splash.xy;
+    }
     vec3 N = normalize(vec3(-(tilt.x+(.55+breeze+.55*storm)*ripples.x),1.,
                             -(tilt.y+(.55+breeze+.55*storm)*ripples.y)));
     float nv = clamp(dot(N,V),.01,1.);
@@ -157,6 +188,7 @@ export function tide(sea) {
     vec3 H = normalize(V+sunDirection);
     float spec = pow(clamp(dot(N,H),0.,1.),mix(850.,240.,breeze));
     vec3 outgoingLight = mix(body,mirrorLight,F)*mix(.54,1.,shelter);
+    outgoingLight += vec3(.47,.59,.67)*splash.z;
     outgoingLight += 4.2*spec*sunColor*light*(.18+.82*shelter);
     float band = abs(contact-.08-.12*cap.x-.05*sin(time*1.3+q.x*.7+q.y*.9));
     float foam = (1.-smoothstep(.02,.13+.05*storm,band))*smoothstep(.47,.74,film+.3*chop.y);

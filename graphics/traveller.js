@@ -1,17 +1,8 @@
 import { actionMenu } from './menu.js';
 import * as T from 'three';
 
-// Walkable centres leave room for shoulders beside counters, moorings and walls.
-export function open(x, z) {
-  if (z < -44.9 || z > 26) return false;
-  if (Math.abs(x) <= 1.55 - 0.63 * T.MathUtils.smoothstep(-z, 38, 41)) return true;
-  if (x < 0) return false;
-  if (z >= -26.45 && z <= -21.35) return x <= 17.55;
-  if (z >= 18.09 && (Math.abs(x - 2.65) < 0.62 || Math.abs(x - 17.85) < 0.62)) return false;
-  if (x > 5.86 && x < 10) return z >= 17.08 && z <= 18.78;
-  if (z >= 16.95 && z <= 18.95) return x <= 19.15;
-  return x >= 17.15 && x <= 19.15 && z >= 15.4 && z <= 20.5;
-}
+import { open } from './terrain.js';
+export { open };
 
 export async function traveller(m, cast, cam, contacts) {
   const p = m.root.position;
@@ -20,8 +11,10 @@ export async function traveller(m, cast, cam, contacts) {
   m.root.name = 'Traveller';
   m.root.rotation.y = Math.PI - 0.49;
   const point = new T.Vector3();
-  let gait = 0,
+  let gait = m.motion.period * 0.25,
+    rest = 1,
     blend = 0,
+    settle = 0,
     speed = 0,
     turn = 0,
     pace = 0,
@@ -45,7 +38,9 @@ export async function traveller(m, cast, cam, contacts) {
     const ix = Math.floor((x + 8) * 10),
       iz = Math.floor((z + 50) * 10),
       iy = Math.floor((y - 1) * 10);
-    return iy >= 36 || voxels[iy * 256000 + iz * 320 + ix];
+    return (
+      ix < 0 || ix >= 320 || iz < 0 || iz >= 800 || iy >= 36 || voxels[iy * 256000 + iz * 320 + ix]
+    );
   }
   function step(dt, time, dx, dz) {
     const x0 = p.x,
@@ -85,6 +80,9 @@ export async function traveller(m, cast, cam, contacts) {
         p.z = z0;
       }
     }
+    // Raised stone curb inside the two stable openings.
+    const stable = (p.x > 0 && p.z >= 19.5 && p.z < 20.8) || (p.x < 0 && p.z >= 22 && p.z < 23.5);
+    p.y = stable ? 0.105 * T.MathUtils.smoothstep(Math.abs(p.x), 1.75, 2.02) : 0;
     const distance = Math.hypot(p.x - x0, p.z - z0);
     let steering = 0;
     if (distance > 0.0001) {
@@ -96,11 +94,20 @@ export async function traveller(m, cast, cam, contacts) {
     const velocity = distance / Math.max(dt, 0.001);
     turn = T.MathUtils.damp(turn, steering, 14, dt);
     pace = T.MathUtils.damp(pace, T.MathUtils.smoothstep(velocity, 1.57, 2.12), 8, dt);
-    const stride = m.motion.stride * (1 + 0.12 * pace - 0.16 * Math.abs(turn));
+    // Set the player's cadence from leg scale. The resident profile was
+    // authored for a much slower job route (it produced 198 steps/min here).
+    const stride = m.person.height * (0.89 + 0.16 * pace) * (1 - 0.18 * Math.abs(turn));
+    if (rest > 0.35) gait = m.motion.period * 0.25;
+    rest = distance > 0.0001 ? 0 : rest + dt;
     gait += (distance * m.motion.period) / (stride * m.root.scale.z);
     blend = T.MathUtils.damp(blend, Math.min(1, velocity / 1.08), velocity > 0 ? 21 : 13, dt);
+    if (!rest) settle = blend;
+    m.actor.userData.heading = m.root.rotation.y;
+    m.actor.userData.locomotion = blend;
     m.update(gait, 'walk', true, undefined, {
       strideWeight: blend,
+      settle,
+      rest,
       time,
       gait,
       stride,
@@ -127,7 +134,7 @@ export async function traveller(m, cast, cam, contacts) {
     for (const { b, mark } of contacts) {
       mark.visible = m.root.visible;
       b.getWorldPosition(point);
-      mark.position.set(point.x, 0.009, point.z);
+      mark.position.set(point.x, p.y + 0.009, point.z);
     }
   }
   step.blocked = blocked;

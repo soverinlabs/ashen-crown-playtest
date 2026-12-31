@@ -17,6 +17,34 @@ function map(ctx) {
   texture.colorSpace = T.SRGBColorSpace;
   return texture;
 }
+// A separate silhouette for fir stands. Each tier has a dark underside,
+// finer branch tips and needles lit from the same side as the baked crowns.
+function fir() {
+  const ctx = canvas(384);
+  const rand = randomStream(8355);
+  ctx.fillStyle = '#382b25';
+  ctx.fillRect(188, 135, 7, 249);
+  for (let i = 32; i >= 0; i--) {
+    const y = 8 + i * 9.4,
+      stem = 192 + 4 * sin(i * 0.42);
+    for (const side of [-1, 1]) {
+      const radius = (11 + i * 3.8) * (0.49 + rand() * 0.58);
+      for (let j = 0; j < 36; j++) {
+        const f = j / 36;
+        const x = stem + f * radius * side;
+        const tip = y + (0.52 - f * 0.3) * radius * f;
+        const lit = 64 + 102 * f + 57 * rand() - 27 * side;
+        ctx.strokeStyle = 'rgb(' + lit + ',' + lit + ',' + lit * 0.89 + ')';
+        ctx.lineWidth = 1 + rand() * 3.6;
+        ctx.beginPath();
+        ctx.moveTo(x, tip + rand() * 6);
+        ctx.lineTo(x + side * (1 + rand() * 10), tip + (0.45 - rand()) * (22 + i * 0.57));
+        ctx.stroke();
+      }
+    }
+  }
+  return map(ctx);
+}
 // botany.py bakes the distant crowns and individual near twigs with fixed seeds.
 export function grove({ quad, bar, box, finish, flat, wood, stone, roof }) {
   const loader = new T.TextureLoader();
@@ -26,10 +54,10 @@ export function grove({ quad, bar, box, finish, flat, wood, stone, roof }) {
     texture.anisotropy = 4;
     return texture;
   }
-  const crowns = [0, 1, 2].map(
+  const crowns = [0, 1, 2, 3].map(
     (i) =>
       new T.MeshBasicMaterial({
-        map: tile('ridge' + i),
+        map: i === 3 ? fir() : tile('ridge' + i),
         alphaTest: 0.3,
         alphaToCoverage: true,
         side: T.DoubleSide,
@@ -46,6 +74,15 @@ export function grove({ quad, bar, box, finish, flat, wood, stone, roof }) {
   for (const canopy of crowns) {
     canopy.onBeforeCompile = (shader) => {
       shader.uniforms.groveTime = time;
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <fog_fragment>',
+        `
+        #ifdef FOG_EXP2
+          float distanceFog = fogDensity * vFogDepth * mix(.64,1.,smoothstep(.006,.019,fogDensity));
+          gl_FragColor.rgb = mix(fogColor,gl_FragColor.rgb,exp(-distanceFog*distanceFog));
+        #endif
+        `,
+      );
       shader.vertexShader =
         'uniform float groveTime;\n' +
         shader.vertexShader
@@ -61,7 +98,7 @@ export function grove({ quad, bar, box, finish, flat, wood, stone, roof }) {
             '#include <color_vertex>',
             `
           #include <color_vertex>
-          vColor.rgb *= mix(vec3(.25,.32,.36),vec3(1.26,1.16,.99),uv.y);
+          vColor.rgb *= mix(vec3(.18,.23,.30),vec3(1.54,1.26,1.02),uv.y);
         `,
           );
     };
@@ -72,7 +109,9 @@ export function grove({ quad, bar, box, finish, flat, wood, stone, roof }) {
     const density = 0.5 + 0.26 * sin(0.49 * x + 0.22 * z) + 0.24 * sin(0.55 * z - 0.33 * x);
     const habit = sin(3.56 * x + z * 2.47);
     h *= 0.55 + density * 0.73 + 0.13 * habit;
-    const w = h * (0.355 + rand() * 0.27 - 0.069 * habit),
+    const pine = y > 0.8 && sin(x * 0.31 - z * 0.23) + 0.64 * habit > 0.6;
+    if (pine) h *= 1.3;
+    const w = h * (pine ? 0.72 : 1) * (0.355 + rand() * 0.27 - 0.069 * habit),
       length = Math.hypot(x, z),
       ax = (-z * w) / length,
       az = (x * w) / length;
@@ -89,10 +128,11 @@ export function grove({ quad, bar, box, finish, flat, wood, stone, roof }) {
       0.96 * T.MathUtils.smoothstep(autumn + 0.25 * hue, 0.43, 1.18),
     );
     tint.multiplyScalar((0.53 + density * 0.54) * (0.6 + 0.4 * T.MathUtils.smoothstep(y, -1, 4)));
+    if (pine) tint.set(hue > 0.3 ? 0x446240 : 0x284337);
     const species = Math.floor(rand() * 3);
     const lean = 0.22 * hue;
     quad(
-      crowns[species],
+      crowns[pine ? 3 : species],
       tint,
       [x + ax, y - 0.58, z + az],
       [x - ax, y - 0.58, z - az],

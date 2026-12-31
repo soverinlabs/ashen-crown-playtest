@@ -1,3 +1,4 @@
+import { sites } from './sites.js';
 import { handoff } from './handoff.js';
 import { tide } from './tide.js';
 import { harbourShadows } from './shadows.js';
@@ -192,7 +193,7 @@ const pad = new T.Mesh(
 );
 pad.rotation.x = -Math.PI / 2;
 const herd = await horses(scene, pad);
-shadeStreet(scene, baked, mats.street);
+
 // Match the fountain plinth and the three stone feet under the orchard bench.
 function groundContact(x, z, width, depth) {
   const mark = pad.clone();
@@ -230,12 +231,14 @@ await Promise.all(
     document.querySelector('progress').value = cast.length;
   }),
 );
+shadeStreet(scene, baked, mats.street, moisture);
 const touch = matchMedia('(pointer:coarse)').matches;
 const talk = exchange(player, cam, follow.blocked);
 const transfer = handoff(cam, scene, player);
 const seed = params.has('seed')
   ? Number(params.get('seed')) >>> 0
   : crypto.getRandomValues(new Uint32Array(1))[0];
+const site = sites(scene, player, touch, wave);
 const visit = visits(player.root, cast, herd, touch, talk, transfer, seed);
 const path = new T.CatmullRomCurve3(
   [
@@ -305,6 +308,7 @@ function draw(t, manual = false) {
     }
   }
   visit(t, dir, conditions);
+  site.frame(t, dir, visit.paused() || talk.active);
   if (picture) picture.draw(scene, cam, sun, t);
   else r.render(scene, cam);
   talk.restore();
@@ -407,10 +411,16 @@ function loop(now) {
     c = Math.cos(cam.rotation.y),
     s = Math.sin(cam.rotation.y);
   const step = (dt * (keys.has('ShiftLeft') ? 2.22 : 1.47)) / Math.max(1, Math.hypot(dx, dz));
-  follow(dt, time, step * (dx * c + dz * s), step * (dz * c - dx * s));
+  const approach = talk.approach(dt, dx || dz) ?? site.approach(dt, dx || dz);
+  follow(
+    dt,
+    time,
+    approach?.x ?? step * (dx * c + dz * s),
+    approach?.z ?? step * (dz * c - dx * s),
+  );
   draw((time += dt), true);
   requestAnimationFrame(loop);
 }
 if (import.meta.env.DEV && params.has('capture'))
-  Object.assign(window, { draw, cam, scene, r, cast, follow, player, ready: true });
+  Object.assign(window, { draw, cam, scene, r, cast, follow, player, site, ready: true });
 else requestAnimationFrame(loop);

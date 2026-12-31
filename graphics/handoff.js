@@ -1,12 +1,13 @@
 import * as T from 'three';
 
 // The market bakes all its stock into one mesh. Keep the moving piece separate.
-function goods(item) {
+export function goods(item) {
   const model = new T.Group();
   function part(geometry, color, x = 0, y = 0) {
     const mesh = new T.Mesh(geometry, new T.MeshStandardMaterial({ color, roughness: 0.65 }));
     mesh.position.set(x, y, 0);
     model.add(mesh);
+    return mesh;
   }
   const oval = (x, y, z) => new T.SphereGeometry(1, 32, 20).scale(x, y, z);
   if (item === 'an apple') {
@@ -56,7 +57,7 @@ function goods(item) {
       0,
       jug ? 0.445 : 0.24,
     );
-    if (oats) part(oval(0.34, 0.13, 0.34), 0xecbd67, 0, 0.2);
+    if (oats) part(oval(0.34, 0.13, 0.34), 0xecbd67, 0, 0.2).name = 'grain';
     else
       part(
         new T.TorusGeometry(0.17, 0.041, 8, 24).scale(0.83, 1.2, 1),
@@ -66,6 +67,14 @@ function goods(item) {
       );
   }
   return model;
+}
+
+export function disposeGoods(model) {
+  model.removeFromParent();
+  for (const mesh of model.children) {
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+  }
 }
 
 export function handoff(cam, scene, player) {
@@ -101,13 +110,11 @@ export function handoff(cam, scene, player) {
       if (inputs.signal.aborted) return;
       inputs.abort();
       ui.remove();
-      scene.remove(model);
-      for (const mesh of model.children) {
-        mesh.geometry.dispose();
-        mesh.material.dispose();
-      }
       current = null;
-      if (ok) confirm();
+      if (ok) {
+        model.visible = false;
+        confirm(model);
+      } else disposeGoods(model);
     }
     function cancel() {
       finish(false);

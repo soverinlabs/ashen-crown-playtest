@@ -30,18 +30,35 @@ export async function daylight(loader, gl) {
   return { sky, pavement, relief };
 }
 
-export function shadeStreet(scene, baked, road) {
+export function shadeStreet(scene, baked, road, moisture) {
   const seen = new Set();
   scene.traverse((mesh) => {
     const mat = mesh.material;
     if (!mat?.isMeshStandardMaterial || seen.has(mat) || mat.transparent) return;
     seen.add(mat);
+    const cloth = mesh.isSkinnedMesh && mat.roughness >= 0.5;
     const prior = mat.onBeforeCompile;
     const key = mat.customProgramCacheKey();
-    mat.customProgramCacheKey = () => key + (mat === road ? '/road' : '/sky');
+    mat.customProgramCacheKey = () =>
+      key + (cloth ? '/rain' : '') + (mat === road ? '/road' : '/sky');
     mat.onBeforeCompile = function (shader, renderer) {
       prior.call(this, shader, renderer);
       const floor = mat === road;
+      if (cloth) {
+        shader.uniforms.soak = moisture;
+        shader.fragmentShader =
+          'uniform float soak;\n' +
+          shader.fragmentShader.replace(
+            '#include <lights_physical_fragment>',
+            `// Upturned fibres catch rain first. Hems also pick up road spray.
+          vec3 worldN = (vec4(normal,0.) * viewMatrix).xyz;
+          float h = cameraPosition.y - (vec4(vViewPosition,0.) * viewMatrix).y;
+          float wet = soak * (.34 + .42 * max(worldN.y,0.) + .22 * (1.-smoothstep(.1,.55,h)));
+          diffuseColor.rgb *= 1.-.31*wet;
+          roughnessFactor = mix(roughnessFactor, min(.38,roughnessFactor),wet);
+          #include <lights_physical_fragment>`,
+          );
+      }
       shader.uniforms.daylightGrid = { value: floor ? baked.pavement : baked.sky };
       shader.fragmentShader =
         (floor ? 'uniform sampler2D daylightGrid;\n' : 'uniform highp sampler3D daylightGrid;\n') +

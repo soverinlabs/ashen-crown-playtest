@@ -39,7 +39,7 @@ export function cloth(actor, name) {
     heading = 0,
     trail = 0,
     rate = 0;
-  return (t, yaw, seated = 0, crouch = 0) => {
+  return (t, yaw, seated = 0, crouch = 0, bench = 0) => {
     local.copy(j.Hips.matrixWorld).invert().premultiply(hips);
     for (const chain of legs)
       for (const n of chain) n.p.setFromMatrixPosition(n.bone.matrixWorld).applyMatrix4(local);
@@ -57,6 +57,8 @@ export function cloth(actor, name) {
         MathUtils.smoothstep(crouch, 0, 0.05),
         MathUtils.smoothstep(Math.abs(legs[0][2].p.x - legs[1][2].p.x), 0.24, 0.275),
       );
+    yaw += actor.userData.heading ?? 0;
+    const walking = actor.userData.locomotion ?? 0;
     const dt = t - prev;
     if (dt <= 0 || dt > 0.12) {
       speed = swing = rate = 0;
@@ -68,7 +70,9 @@ export function cloth(actor, name) {
         rate += ((lead - trail) * (short ? 170 : 95) - rate * (short ? 20 : 13)) * step;
         trail += rate * step;
       }
-      speed += (-90 * swing - 11 * speed) * dt - 2.5 * (yaw - heading);
+      speed +=
+        (-90 * swing - 11 * speed) * dt -
+        2.5 * Math.atan2(Math.sin(yaw - heading), Math.cos(yaw - heading));
       swing = MathUtils.clamp(swing + speed * dt, -0.26, 0.26);
     }
     prev = t;
@@ -80,9 +84,12 @@ export function cloth(actor, name) {
           back = 0;
         for (const [a, b, c] of legs) {
           const across = clamp(1 - Math.max(0, Math.abs(x - b.p.x) - 0.06) / 0.26);
+          // A rising heel disappears under the hem. Keep the drape near
+          // the knee rather than pulling the whole panel back onto the boot.
+          const heel = blend(c.p.y, Math.min(c.p.y, 0.09), walking);
           const depth =
             blend(b.p.z, a.p.z, MathUtils.smoothstep(y, b.p.y, a.p.y)) +
-            blend(0, c.p.z - b.p.z, MathUtils.smoothstep(-y, -b.p.y, -c.p.y));
+            blend(0, c.p.z - b.p.z, MathUtils.smoothstep(-y, -b.p.y, -heel));
           const offset = depth - 0.04;
           front = Math.max(
             front,
@@ -115,6 +122,15 @@ export function cloth(actor, name) {
               (0.002 + 0.002 * Math.min(3, Math.abs(rate))) *
               Math.sin(4 * t + 15 * x + 6 * y),
         );
+        if (walking && !short) {
+          const hem = walking * loose ** 2;
+          const pleat = Math.sin(50 * x + 6 * y + 3 * trail);
+          // Hold the side seam clear when a boot swings out under the knee.
+          const forward = MathUtils.smoothstep(dz, 0.02, 0.21);
+          v.x += hem * forward * x * 0.17;
+          v.z += hem * (0.009 * pleat + (w - 0.55) * 0.055 + 0.043 * forward - 0.12 * dz);
+          v.y += hem * (0.005 * pleat - 0.68 * lift);
+        }
         if (wide) {
           const side = Math.sign(x);
           const [, knee, foot] = legs[side * legs[0][0].p.x > 0 ? 0 : 1];
@@ -140,6 +156,11 @@ export function cloth(actor, name) {
           v.x *= 1 + 0.32 * fold;
           v.z += 0.032 * fold;
           v.y += 0.035 * fold;
+        }
+        if (bench) {
+          // Draw the hanging rear panel forward over the seat lip.
+          const fold = MathUtils.smoothstep(0.788 - v.y, 0, 0.158);
+          v.z = blend(v.z, Math.max(v.z, 0.215 + 0.012 * Math.cos(x * 25)), bench * fold);
         }
         if (seated) {
           // Gather the back on the bench and take the front over the driver's knees.
