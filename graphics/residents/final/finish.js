@@ -245,7 +245,13 @@ function fitCollar(actor) {
       y = p.getY(i),
       z = p.getZ(i);
     const neck = (1 - smooth(Math.abs(x), 0.115, 0.205)) * (1 - smooth(eye - y, 0.18, 0.26));
-    if (neck > 0) p.setXYZ(i, x * (1 - 0.47 * neck), y + 0.012 * neck, z * (1 - 0.15 * neck));
+    // The back already follows the shoulder blades. Pulling it forward
+    // with the chest put the tunic inside the skin during the guard's stride.
+    if (neck > 0) {
+      const back = smooth(-z, 0.004, 0.033);
+      const depth = z * (1 - 0.15 * neck * (1 - back)) - 0.006 * neck * back;
+      p.setXYZ(i, x * (1 - 0.47 * neck), y + 0.012 * neck, depth);
+    }
   }
 }
 

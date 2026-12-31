@@ -389,7 +389,17 @@ export function market(scene, materials, cargo) {
         const X = x + R * cos(a),
           Y = y + 0.158 + j * 0.052 + 0.013 * rand(),
           Z = z + R * sin(a);
-        ellipse(X, Y, Z, 0.046, 0.047, 0.046, palette[i % 3]);
+        const rFruit = 0.044 + 0.003 * sin(a * 3 + j + x);
+        ellipse(
+          X,
+          Y,
+          Z,
+          rFruit,
+          rFruit * (kind === 3 ? 1.22 : 1.03 + 0.1 * cos(i + x)),
+          0.045,
+          palette[i % 3],
+          0.23 * sin(i * 3 + x),
+        );
         if (j) bar(V(X, Y + 0.037, Z), V(X + 0.007, Y + 0.064, Z), 0.003, 0x573f23, 4);
       }
   }

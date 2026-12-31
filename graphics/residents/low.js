@@ -73,8 +73,10 @@ export async function compact(actor) {
           tex.transformUv(uv.fromBufferAttribute(a.uv, i));
           const p =
             4 *
-            (Math.min(127, Math.floor(uv.x * 128)) + 128 * Math.min(127, Math.floor(uv.y * 128)));
-          if (img[p + 3] > 10)
+            (T.MathUtils.clamp(Math.floor(uv.x * 128), 0, 127) +
+              128 * T.MathUtils.clamp(Math.floor(uv.y * 128), 0, 127));
+          if (img[p + 3] <= 10) c.setHex(0x513c30);
+          else
             c.setRGB(img[p] / 255, img[p + 1] / 255, img[p + 2] / 255, T.SRGBColorSpace).multiply(
               m.material.color,
             );

@@ -272,9 +272,13 @@ export async function createMotion(actor, name = 'Iria', resident) {
     const distance = stride * travel;
     return { demo, loop, load, end, phase, travel, distance, gait };
   }
-  function pose(t, mode = 'idle', floor) {
-    const { demo, loop, load, end, phase, travel, distance, gait } = timing(t, mode);
-    const walking = demo ? smooth(0, 0.53, phase) * smooth(end, end - 0.53, phase) : +loop;
+  function pose(t, mode = 'idle', floor, route) {
+    const { demo, loop, load, end, phase, travel, distance, gait } = timing(route?.gait ?? t, mode);
+    const walking = demo
+      ? smooth(0, 0.53, phase) * smooth(end, end - 0.53, phase)
+      : loop
+        ? (route?.strideWeight ?? 1)
+        : 0;
     const turn = demo && !load ? clamp((t - 6.3) / 1.7) : mode === 'turn' ? clamp(t / 2) : 0;
     const turnWeight = smooth(0, 0.2, turn);
     const yaw = PI * 0.5 * smooth(0.08, 0.86, turn);
@@ -282,8 +286,16 @@ export async function createMotion(actor, name = 'Iria', resident) {
     const cargoYaw = (smooth(0.07, 0.92, pivotTime) - 1) * PI * 0.5;
     const cargoRotation = rot(Y, cargoYaw);
     const look = sin(smooth(0.04, 0.85, turn) * PI);
-    const grip = load ? (demo ? smooth(0.045, 0.51, t) * smooth(7.955, 7.49, t) : 1) : 0;
-    const lift = load ? (demo ? smooth(0.55, 1.1, t) * smooth(7.45, 6.9, t) : 1) : 0;
+    const grip = load
+      ? demo
+        ? smooth(0.045, 0.51, t) * smooth(7.955, 7.49, t)
+        : (route?.grip ?? 1)
+      : 0;
+    const lift = load
+      ? demo
+        ? smooth(0.55, 1.1, t) * smooth(7.45, 6.9, t)
+        : (route?.lift ?? 1)
+      : 0;
     const crouch = grip * (1 - lift);
     const startHeight = floor && demo && load ? floor(-0.56, -distance) : 0;
     const endHeight = floor && demo && load ? floor(-0.56, 3.6 - distance) : 0;
@@ -416,6 +428,13 @@ export async function createMotion(actor, name = 'Iria', resident) {
         const clearance = smooth(0.11, 0.46, swing) * smooth(0.9, 0.46, swing);
         z += rollZ;
         h = 0.049 * heel + rollY + power * (0.048 * clearance + 0.01 * reach * reach);
+      }
+      // End the stride in a planted stance while the breathing and eye clocks keep running.
+      if (loop && walking < 1) {
+        lateral = spread + (lateral - spread) * walking;
+        h *= walking;
+        pitch *= walking;
+        z *= walking;
       }
       const pos = V(s * lateral, P[foot].y - bottom + h, P[foot].z + z).applyQuaternion(pivot);
       const orientation = pivot.multiply(rot(Y, 0.078 * s)).multiply(rot(X, pitch));

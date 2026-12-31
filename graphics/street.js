@@ -1,9 +1,10 @@
 import * as T from 'three';
-export function wear(scene, material, relief) {
+export function wear(scene, material, relief, moisture) {
   let seed = 74531;
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   // Patches of old mud and wet tracks remain anchored to the same stones.
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.moisture = moisture;
     shader.uniforms.cobbleHeight = { value: relief };
     shader.vertexShader =
       'varying vec2 lane;\n' +
@@ -13,6 +14,7 @@ export function wear(scene, material, relief) {
       );
     shader.fragmentShader =
       `
+ uniform float moisture;
  uniform sampler2D cobbleHeight;
  varying vec2 lane;
  float h(vec2 p){vec3 x=fract(p.xyx*.1031);x+=dot(x,x.yzx+33.33);return fract((x.x+x.y)*x.z);}
@@ -51,11 +53,13 @@ export function wear(scene, material, relief) {
           '#include <color_fragment>',
           `#include <color_fragment>
  float grit=n(lane*.67)*.52+n(lane*3.)*.3+n(lane*15.)*.18;
+ float gritWeight=1.-smoothstep(.003,.011,length(fwidth(lane)));
+ diffuseColor.rgb*=1.+(n(lane*114.)-.5)*gritWeight*.29;
  float offset=.2*sin(lane.y*.51)+.32*sin(lane.y*.19);
  float track=1.-smoothstep(.03,.26,abs(abs(lane.x-offset)-.77));
- float bank=smoothstep(2.6,5.,abs(lane.x)+grit*1.2);
- float pool=smoothstep(.64,.75,grit+track*.09+bank*.08-crown*.095);
- float wet=smoothstep(.33,.7,grit+track*.15+bank*.09);
+ float bank=smoothstep(2.6,5.,(lane.x>0.?min(abs(lane.x),abs(lane.y+23.8)):abs(lane.x))+grit*1.2);
+ float pool=smoothstep(.64,.75,grit+moisture*.135+track*.09+bank*.08-crown*.095);
+ float wet=smoothstep(.33,.7,grit+moisture*.15+track*.15+bank*.09);
  diffuseColor.rgb*=mix(vec3(.30,.245,.19),vec3(.83,.86,.89),smoothstep(.09,.44,crown));
  diffuseColor.rgb*=mix(vec3(1.),vec3(.50,.57,.64),pool);
  diffuseColor.rgb*=mix(vec3(.77,.78,.76),vec3(.26,.25,.207),wet);
@@ -89,6 +93,7 @@ export function wear(scene, material, relief) {
     const sign = rand() < 0.5 ? -1 : 1,
       z = 14 - 46 * rand(),
       x = sign * (3.5 + rand() * 1.38);
+    if (sign === 1 && Math.abs(z + 23.8) < 3.9) continue;
     if (sign === 1 && z > -11 && rand() < 0.8) continue;
     for (let k = 0; k < 16; k++)
       leaf(
@@ -167,7 +172,7 @@ export function wear(scene, material, relief) {
     shadows.setMatrixAt(count++, new T.Matrix4().makeScale(w, 1, d).setPosition(x, 0.005, z));
   for (let i = -32; i < 15; i += 2.6) {
     add(-4.95, i, 4.25, 7);
-    if (i < -11) add(5, i, 4.25, 7);
+    if (i < -11 && Math.abs(i + 23.8) >= 4) add(5, i, 4.25, 7);
   }
   for (const z of [5.2, -1.65, -7.2, -12.45, -17.8]) add(z === -17.8 ? 3.52 : -3.52, z, 3.7, 6);
   add(3.46, 3, 1.4, 1.2);

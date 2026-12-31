@@ -15,12 +15,13 @@ export async function daylight(loader, gl) {
   ctx.drawImage(volume.image, 0, 0);
   const rgba = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
   const step = gl.getParameter(gl.MAX_3D_TEXTURE_SIZE) < 432 ? 2 : 1;
-  const data = new Uint8Array((96 * 64 * 432) / step);
+  const width = canvas.width / 8;
+  const data = new Uint8Array((width * 64 * 432) / step);
   if (rgba.length !== data.length * 4 * step) throw Error('Invalid daylight grid');
   for (let i = 0; i < data.length; i++)
-    data[i] = rgba[4 * (i + (step - 1) * Math.floor(i / 6144) * 6144)];
+    data[i] = rgba[4 * (i + (step - 1) * Math.floor(i / (width * 64)) * (width * 64))];
   volume.dispose();
-  const sky = new T.Data3DTexture(data, 96, 64, 432 / step);
+  const sky = new T.Data3DTexture(data, width, 64, 432 / step);
   sky.format = T.RedFormat;
   sky.minFilter = sky.magFilter = T.LinearFilter;
   sky.needsUpdate = true;
@@ -50,7 +51,7 @@ export function shadeStreet(scene, baked, road) {
           #include <aomap_fragment>
           vec3 site = cameraPosition - (vec4(vViewPosition,0.) * viewMatrix).xyz;
           vec3 offsetSite = site + (vec4(geometryNormal,0.) * viewMatrix).xyz * .17;
-          vec3 region = (offsetSite + vec3(9.6,0.,53.2))/vec3(19.2,12.8,86.4);
+          vec3 region = (offsetSite + vec3(9.6,0.,53.2))/vec3(${baked.sky.image.width * 0.2},12.8,86.4);
           float outside = smoothstep(.44,.5,max(abs(region.x-.5),abs(region.z-.5)));
           float skyShare = mix(${floor ? 'texture2D(daylightGrid,region.xz).r' : 'texture(daylightGrid,region).r'},1.,outside);
           // Preserve reflected warmth within sheltered recesses.

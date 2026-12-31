@@ -114,7 +114,7 @@ export function weather(surfaces, street) {
     `,
       );
   };
-  for (const material of [surfaces.plaster, surfaces.stone, surfaces.wood]) {
+  for (const material of [surfaces.plaster, surfaces.stone, surfaces.wood, surfaces.roof]) {
     material.onBeforeCompile = (shader) => {
       shader.uniforms.patina = { value: patina };
       shader.vertexShader =
@@ -192,4 +192,65 @@ export function streetReflection(buildings) {
   street.generateMipmaps = true;
   street.needsUpdate = true;
   return street;
+}
+
+// One textile batch per block. The U intervals distinguish top-pinned banners,
+// side-pinned pennants stretched awnings and washing without an extra vertex attribute.
+export function courtCloth(clock) {
+  const mat = new T.MeshStandardMaterial({
+    roughness: 0.96,
+    vertexColors: true,
+    side: T.DoubleSide,
+  });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.windClock = clock;
+    shader.vertexShader =
+      'varying vec2 textile;uniform float windClock;\n' +
+      shader.vertexShader
+        .replace(
+          '#include <beginnormal_vertex>',
+          `
+      #include <beginnormal_vertex>
+      textile=uv;
+      float sail=step(1.5,uv.x)*(1.-step(3.5,uv.x));
+      float freeEnd=mix(1.-uv.y,uv.x-2.,sail);
+      float beat=windClock*(2.1+sail*2.)-6.*freeEnd+position.x*.71;
+      float wave=sin(beat)+.22*sin(beat*2.4+position.y);
+      float washing=step(5.5,uv.x);
+      float drape=(1.-step(3.5,uv.x)+washing)*freeEnd*(.075+.132*sail);
+      float slope=-6.*(cos(beat)+.528*cos(2.4*beat+position.y))*drape;
+      objectNormal=normalize(objectNormal+vec3(-slope*sail*.62,slope*(1.-sail)*.24,0.));
+    `,
+        )
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed.xz+=vec2(washing,1.-washing)*drape*wave;');
+    shader.fragmentShader =
+      'varying vec2 textile;\n' +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `
+      #include <color_fragment>
+      vec2 stitch=vec2(mod(textile.x,2.),textile.y);
+      vec2 extent=mix(vec2(1.24,4.24),vec2(1.6,.75),step(1.5,textile.x));
+      vec2 border=min(stitch,1.-stitch)*extent;
+      float edge=min(border.x,border.y);
+      vec2 motif=(stitch-vec2(.5,.57))*extent;
+      float radius=length(motif);
+      float waveWidth=max(.004,fwidth(radius));
+      float rays=cos(16.*atan(motif.y,motif.x+.0001));
+      float raysRadius=.297+.076*rays;
+      float star=1.-smoothstep(raysRadius-waveWidth,raysRadius+waveWidth,radius);
+      float trim=1.-smoothstep(.011,.018+waveWidth, min(abs(edge-.051),abs(edge-.1)));
+      float thread=sin(stitch.x*366.)*sin(stitch.y*654.);
+      float visibleThread=1.-smoothstep(.002,.01,length(fwidth(stitch)));
+      vec3 gold=vec3(.84,.48,.128)*(.94+.06*rays);
+      if(textile.x<3.5) {
+        diffuseColor.rgb=mix(diffuseColor.rgb,gold,max(trim,star)*.88);
+      }else{
+        diffuseColor.rgb*=1.-.28*(1.-smoothstep(0.,.025,border.x));
+      }
+      diffuseColor.rgb*=.96+.19*thread*visibleThread;
+    `,
+      );
+  };
+  return mat;
 }

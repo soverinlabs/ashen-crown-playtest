@@ -4,14 +4,18 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 // Arabian Horse, Grab3D, CC0. Reuse the existing local campaign asset.
 let mare;
-async function stable(station, job, id) {
+export function horseModel() {
   mare ??= new GLTFLoader().loadAsync('/ride/mare.glb');
-  const { scene, animations } = await mare;
+  return mare;
+}
+async function stable(station, job, id) {
+  const { scene, animations } = await horseModel();
   const horse = clone(scene);
   horse.traverse((m) => {
     if (!m.isMesh) return;
     m.castShadow = m.receiveShadow = true;
     m.frustumCulled = false;
+    m.material = m.material.clone();
     m.material.metalness = 0;
     m.material.roughness = 0.92;
     m.material.normalScale?.setScalar(0.36);
@@ -219,7 +223,7 @@ export async function createWork(actor, id, base, job) {
   const tmpScale = V(),
     wheels = station.children.filter((o) => o.name === 'Work wheel');
   let settled = false;
-  function work(t, weight, distance = 0, yaw = 0, drive = 0, speed = 0) {
+  function work(t, weight, distance = 0, yaw = 0, drive = 0, speed = 0, check = 0) {
     if (horse) {
       const local = drive / station.getWorldScale(tmpScale).z;
       horse(t, local, speed);
@@ -228,6 +232,24 @@ export async function createWork(actor, id, base, job) {
     carry.rotation.y = yaw;
     station.visible = carry.visible = true;
     const w = T.MathUtils.clamp(weight, 0, 1);
+    if (check > 0) {
+      // A distant trader may have skipped the frames when they released the tool.
+      if (!settled) {
+        act(5, 0, 0);
+        settled = true;
+      }
+      refresh();
+      lower(0.049 * check, 0.035 * check, check);
+      for (const b of [bones.Spine, bones.Spine1, bones.Spine2, bones.Head])
+        rotate(
+          b,
+          Q()
+            .setFromAxisAngle(X, (b === bones.Head ? 0.25 : 0.085) * check)
+            .multiply(orientation(b)),
+        );
+      reach(limbs[1], [-0.14, 1.06, job === 9 || job === 19 ? 0.38 : 0.45, -0.62, 0, 0.28], check);
+      return;
+    }
     if (w === 0 && settled && carry.children.length === 0) return;
     settled = w === 0;
     refresh();

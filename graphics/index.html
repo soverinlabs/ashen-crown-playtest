@@ -65,6 +65,31 @@
       a {
         color: inherit;
       }
+      #action,
+      #reply {
+        position: fixed;
+        z-index: 1;
+        left: 50%;
+        transform: translateX(-50%);
+        bottom: 12%;
+        margin: 0;
+        max-width: 90vw;
+        width: max-content;
+        padding: 0.74em 1.15em;
+        font: 17px Georgia;
+        border: 1px solid #9a7646;
+        color: #30210f;
+        background: linear-gradient(100deg, #dfbe89, #f8e3b8 48%, #e1c293);
+        box-shadow: 0 3px 14px #10090166;
+        text-align: center;
+      }
+      #action {
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      #reply {
+        pointer-events: none;
+      }
     </style>
   </head>
   <body>
@@ -75,6 +100,8 @@
       <p id="status">Opening the harbour…</p>
       <p><a href="/graphics-art/credits.txt" target="_blank" rel="noopener">Credits</a></p>
     </div>
+    <button id="action" hidden></button>
+    <p id="reply" role="status" hidden></p>
     <p id="hint" hidden></p>
     <script type="module">
       import('./quay.js').catch((error) => {

@@ -1,3 +1,8 @@
+import { traveller } from './traveller.js';
+import { weather } from './weather.js';
+import { visits } from './visits.js';
+import { horses } from './horses.js';
+import { Picture } from './picture.js';
 import { loadCargo } from './cargo.js';
 import { positions, place } from './life.js';
 import * as T from 'three';
@@ -19,9 +24,11 @@ r.shadowMap.enabled = true;
 r.shadowMap.type = T.PCFShadowMap;
 r.toneMapping = T.AgXToneMapping;
 r.toneMappingExposure = 1.22;
+const picture = r.extensions.has('EXT_color_buffer_float') ? new Picture(r) : null;
 function resize() {
   r.setPixelRatio(Math.min(1, Math.sqrt(2073600 / (innerWidth * innerHeight))));
   r.setSize(innerWidth, innerHeight, false);
+  picture?.resize(r.domElement.width, r.domElement.height);
 }
 resize();
 document.body.appendChild(r.domElement);
@@ -29,15 +36,15 @@ const scene = new T.Scene(),
   cam = new T.PerspectiveCamera(53, innerWidth / innerHeight, 0.045, 360);
 const skyLoader = new HDRLoader();
 scene.fog = new T.FogExp2(0xcbd4d9, 0.012);
-const sun = new T.DirectionalLight(0xffe6c2, 4.45);
-sun.position.set(21, 34, -42);
+const sun = new T.DirectionalLight(0xffdbab, 5.95);
+sun.position.set(18, 23, -54);
 sun.target.position.set(0, 0, -10);
 scene.add(sun, sun.target, new T.HemisphereLight(0xc4dcff, 0xffc79b, 0.42));
 sun.castShadow = true;
-sun.shadow.mapSize.setScalar(2048);
-sun.shadow.normalBias = 0.023;
-sun.shadow.bias = -0.00009;
-Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 33, bottom: -33, near: 1, far: 110 });
+sun.shadow.mapSize.setScalar(4096);
+sun.shadow.normalBias = 0.014;
+sun.shadow.bias = -0.00005;
+Object.assign(sun.shadow.camera, { left: -36, right: 30, top: 33, bottom: -33, near: 1, far: 110 });
 sun.shadow.camera.updateProjectionMatrix();
 const mats = {},
   loader = new T.TextureLoader();
@@ -65,8 +72,7 @@ const [cargo, baked, sky] = await Promise.all([
 ]);
 sky.mapping = T.EquirectangularReflectionMapping;
 scene.environment = sky;
-scene.background = sky;
-scene.backgroundIntensity = 0.66;
+
 scene.environmentIntensity = 0.46;
 let random = () => T.MathUtils.seededRandom();
 T.MathUtils.seededRandom(7256);
@@ -95,7 +101,8 @@ function ground(x, z, w, h) {
   m.receiveShadow = true;
   scene.add(m);
 }
-wear(scene, mats.street, baked.relief);
+const moisture = { value: 0 };
+wear(scene, mats.street, baked.relief, moisture);
 ground(-10, -13, 30, 94);
 ground(40, -36, 70, 50);
 const wave = (x, z, t) =>
@@ -143,36 +150,53 @@ sea.material.vertexShader = sea.material.vertexShader
   )
   .replace('modelViewMatrix * vec4( position, 1.0 )', 'viewMatrix * worldPosition');
 // The hull and quay shelter the water from the sky.
-sea.material.fragmentShader = sea.material.fragmentShader.replace(
-  'vec3 outgoingLight = albedo;',
+sea.material.fragmentShader =
   `
+  // Same waterline section and moorings as port.vessel. Leave room for pitch and roll.
+  float tender(vec2 delta,float angle,float len,float beam) {
+    vec2 local=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*delta;
+    float u=clamp(.5+local.y/len,0.,1.);
+    float w=beam*(.008+.992*pow(sin(3.14159*min(.5,u)*.999),.69))*(1.-.37*pow(u,6.));
+    return max(abs(local.x)-w*.84,abs(local.y)-len*.484);
+  }
+` +
+  sea.material.fragmentShader.replace(
+    'vec3 outgoingLight = albedo;',
+    `
   vec2 q = worldPosition.xz;
   float hull = length((q-vec2(13.31,1.23))/vec2(2.28,7.65));
   float wall = min(abs(q.x-5.),abs(q.y+11.));
   float shelter = min(smoothstep(.85,1.45,hull),smoothstep(.0,2.4,wall));
+  float d=min(tender(q-vec2(7.72,10.64),.18,4.95,.98),tender(q-vec2(7.73,-8.64),-1.27,4.21,.77));
+  shelter*=smoothstep(-.08,.40,d);
+  shelter*=smoothstep(-.1,1.5,max(abs(q.x-12.3)-7.3,abs(q.y-17.95)-2.12));
+  shelter*=smoothstep(-.08,.5,tender(q-vec2(22.1,17.95),0.,10.4,1.6));
   float wake = 1.-smoothstep(.01,.07,abs(hull-1.+noise.x*.08));
   vec3 outgoingLight = albedo*mix(vec3(.44,.53,.56),vec3(1.),shelter)
     +vec3(.19,.24,.22)*wake*smoothstep(.13,.48,noise.z);
 `,
-);
+  );
 sea.rotation.x = -Math.PI / 2;
 sea.position.set(35, -1.2, 74);
+sea.renderOrder = 90;
 scene.add(sea);
-const city = town(scene, mats);
+const skyTime = weather(scene, sky, sun, sea, moisture);
+const city = town(scene, mats, cargo);
 const ships = port(scene, mats, cargo, wave),
   stalls = market(scene, mats, cargo);
-shadeStreet(scene, baked, mats.street);
+
 const cast = [];
 const canvas = document.createElement('canvas');
 canvas.width = canvas.height = 64;
 const ctx = canvas.getContext('2d'),
   grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-grad.addColorStop(0, '#211812dd');
-grad.addColorStop(1, '#21181200');
+grad.addColorStop(0, '#000000f4');
+grad.addColorStop(0.42, '#00000097');
+grad.addColorStop(1, '#00000000');
 ctx.fillStyle = grad;
 ctx.fillRect(0, 0, 64, 64);
 const pad = new T.Mesh(
-  new T.PlaneGeometry(0.36, 0.51),
+  new T.PlaneGeometry(0.44, 0.62),
   new T.MeshBasicMaterial({
     map: new T.CanvasTexture(canvas),
     transparent: true,
@@ -180,34 +204,47 @@ const pad = new T.Mesh(
   }),
 );
 pad.rotation.x = -Math.PI / 2;
+const herd = await horses(scene, pad);
+shadeStreet(scene, baked, mats.street);
 // Match the fountain plinth and the three stone feet under the orchard bench.
 function groundContact(x, z, width, depth) {
   const mark = pad.clone();
-  mark.scale.set(width / 0.36, depth / 0.51, 1);
+  mark.scale.set(width / 0.44, depth / 0.62, 1);
   mark.position.set(x, 0.008, z);
   scene.add(mark);
 }
 groundContact(-0.68, -46.69, 4.15, 4.15);
 groundContact(0, 28.13, 4.9, 1.42);
 for (const x of [-1.43, 0, 1.43]) groundContact(x, 28.13, 0.91, 1.23);
+function attach(m) {
+  const contacts = [];
+  m.actor.traverse((b) => {
+    if (b.isBone && /(Left|Right)Foot$/.test(b.name)) {
+      const mark = pad.clone();
+      mark.visible = false;
+      contacts.push({ b, mark });
+      scene.add(mark);
+    }
+  });
+  scene.add(m.root);
+  return contacts;
+}
+const player = await make(52, 17, false);
+const follow = await traveller(player, cast, cam, attach(player));
+player.root.visible = false;
+document.querySelector('progress').max = positions.length;
 document.querySelector('#status').textContent = 'Preparing the market…';
 await Promise.all(
   positions.map(async ([id, x, z, yaw, mode = 'idle', job]) => {
     const m = await make(id, job, mode === 'work');
-    const contacts = [];
-    m.actor.traverse((b) => {
-      if (b.isBone && /(Left|Right)Foot$/.test(b.name)) {
-        const mark = pad.clone();
-        contacts.push({ b, mark });
-        scene.add(mark);
-      }
-    });
-    scene.add(m.root);
+    const contacts = attach(m);
     m.root.rotation.y = yaw;
     cast.push({ low: await compact(m.actor), m, x, z, yaw, mode, contacts });
     document.querySelector('progress').value = cast.length;
   }),
 );
+const touch = matchMedia('(pointer:coarse)').matches;
+const visit = visits(player.root, cast, herd, touch);
 const path = new T.CatmullRomCurve3(
   [
     [0.3, 1.66, 10],
@@ -239,6 +276,7 @@ function draw(t, manual = false) {
     cam.lookAt(aim.getPoint(u));
   }
   cam.getWorldDirection(dir);
+  skyTime(t, cam);
   sea.visible = cam.position.z > -12 || dir.z > -0.78;
   sea.material.uniforms.time.value = t;
   city.userData.fountain?.(t);
@@ -260,7 +298,9 @@ function draw(t, manual = false) {
       mark.position.set(point.x, 0.009, point.z + 0.04 * Math.cos(m.root.rotation.y));
     }
   }
-  r.render(scene, cam);
+  visit(t, dir);
+  if (picture) picture.draw(scene, cam);
+  else r.render(scene, cam);
   return r.domElement;
 }
 // Upload the near rigs and shadow variants before enabling input.
@@ -270,20 +310,23 @@ for (const t of [0, 3, 6, 9, 12, 15, 19, 0]) {
   draw(t);
   await new Promise((resolve) => requestAnimationFrame(resolve));
 }
+player.root.visible = true;
+player.update(0, 'idle');
 for (const z of [-36, -44, -19, 26, 9]) {
   cam.position.set(0, 1.66, z);
   cam.rotation.set(0, z === -44 ? 0 : Math.PI, 0);
-  draw(0, true);
+  draw(z === 26 ? 60 : 0, true);
   await new Promise((resolve) => requestAnimationFrame(resolve));
 }
+player.root.visible = false;
 r.domElement.style.visibility = 'visible';
 document.querySelector('#load').remove();
 const hint = document.querySelector('#hint');
-const touch = matchMedia('(pointer:coarse)').matches;
 hint.textContent = touch
   ? 'Slide left thumb to walk · Drag right to look'
-  : 'WASD to walk · Drag or use arrow keys to look · Shift to run';
+  : 'WASD to walk · Drag or use arrow keys to look · Shift to hurry';
 hint.hidden = false;
+
 const keys = new Set(),
   pointers = new Map();
 let last = performance.now(),
@@ -292,7 +335,7 @@ let last = performance.now(),
   travelZ = 0;
 cam.position.set(0, 1.66, 9);
 cam.rotation.order = 'YXZ';
-cam.rotation.set(0.056, -0.49, 0);
+cam.rotation.set(-0.18, -0.49, 0);
 function stop() {
   keys.clear();
   pointers.clear();
@@ -306,6 +349,7 @@ onkeyup = (e) => keys.delete(e.code);
 onblur = stop;
 document.addEventListener('visibilitychange', stop);
 onpointerdown = (e) => {
+  if (e.target !== r.domElement) return;
   r.domElement.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, {
     x: e.clientX,
@@ -347,29 +391,11 @@ function loop(now) {
     dz = axis('KeyS', 'KeyW') + axis('ArrowDown', 'ArrowUp') + travelZ,
     c = Math.cos(cam.rotation.y),
     s = Math.sin(cam.rotation.y);
-  const step = (dt * (keys.has('ShiftLeft') ? 5.2 : 2.8)) / Math.max(1, Math.hypot(dx, dz));
-  let z = T.MathUtils.clamp(cam.position.z + step * (dz * c - dx * s), -44.9, 26);
-  let limit = 1.55 - 0.63 * T.MathUtils.smoothstep(-z, 38, 41);
-  // Ease toward the middle before meeting an oncoming pedestrian.
-  for (const { m } of cast) {
-    const a = m.root.position;
-    if (Math.abs(a.x) < 1.1)
-      limit = Math.min(limit, 0.48 + 1.07 * T.MathUtils.smoothstep(Math.abs(z - a.z), 0.6, 2.7));
-  }
-  let x = T.MathUtils.clamp(cam.position.x + step * (dx * c + dz * s), -limit, limit);
-  for (const { m } of cast) {
-    const a = m.root.position;
-    const d = Math.hypot(x - a.x, z - a.z);
-    if (d < 0.56) {
-      const push = 0.56 / Math.max(d, 0.001) - 1;
-      x = T.MathUtils.clamp(x + (x - a.x) * push, -limit, limit);
-      z = T.MathUtils.clamp(z + (z - a.z) * push, -44.9, 26);
-    }
-  }
-  cam.position.set(x, 1.66, z);
+  const step = (dt * (keys.has('ShiftLeft') ? 2.22 : 1.47)) / Math.max(1, Math.hypot(dx, dz));
+  follow(dt, time, step * (dx * c + dz * s), step * (dz * c - dx * s));
   draw((time += dt), true);
   requestAnimationFrame(loop);
 }
 if (import.meta.env.DEV && params.has('capture'))
-  Object.assign(window, { draw, cam, scene, r, cast, ready: true });
+  Object.assign(window, { draw, cam, scene, r, cast, follow, player, ready: true });
 else requestAnimationFrame(loop);

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { geology } from './rocks.js';
 
 const { sin, cos, PI } = Math;
 const turn = 2 * PI;
@@ -17,7 +18,7 @@ function map(ctx) {
   return texture;
 }
 // botany.py bakes the distant crowns and individual near twigs with fixed seeds.
-export function grove({ quad, bar, box, finish, flat, wood, stone }) {
+export function grove({ quad, bar, box, finish, flat, wood, stone, roof }) {
   const loader = new T.TextureLoader();
   function tile(name, color = true) {
     const texture = loader.load('/graphics-art/botany/' + name + '.webp');
@@ -47,7 +48,16 @@ export function grove({ quad, bar, box, finish, flat, wood, stone }) {
     const tint = new T.Color(
       [0x839048, 0x536d44, 0x948b52, 0x7f9448, 0x566f51][Math.floor(rand() * 5)],
     );
-    tint.multiplyScalar(0.64 + density * 0.54);
+    // Lower crowns stay in the shade. Nearby groves share a tint.
+    tint.lerp(new T.Color(sin(x * 0.21 + z * 0.13) > 0.1 ? 0x728342 : 0x50643e), 0.41);
+    // Deciduous stands turn together, with a few holdouts amongst the amber.
+    const autumn = sin(x * 0.27 + z * 0.22) + 0.71 * cos(x * 0.53 - z * 0.33) + 0.5 * sin(z * 1.79);
+    const hue = sin(x * 6.21 + z * 4.6);
+    tint.lerp(
+      new T.Color(hue > 0.3 ? 0xeb992c : hue < -0.4 ? 0xa64116 : 0xcb6f16),
+      0.96 * T.MathUtils.smoothstep(autumn + 0.25 * hue, 0.48, 1.37),
+    );
+    tint.multiplyScalar((0.53 + density * 0.54) * (0.6 + 0.4 * T.MathUtils.smoothstep(y, -1, 4)));
     quad(
       crowns[Math.floor(rand() * 3)],
       tint,
@@ -62,11 +72,19 @@ export function grove({ quad, bar, box, finish, flat, wood, stone }) {
   // Keep the low orchard behind the street roofs, clear of the open harbour.
   for (const s of [-1, 1])
     for (let i = 0; i < 66; i++) {
-      ridge(s * (15 + rand() * 9), -0.35, -36 + rand() * (s === 1 ? 14 : 46), 6 + rand() * 6.8);
+      ridge(
+        s * ((s > 0 ? 27 : 15) + rand() * 9),
+        -0.35,
+        -36 + rand() * (s === 1 ? 14 : 46),
+        6 + rand() * 6.8,
+      );
     }
   // The low peninsula beyond the southern berth breaks up the far waterline.
   function headland(x, t) {
-    const h = (11 + 3.7 * sin(0.17 * x) + 0.74 * sin(1.33 * x)) * sin(t * PI);
+    const h =
+      (1 - T.MathUtils.smoothstep(x, 3, 12)) *
+      (11 + 3.7 * sin(0.17 * x) + 0.74 * sin(1.33 * x)) *
+      sin(t * PI);
     return [
       x,
       -2.05 + h * (0.66 + 0.32 * cos(0.081 * x)),
@@ -74,49 +92,15 @@ export function grove({ quad, bar, box, finish, flat, wood, stone }) {
     ];
   }
   const coast = randomStream(784);
-  // A band of broken rock and low scrub anchors the tree line at the tide.
-  function strand(sample) {
-    const [sx, , sz] = sample(0.1);
-    // Place the lowest outcrop at the waterline even in shallow coves.
-    let wet = 0;
-    while (wet < 0.33 && sample(wet)[1] < -1.25) wet += 0.009;
-    const exposure = 0.45 + 0.31 * sin(sx * 0.42 + sz * 0.15) + 0.22 * sin(sz * 0.5);
-    // Scoured coves alternate with outcrops. Each slab narrows into a broken,
-    // leaning shoulder instead of ending with a vertical face at the waterline.
-    for (let i = 0; i < 2 + exposure * 2; i++) {
-      const [x, y, z] = sample(wet + coast() * 0.086);
-      const r = 0.14 + (0.31 + exposure) * coast(),
-        cap = r * (0.21 + coast() * 0.47),
-        skew = sin(x * 3.7 + z * 1.41);
-      const at = (a, t) => {
-        const f = r * (1 - t * (0.46 + 0.16 * cos(a * 3 + z)) + 0.11 * sin(a * 2 + x));
-        return [
-          x + f * cos(a) + t * r * 0.22 * skew,
-          y - 0.77 + t * (0.77 + cap + r * 0.16 * sin(a * 2 + x)),
-          z + f * sin(a) * (0.88 - 0.35 * skew),
-        ];
-      };
-      const tint = [0x736a60, 0x655e52, 0x867d69, 0x59544e][Math.floor(coast() * 4)];
-      const face = new T.Color(tint).multiplyScalar(0.68 + skew * 0.09);
-      const top = [x + r * skew * 0.22, y + cap + r * 0.17, z];
-      for (let j = 0; j < 6; j++) {
-        const a = (j * turn) / 6 + skew,
-          b = a + turn / 6,
-          p = at(a, 1),
-          q = at(b, 1);
-        quad(stone, face, at(b, 0), at(a, 0), p, q, 1.2, 1.6);
-        quad(stone, tint, q, p, top, top, 1, 1);
-      }
-      ridge(...sample(wet + 0.025 + coast() * 0.117), 1.3 + coast() * 3.7);
-      ridge(...sample(wet + coast() * 0.035), 0.66 + coast() * 1.26);
-    }
-  }
-  for (let x = -42; x < 48; x += 1.5) {
+  const geologyKit = geology({ quad, box, bar, stone, flat, roof, random: randomStream(198) });
+  const { bank, rock } = geologyKit;
+  bank(headland, -42, 81, 2 / 3, ridge);
+  for (let x = -42; x < 12; x += 1.5) {
     for (let j = 0; j < 9; j++) {
       const t = j / 9,
         k = (j + 1) / 9;
       quad(
-        stone,
+        rock,
         j === 0 ? 0x786d62 : 0x485736,
         headland(x, t),
         headland(x + 1.5, t),
@@ -126,9 +110,10 @@ export function grove({ quad, bar, box, finish, flat, wood, stone }) {
         2.8,
       );
     }
-    strand((t) => headland(x + coast() * 1.5, t));
-    for (let j = 0; j < 6; j++)
-      ridge(...headland(x + coast() * 1.5, 0.17 + coast() * 0.49), 3.1 + coast() * 4.8);
+
+    if (x < 9)
+      for (let j = 0; j < 6; j++)
+        ridge(...headland(x + coast() * 1.5, 0.17 + coast() * 0.49), 3.1 + coast() * 4.8);
   }
   finish('Orchards', false);
   rand = randomStream(56171);
@@ -381,8 +366,8 @@ export function grove({ quad, bar, box, finish, flat, wood, stone }) {
   // The path through the trees keeps a clear central strip. Plant on the
   // raised soil, leave the stone edge exposed, and scatter loose leaves beyond.
   for (const s of [-1, 1]) {
-    // The west doorway at z=17.35 needs an open landing.
-    const start = s < 0 ? 18.83 : 16.52;
+    // Keep the west doorway and the freight pier approach clear.
+    const start = s < 0 ? 18.83 : 19.37;
     box(s * 3.35, 0.045, (start + 28.1) / 2, 2.23, 0.12, 28.1 - start, 0x523f24, stone);
     for (let i = 0; i < 15; i++) {
       const height = 0.16 + rand() * 0.061;
@@ -394,7 +379,7 @@ export function grove({ quad, bar, box, finish, flat, wood, stone }) {
   }
   for (const p of [
     [-3.39, 19.44, 8.18, 0, 1.37],
-    [3.35, 18.9, 9.6, 3, 1.53],
+    [4.02, 19.89, 9.6, 3, 1.53],
     [-3.21, 22.24, 9.2, 1, 1.65],
     [3.5, 23.81, 8.84, 2, 1.5],
     [-3.4, 25.48, 8.63, 5, 1.41],
@@ -404,15 +389,23 @@ export function grove({ quad, bar, box, finish, flat, wood, stone }) {
   for (const sign of [-1, 1]) {
     for (let j = 0; j < 102; j++) {
       const x = (2.61 + rand() * 1.53) * sign,
-        z = sign < 0 ? 19.05 + rand() * 8.66 : 16.81 + rand() * 10.91;
-      const height = 0.16 + rand() ** 2 * 0.79,
+        z = sign < 0 ? 19.05 + rand() * 8.66 : 19.72 + rand() * 8;
+      // Short turf around the tethered horses. Keep the same seed sequence
+      // outside their bays so that plants elsewhere retain their shape.
+      const bay = sign < 0 ? z > 21.92 && z < 25.76 : z > 19.26 && z < 23.26;
+      const height = (0.16 + rand() ** 2 * 0.79) * (bay ? 0.086 : 1),
         base = [x, 0.108, z];
       for (let k = 0; k < 5; k++)
         fan(base, 2.4 * k, height, 0.61 * height, 0.74 + rand() * 0.78, palette[(j + k) % 5]);
       for (let k = 0; k < 17; k++) {
         const a = k * 2.4,
           foot = offset(base, a, 0.13 + rand() * 0.19, 0);
-        const tip = offset(foot, a, 0.062 + rand() * 0.04, 0.09 + rand() * 0.23);
+        const tip = offset(
+          foot,
+          a,
+          0.062 + rand() * 0.04,
+          (0.09 + rand() * 0.23) * (bay ? 0.3 : 1),
+        );
         quad(
           flat,
           k % 2 ? 0x535622 : 0x77782d,
@@ -423,6 +416,10 @@ export function grove({ quad, bar, box, finish, flat, wood, stone }) {
         );
       }
       if (rand() < 0.28) {
+        if (bay) {
+          rand();
+          continue;
+        }
         const bud = offset(base, 1.2, 0.16, height + 0.12);
         bar(base, bud, 0.006, 0x585128, flat, 3);
         const colour = rand() < 0.5 ? 0xf2e7b7 : 0x967aba;
@@ -477,24 +474,61 @@ export function grove({ quad, bar, box, finish, flat, wood, stone }) {
       [-h, d - 0.014],
       [-h, -d + 0.014],
     ];
-    const corner = (x, j) => [x, y + section[j][0], z + section[j][1]];
+    // Worn shoulders, small splits and bruises at the cut ends. Keep
+    // the boards under the through-bolts level where they meet the supports.
+    const corner = (x, j) => {
+      const wear = sin(131 * x + z * 64 + y * 5 + j * 1.82);
+      const rim = j > 1 && j < 6;
+      return [
+        x + 0.009 * wear,
+        y + section[j][0] + (rim ? 0.003 : 0.001) * wear,
+        z + section[j][1] + 0.003 * cos(39 * x + y + 53 * j),
+      ];
+    };
+    const cuts = [
+      -length,
+      -length + 0.045,
+      -1.38,
+      -0.72,
+      -0.12,
+      0.89,
+      1.65,
+      length - 0.034,
+      length,
+    ];
     for (let j = 0; j < 8; j++) {
       const k = (j + 1) % 8;
-      const tint = j === 1 ? 0xe4cc9e : j === 7 ? 0x94755a : col;
-      quad(
-        wood,
-        tint,
-        corner(-length, j),
-        corner(length, j),
-        corner(length, k),
-        corner(-length, k),
-        2 * length,
-        Math.hypot(section[j][0] - section[k][0], section[j][1] - section[k][1]),
-      );
+      const tint = new T.Color(j === 1 ? 0xe4cc9e : j === 7 ? 0x94755a : col);
+      for (let i = 1; i < cuts.length; i++) {
+        const x = cuts[i - 1],
+          u = cuts[i];
+        const grain = 0.87 + 0.14 * sin(y * 80 + i * 2.3 + j);
+        quad(
+          wood,
+          tint.clone().multiplyScalar(grain),
+          corner(x, j),
+          corner(u, j),
+          corner(u, k),
+          corner(x, k),
+          u - x,
+          Math.hypot(section[j][0] - section[k][0], section[j][1] - section[k][1]),
+        );
+      }
       for (const x of [-length, length]) {
         const centre = [x, y, z];
         quad(wood, 0xa88966, corner(x, j), corner(x, k), centre, centre, 0.12, 0.12);
       }
+    }
+    const scratch = randomStream(Math.round((y + z) * 1e5));
+    for (let i = 0; i < 24; i++) {
+      const tip = i % 2 ? -1 : 1;
+      const x = tip * (length - 0.026 - scratch() ** 3 * 1.58),
+        u = x - tip * (0.027 + 0.17 * scratch());
+      const s = (scratch() - 0.5) * 1.22;
+      const line = (l, off) =>
+        h > d ? [l, y + h * s + off, z - d - 0.003] : [l, y + h + 0.004, z + d * s + off];
+      const a = line(u, 0.002);
+      quad(flat, i % 3 ? 0x603c22 : 0xb88953, line(x, -0.002), line(x, 0.004), a, a);
     }
   }
   for (const x of [-1.43, 0, 1.43]) {
@@ -612,7 +646,7 @@ export function grove({ quad, bar, box, finish, flat, wood, stone }) {
     });
   return {
     ridge,
-    strand,
+    ...geologyKit,
     update: (t) => {
       time.value = t;
     },

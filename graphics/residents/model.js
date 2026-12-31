@@ -54,7 +54,7 @@ export async function make(id, job = people[id].job, withWork = true) {
   const work = withWork ? await (await import('./work.js')).createWork(actor, id, base, job) : null;
   root.scale.set(width * scale, scale, scale);
   const distance = (t) => motion.distanceAt(Math.max(0, t - 7) * 1.25 + 1.3, 'demo');
-  function update(t, mode = 'task', fine = true, floor) {
+  function update(t, mode = 'task', fine = true, floor, route = motion.route) {
     const task = mode === 'task',
       show = task || mode === 'work';
     const leave = task && t >= 5;
@@ -65,26 +65,37 @@ export async function make(id, job = people[id].job, withWork = true) {
     travel.position.x = x;
     travel.rotation.y = walk ? Math.PI / 2 : 0;
     root.updateMatrixWorld(true);
-    const m = motion.pose(time, style, floor);
+    const m = motion.pose(route?.time ?? time, route?.style ?? style, floor, route);
     if (work) {
       if (show) {
         work.station.visible = work.carry.visible = true;
-        work(t, task ? 1 - ramp(t, 4, 5) : 1, x, walk ? 0 : m.yaw);
+        work(
+          t,
+          task ? 1 - ramp(t, 4, 5) : (route?.work ?? 1),
+          x,
+          walk ? 0 : m.yaw,
+          0,
+          0,
+          route?.check,
+        );
       } else {
         work.station.visible = false;
         work.carry.visible = false;
       }
     }
+    if (fine && route?.attention)
+      acknowledge(route.attention, route.side, !work && mode !== 'carry');
     if (fine)
       clothPose(
-        t,
+        route?.time ?? t,
         m.yaw + travel.rotation.y,
         work && show && job === 13 && !male ? (task ? 1 - ramp(t, 4, 5) : 1) : 0,
       );
     return x * scale * width;
   }
+  const acknowledge = notice(actor);
   return {
-    notice: notice(actor),
+    notice: acknowledge,
     actor,
     root,
     travel,

@@ -1,9 +1,9 @@
 import * as T from 'three';
-import { hewnProfile, weather, streetReflection } from './facade.js';
+import { hewnProfile, courtCloth, weather, streetReflection } from './facade.js';
 
 // Dimensions in metres. Build in frontage space (+Z toward road), bake colours,
 // grain direction and contact shade into one indexed batch per surface per block.
-export function town(scene, materials) {
+export function town(scene, materials, cargo) {
   let seed = 19175;
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const root = new T.Group();
@@ -20,6 +20,8 @@ export function town(scene, materials) {
     surfaces[k] = mats[k].clone();
     surfaces[k].vertexColors = true;
   }
+  const clock = { value: 0 };
+  surfaces.cloth = courtCloth(clock);
   const hew = hewnProfile();
   const cube = new T.BoxGeometry(),
     pole = new T.CylinderGeometry(0.5, 0.5, 1, 12),
@@ -65,9 +67,17 @@ export function town(scene, materials) {
       v.fromBufferAttribute(a.normal, j);
       let us = Math.abs(v.x) > 0.9 ? d : w,
         vs = Math.abs(v.y) > 0.9 ? d : h;
-      if (g === pole || g === spire) us *= Math.PI;
+      if (g.type === 'CylinderGeometry' || g.type === 'ConeGeometry') us = w * Math.PI;
       if (g.type === 'LatheGeometry') us *= Math.PI * 2;
-      if (key === 'wood' && vs > us)
+      if (key === 'pool' && g === droplet) uv.push(-1 - u, q);
+      else if (key === 'cloth') uv.push(a.uv.getX(j), a.uv.getY(j));
+      // This roof scan contains 25 overlapping courses. Its U runs along the eaves.
+      else if (key === 'roof' && g === cube && Math.abs(v.y) > 0.9 && rz !== 0)
+        uv.push(
+          u + (a.uv.getY(j) * d) / 5.9,
+          (Math.floor(q * 25) + ((rz < 0 ? 1 - a.uv.getX(j) : a.uv.getX(j)) * w) / 0.313) / 25,
+        );
+      else if (key === 'wood' && vs > us)
         uv.push(q + (a.uv.getY(j) * vs) / tile, u + (a.uv.getX(j) * us) / tile);
       else uv.push(u + (a.uv.getX(j) * us) / tile, q + (a.uv.getY(j) * vs) / tile);
       v.applyNormalMatrix(normal);
@@ -89,7 +99,7 @@ export function town(scene, materials) {
       geo.setIndex(b.idx);
       const obj = new T.Mesh(geo, surfaces[k]);
       obj.name = name + ' · ' + k;
-      obj.castShadow = k !== 'pane' && k !== 'fire' && k !== 'pool';
+      obj.castShadow = k !== 'pane' && k !== 'fire' && k !== 'pool' && k !== 'cloth';
       obj.receiveShadow = true;
       root.add(obj);
     }
@@ -221,6 +231,12 @@ export function town(scene, materials) {
     for (let i = 0; i < a.count; i++) {
       const u = a.getX(i),
         v = 0.5 - a.getY(i);
+      if (heraldic && h < 2) {
+        // Sew the entire top edge to the canopy, with folds below the seam.
+        const fold = v * (0.016 * Math.cos(19 * u) + 0.009 * Math.sin(12 * u + v));
+        a.setXYZ(i, u * w, y - h * v + 0.21 * u * u * v * v, 0.041 * v + fold);
+        continue;
+      }
       a.setXYZ(
         i,
         u * w,
@@ -231,8 +247,12 @@ export function town(scene, materials) {
         (0.052 + v * 0.018) * Math.cos(24 * u) + 0.11 * v * v + 0.017 * Math.sin(33 * u + v * 2),
       );
     }
+    if (!heraldic || h < 2) {
+      const offset = heraldic ? 4 : 6;
+      for (let i = 0; i < a.count; i++) g.attributes.uv.setX(i, offset + g.attributes.uv.getX(i));
+    }
     g.computeVertexNormals();
-    draw(g, 'plaster', tint, x, 0, z, 1, 1, 1);
+    draw(g, 'cloth', tint, x, 0, z, 1, 1, 1);
     g.dispose();
   }
   function laundry(w, y, z) {
@@ -274,6 +294,42 @@ export function town(scene, materials) {
     beam(0, y + 0.97, z + 1, width + 0.24, 0.12, 0.16);
     flowerbox(width * 0.29, y + 0.58, z + 1.18, 1.26);
   }
+  const lathe = (profile, segments = 24) =>
+    new T.LatheGeometry(
+      profile.map(([r, y]) => new T.Vector2(r, y)),
+      segments,
+    );
+  const band = new T.CylinderGeometry(0.5, 0.5, 1, 48, 1, true);
+  const vessel = lathe(
+    [
+      [0.068, 0],
+      [0.095, 0.09],
+      [0.092, 0.132],
+      [0.057, 0.17],
+      [0.036, 0.18],
+      [0.036, 0.23],
+      [0.045, 0.235],
+      [0.045, 0.25],
+      [0.027, 0.25],
+      [0.027, 0.19],
+      [0, 0.17],
+    ],
+    12,
+  );
+  // Window pots sit partly behind sash and shelf. Keep the same silhouette
+  // as the merchant's glazed ware with fewer turns and no inside surfaces.
+  const jar = lathe(
+    [
+      [0.066, 0],
+      [0.096, 0.084],
+      [0.084, 0.151],
+      [0.033, 0.211],
+      [0.047, 0.226],
+      [0.044, 0.25],
+      [0, 0.25],
+    ],
+    8,
+  );
   const glass = new T.PlaneGeometry();
   function windowBay(x, y, z, w, h, paint, shutters, punched = false) {
     // The dormers and watch room have applied lights. On the street the wall
@@ -288,19 +344,24 @@ export function town(scene, materials) {
         beam(x, y + s * h * 0.5, z - 0.054, w + 0.1, 0.076, 0.24);
       }
       if (open) {
+        const keep = seed;
+        box('plaster', 0xc79364, x, y, z - 0.612, w + 0.16, h + 0.19, 0.072);
+        beam(x, y + 0.34, z - 0.549, w + 0.12, 0.056, 0.105);
+        for (const sign of [-1, 1]) beam(x + sign * w * 0.45, y, z - 0.558, 0.058, h + 0.1, 0.09);
+        seed = keep;
         box('wood', dark, x, y - 0.18, z - 0.411, w, 0.063, 0.41);
         for (let i = 0; i < 4; i++) {
           const height = 0.17 + 0.22 * rand();
           draw(
-            pole,
+            jar,
             'pane',
-            i % 2 ? 0xc99260 : 0x849a85,
+            i % 2 ? 0x996135 : 0x4f7b68,
             x + w * (i - 1.5) * 0.21,
-            y - 0.15 + height / 2,
+            y - 0.15,
             z - 0.383,
-            0.112,
-            height,
-            0.112,
+            0.78,
+            height * 4,
+            0.78,
           );
         }
       }
@@ -610,7 +671,7 @@ export function town(scene, materials) {
         const u = (row + 0.5) * L,
           cx = s * (u * Math.cos(pitch) + 0.091 * Math.sin(pitch));
         const cy = h + peak + 0.12 - u * Math.sin(pitch) + 0.093 * Math.cos(pitch);
-        const tint = row % 4 === 1 ? 0x745f4f : roofTint;
+        const tint = roofTint;
         box(
           'roof',
           tint,
@@ -762,8 +823,11 @@ export function town(scene, materials) {
   house(-1, -30.75, 9.4, 2, 4.81, 5, 0x8b4b40, 0xe4cba5, 0.14);
   finish('West market');
   house(1, -15.45, 8.8, 1, 4.42, 6, 0x647675, 0xcbbd98, 0.22);
-  house(1, -23.7, 7.42, 2, 3.68, 7, 0x926547, 0xecd4b1, 0.39);
+  house(1, -23.7, 8.4, 2, 3.68, 7, 0x926547, 0xecd4b1, 14.1);
   house(1, -31.69, 8.23, 1, 4.15, 8, 0x546a6a, 0xddd2be, 0.13);
+  const marketSeed = seed;
+  residentialLane();
+  seed = marketSeed;
   finish('East market');
   weather(surfaces, streetReflection(root.children));
   place(0, -35, 0);
@@ -843,8 +907,23 @@ export function town(scene, materials) {
     const x = 3.67 * s;
     for (let j = 0; j < 7; j++) {
       const y = 0.211 + j * 0.425;
-      for (const z of [-2.24, -1.55, -0.855, -0.16]) {
-        dressed('stone', 0xd9cab5, s * 2.786, y, z, 0.635 + rand() * 0.024, 0.406, 0.671);
+      // Alternate half and full stones with slight changes in bed depth.
+      const joints =
+        j % 2 ? [-2.58, -2.19, -1.53, -0.86, -0.19, 0.178] : [-2.58, -1.94, -1.18, -0.54, 0.178];
+      let start = joints[0];
+      for (const joint of joints.slice(1)) {
+        const end = joint === 0.178 ? joint : joint + 0.073 * Math.sin(j * 9 + joint * 3.1);
+        dressed(
+          'stone',
+          0xd9cab5,
+          s * 2.786,
+          y,
+          (start + end) / 2,
+          0.629 + rand() * 0.038,
+          0.408,
+          end - start - 0.015,
+        );
+        start = end;
       }
       for (let i = 0; i < 3; i++) {
         const width = 0.78 + 0.063 * (j % 2);
@@ -868,106 +947,148 @@ export function town(scene, materials) {
     beam(x, 7.36, 0.93, 1.61, 0.102, 0.11);
     for (const side of [-1, 1]) beam(x + 0.5 * side, 7.36, 0.46, 0.11, 0.12, 1.04);
     linen(x, 7.39, 0.99, 1.24, 4.25, 0x992625, true);
-    draw(pole, 'iron', 0xa2713c, x, 5.56, 1.076, 0.66, 0.062, 0.66, Math.PI / 2);
-    for (let i = 0; i < 8; i++)
-      box('iron', 0xf7ca6e, x, 5.56, 1.115, 0.046, 0.754, 0.017, 0, 0, i * 0.3927);
-    for (let j = -1; j <= 1; j++) beam(x, 6.88 + j * 0.12, 1.1, 1.22, 0.038, 0.055, 0, 0xf0be64);
     lantern(x, 2.14, 0.84, 0.39);
     beam(x, 2.59, 0.48, 0.13, 0.13, 1.07);
     ivy(x + s * 0.95, 8, 0.83, 4.36, 0.47);
   }
+  const drum = new T.CylinderGeometry(0.5, 0.5, 1, 24, 1, true);
   function tower(x, z, h, w, top) {
-    draw(pole, 'stone', 0xd3c6af, x, h / 2, z, w, h, w);
-    for (const y of [h - 0.86, h - 0.44, h])
-      draw(
-        pole,
-        'stone',
-        0xc2bba9,
-        x,
-        y,
-        z,
-        w + 0.33 + 0.2 * (y - h),
-        0.26,
-        w + 0.33 + 0.2 * (y - h),
-      );
+    draw(drum, 'stone', 0xd3c6af, x, h / 2, z, w, h, w);
+    for (const [offset, width, height] of [
+      [-0.95, 0.17, 0.12],
+      [-0.37, 0.33, 0.27],
+      [-0.14, 0.51, 0.21],
+      [0.023, 0.57, 0.11],
+      [-3.43, 0.18, 0.17],
+    ]) {
+      draw(pole, 'stone', 0xcfc2af, x, h + offset, z, w + width, height, w + width);
+    }
+    // Thick stone parapets rest on projecting corbels. Hooded openings
+    // repeat on a second floor only on the tall keep.
     for (let i = 0; i < 12; i++) {
-      const a = (i * Math.PI) / 6;
-      box(
-        'stone',
-        0xe0d7c5,
-        x + Math.sin(a) * w * 0.45,
-        h + 0.43,
-        z + Math.cos(a) * w * 0.45,
-        w * 0.135,
-        0.93,
-        0.84,
-        0,
-        a,
-      );
-      box(
-        'wood',
-        recess,
-        x + Math.sin(a) * w * 0.49,
-        h - 2.5,
-        z + Math.cos(a) * w * 0.49,
-        0.23,
-        1.38,
-        0.18,
-        0,
-        a,
-      );
+      const a = (i * Math.PI) / 6,
+        sn = Math.sin(a),
+        cs = Math.cos(a);
+      const block = (key, tint, y, r, width, height, depth) =>
+        box(key, tint, x + sn * r, y, z + cs * r, width, height, depth, 0, a);
+      block('stone', 0xe0d7c5, h + 0.43, w * 0.45, w * 0.135, 0.93, 0.84);
+      block('stone', 0xd1c3ae, h + 0.89, w * 0.45, w * 0.142, 0.13, 0.91);
+      block('stone', 0xb7a88f, h - 0.7, w * 0.5, 0.31, 0.56, 0.32);
+      const slit = (y) => {
+        block('wood', recess, y, w * 0.5, 0.225, 1.25, 0.057);
+        block('stone', 0xbcae99, y - 0.68, w * 0.5, 0.51, 0.12, 0.21);
+        for (const sign of [-1, 1]) {
+          box(
+            'stone',
+            0xd3c7b2,
+            x + sn * w * 0.5 + sign * cs * 0.175,
+            y,
+            z + cs * w * 0.5 - sign * sn * 0.175,
+            0.109,
+            1.25,
+            0.17,
+            0,
+            a,
+          );
+          box(
+            'stone',
+            0xb6a995,
+            x + sn * w * 0.5 + sign * cs * 0.123,
+            y + 0.682,
+            z + cs * w * 0.5 - sign * sn * 0.123,
+            0.31,
+            0.12,
+            0.205,
+            0,
+            a,
+            -0.49 * sign,
+          );
+        }
+      };
+      slit(h - 2.49);
+      if (h > 18 && i % 2 === 0) slit(h - 6.48);
     }
-    if (top) {
-      draw(spire, 'roof', 0x8d969a, x, h + top / 2 + 0.58, z, w + 0.61, top, w + 0.61);
-      draw(pole, 'iron', dark, x, h + top + 1, z, 0.12, 2.3, 0.12);
-      box('wood', 0xad3831, x + 0.66, h + top + 1.64, z, 1.36, 0.64, 0.09);
+    if (!top) {
+      draw(pole, 'stone', 0x887568, x, h, z, w, 0.068, w);
+      return;
     }
+    // A shallow, flared skirt meets the steeper main roof at the timber ring.
+    const skirt = new T.CylinderGeometry(0.415, 0.54, 1, 24, 1, true);
+    const width = w + 0.61;
+    draw(skirt, 'roof', 0x716c64, x, h + 1.18, z, width, 0.64, width);
+    draw(pole, 'wood', 0x745540, x, h + 0.84, z, width * 1.07, 0.129, width * 1.07);
+    const crown = new T.ConeGeometry(0.416, 1, 24, 1, true);
+    draw(
+      crown,
+      'roof',
+      h > 22 ? 0x718393 : 0x877f75,
+      x,
+      h + 1.5 + (top - 0.92) / 2,
+      z,
+      width,
+      top - 0.92,
+      width,
+    );
+    draw(pole, 'iron', dark, x, h + top + 1.03, z, 0.098, 2.22, 0.098);
+    draw(bud, 'iron', 0xcc9551, x, h + top + 2.16, z, 0.205, 0.301, 0.205);
+    const flag = new T.PlaneGeometry(1, 1, 14, 5),
+      p = flag.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i) + 0.5,
+        v = p.getY(i);
+      p.setXYZ(
+        i,
+        1.62 * u - 0.33 * Math.pow(u, 4) * (1 - 2 * Math.abs(v)),
+        0.74 * v - 0.174 * u + 0.063 * u * Math.sin(u * 9 + x),
+        0.091 * u * Math.sin(u * 11 + x),
+      );
+      flag.attributes.uv.setX(i, 2 + u);
+    }
+    flag.computeVertexNormals();
+    draw(flag, 'cloth', 0xad3831, x, h + top + 1.625, z, 1, 1, 1);
   }
   for (const s of [-1, 1]) tower(s * 4.96, -1.61, 11.53, 4.53, 5.6);
   box('stone', 0xcbbfb3, -6, 6, -29, 44, 12, 13);
   for (let j = -27; j < 16; j += 1.6) box('stone', 0xb7aa9d, j, 12.54, -23, 0.84, 1.2, 1.05);
+  for (const [y, h, d] of [
+    [0.35, 0.7, 0.47],
+    [0.759, 0.124, 0.56],
+    [7.08, 0.21, 0.342],
+    [11.72, 0.36, 0.48],
+    [11.97, 0.17, 0.64],
+  ])
+    box('stone', 0xc4b396, -6, y, -22.57, 44, h, d);
+  for (let i = -10; i <= 6; i++) {
+    const x = i * 2.52;
+    dressed('stone', 0xb9ad97, x, 11.26, -22.47, 0.42, 0.66, 0.423);
+    dressed('stone', 0xd6c7af, x, 11.52, -22.46, 0.56, 0.182, 0.52);
+    if (Math.abs(x) < 3) continue;
+    for (const sign of [-1, 1]) {
+      const u = x + sign * 0.31;
+      box('wood', recess, u, 9.09, -22.493, 0.421, 1.508, 0.084);
+      dressed('stone', 0xd8cab3, u, 8.33, -22.421, 0.62, 0.143, 0.27);
+      for (const side of [-1, 1])
+        dressed(
+          'stone',
+          0xdecdb6,
+          u + side * 0.127,
+          9.884,
+          -22.436,
+          0.359,
+          0.164,
+          0.25,
+          -side * 0.56,
+        );
+    }
+  }
   tower(-6, -26, 27, 9, 11);
   tower(-15, -24, 21, 6, 8);
   tower(7, -24, 20, 7, 0);
   tower(-26, -19, 16, 6, 7);
   tower(15, -19, 17, 6, 8);
   finish('Gate');
-  const lathe = (profile, segments = 24) =>
-    new T.LatheGeometry(
-      profile.map(([r, y]) => new T.Vector2(r, y)),
-      segments,
-    );
-  const band = new T.CylinderGeometry(0.5, 0.5, 1, 48, 1, true);
-  const vessel = lathe(
-    [
-      [0.068, 0],
-      [0.095, 0.09],
-      [0.092, 0.132],
-      [0.057, 0.17],
-      [0.036, 0.18],
-      [0.036, 0.23],
-      [0.045, 0.235],
-      [0.045, 0.25],
-      [0.027, 0.25],
-      [0.027, 0.19],
-      [0, 0.17],
-    ],
-    12,
-  );
-  const cask = lathe(
-    [
-      [0.27, 0],
-      [0.287, 0.053],
-      [0.326, 0.214],
-      [0.35, 0.49],
-      [0.326, 0.75],
-      [0.28, 0.97],
-      [0.25, 0.97],
-      [0.248, 0.915],
-    ],
-    24,
-  );
   // Through the arch, leave an open lane between the stores and fountain.
+  const handle = new T.TorusGeometry(0.131, 0.022, 6, 18);
   box('wood', recess, 0, 2.42, -22.27, 4.03, 4.97, 0.63);
   for (const s of [-1, 1]) {
     box('stone', 0xd9cbaf, s * 2.28, 3.13, -22, 0.53, 6.26, 0.97);
@@ -977,14 +1098,28 @@ export function town(scene, materials) {
       box('iron', 0x493624, s * 0.97, y, -21.67, 1.83, 0.17, 0.12);
     for (let j = 0; j < 4; j++)
       windowBay(s * (j * 2.17 + 3.81), 5, -22.42, 1.22, 2.65, 0x44352a, false);
+    beam(s * 2.25, 7.97, -21.45, 1.59, 0.104, 0.108);
+    for (const sign of [-1, 1]) beam(s * 2.25 + sign * 0.52, 7.97, -21.95, 0.11, 0.13, 1.1);
     linen(s * 2.25, 8, -21.43, 1.28, 4.31, 0xb12d2a, true);
     const X = s * 3.73,
       Z = -14.25 + s * 1.38;
     const dye = s > 0 ? 0x315f62 : 0x9d4a2f;
     for (let j = -3; j <= 3; j++) {
-      const tint = j % 2 ? 0xe1c797 : dye;
-      box('plaster', tint, X + j * 0.59, 2.74, Z, 0.594, 0.05, 3.02, 0.405);
-      linen(X + j * 0.59, 2.17, Z + 1.43, 0.59, 0.3, tint, true);
+      const tint = j % 2 ? 0xc8a977 : dye;
+      const cloth = new T.PlaneGeometry(0.59, 2.86, 6, 9);
+      const p = cloth.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const u = p.getX(i),
+          v = p.getY(i);
+        const sag =
+          (1 - (v * v) / (1.43 * 1.43)) *
+          (0.071 + 0.038 * Math.cos(10.65 * u) + 0.012 * Math.cos(u * 31.95) * Math.sin(v * 4));
+        p.setXYZ(i, u, 2.804 + 0.409 * v - sag, -v);
+        cloth.attributes.uv.setX(i, 4 + cloth.attributes.uv.getX(i));
+      }
+      cloth.computeVertexNormals();
+      draw(cloth, 'cloth', tint, X + j * 0.59, 0, Z, 1, 1, 1);
+      linen(X + j * 0.59, 2.804 - 0.409 * 1.43, Z + 1.43, 0.59, 0.3, tint, true);
     }
     for (const j of [-1, 1]) {
       beam(X + j * 1.98, 1.09, Z + 1.29, 0.11, 2.23, 0.11);
@@ -995,7 +1130,7 @@ export function town(scene, materials) {
         box('iron', dark, X + j * 1.98, h, Z + 1.29, 0.13, 0.06, 0.13);
     }
     beam(X, 2.14, Z + 1.34, 4.22, 0.11, 0.18);
-    beam(X, 3.24, Z - 1.29, 4.22, 0.11, 0.13);
+    beam(X, 3.223, Z - 1.29, 4.22, 0.11, 0.13);
     lantern(X + s * 1.62, 1.7, Z + 1.29, 0.2);
     beam(X + s * 1.62, 1.97, Z + 1.29, 0.03, 0.18, 0.03);
     for (let j = 0; j < 4; j++) {
@@ -1063,20 +1198,18 @@ export function town(scene, materials) {
     ]) {
       const x = s * u,
         z = w + s * 0.32;
-      draw(cask, 'wood', 0xba9066, x, 0, z, 1, 1, 1);
-      for (const h of [0.056, 0.219, 0.755, 0.924]) {
-        const d = h < 0.1 || h > 0.9 ? 0.614 : 0.677;
-        draw(band, 'iron', 0x554c42, x, h, z, d, 0.052, d);
-      }
-      for (let i = -2; i <= 2; i++)
-        beam(x, 0.952, z + i * 0.099, Math.sqrt(0.24 - 0.038 * i * i), 0.031, 0.096, 0, 0xc49866);
+      cargo?.barrel(x, z - 35, 0.95 + 0.13 * Math.sin(x * 7 + z));
     }
   }
   beam(0, 5.14, -21.84, 5.3, 0.69, 0.64);
   for (const s of [-1, 1]) {
     beam(s * 2.8, 2.96, -21.48, 0.11, 0.11, 0.78);
     lantern(s * 2.8, 2.56, -21.26, 0.38);
-    draw(pole, 'iron', 0xb48844, s * 0.26, 1.55, -21.59, 0.17, 0.092, 0.17, Math.PI / 2);
+    draw(pole, 'iron', 0xb48844, s * 0.26, 1.55, -21.69, 0.17, 0.162, 0.17, Math.PI / 2);
+    draw(handle, 'iron', 0x936635, s * 0.26, 1.434, -21.613, 1, 1, 1);
+    for (const y of [0.59, 2.63, 4.12])
+      for (const x of [0.24, 0.66, 1.12, 1.72])
+        draw(bud, 'iron', 0xa48352, s * x, y, -21.606, 0.078, 0.076, 0.044);
     for (let i = 0; i < 3; i++)
       box('stone', 0xe9d9b2, s * 2.28, 5.58 + i * 0.27, -21.94, 0.75 + i * 0.14, 0.18, 1.21);
   }
@@ -1086,7 +1219,18 @@ export function town(scene, materials) {
   place(-0.68, -46.69, 0);
   const limestone = 0xf2e0b8,
     bronze = 0xb0884d;
-  const turn = (profile, key, tint) => draw(lathe(profile, 48), key, tint, 0, 0, 0, 1, 1, 1);
+  // Space UVs by the distance around and along the carved profile.
+  const turn = (profile, key, tint) => {
+    const g = lathe(profile, 48);
+    const radius = profile.reduce((sum, p) => sum + p[0], 0) / profile.length;
+    let length = 0;
+    for (const [j, [r, y]] of profile.entries()) {
+      if (j) length += Math.hypot(profile[j - 1][0] - r, profile[j - 1][1] - y);
+      for (let i = 0; i <= 48; i++)
+        g.attributes.uv.setXY(i * profile.length + j, (i * radius) / 48, length);
+    }
+    draw(g, key, tint, 0, 0, 0, 1, 1, 1);
+  };
   turn(
     [
       [1.26, 0],
@@ -1175,10 +1319,11 @@ export function town(scene, materials) {
     );
   }
   draw(new T.SphereGeometry(0.14, 24, 14), 'iron', 0xf8cc78, 0, 2.163, 0, 1, 1, 0.65);
-  const clock = { value: 0 };
+
   root.userData.fountain = (t) => {
     clock.value = t;
   };
+  const droplet = new T.OctahedronGeometry(0.5);
   const water = (surfaces.pool = new T.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.082,
@@ -1188,10 +1333,22 @@ export function town(scene, materials) {
   water.onBeforeCompile = (shader) => {
     shader.uniforms.flow = clock;
     shader.vertexShader =
-      'varying vec3 basin;\n' +
+      'varying vec3 basin; uniform float flow;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nbasin = position - vec3(-.68,0.,-46.69);',
+        `#include <begin_vertex>
+        basin = position - vec3(-.68,0.,-46.69);
+        // A droplet's UV stores phase and direction, shared by all its vertices.
+        if(uv.x<0.){
+          float lifetime=.142+.104*uv.y;
+          float dt=fract(flow/lifetime+uv.x)*lifetime;
+          transformed.y+=4.905*dt*(lifetime-dt);
+          transformed.xz+=vec2(sin(uv.x*19.),cos(uv.x*19.))*.431*dt;
+        }else if(basin.y>.594 && basin.y<1.71){
+          float arcLength=1.664-basin.y;
+          transformed.xz+=arcLength*.003*sin(27.*basin.y+flow*14.+basin.x);
+        }
+        `,
       );
     shader.fragmentShader =
       'varying vec3 basin; uniform float flow;\n' +
@@ -1202,7 +1359,7 @@ export function town(scene, materials) {
       vec2 p=basin.xz;
       vec2 q=abs(p);
       float d=min(length(q-vec2(.649)),length(vec2(max(q.x,q.y)-.918,min(q.x,q.y))));
-      float ring=sin(128.*d-13.*flow);
+      float ring=sin(118.*d-12.*flow)*(1.-smoothstep(.004,.026,fwidth(d)))*exp(-4.*d);
       float splash=1.-smoothstep(.012,.122,d);
       float wave=sin(31.*p.x+18.*p.y+2.*flow+ring)+sin(44.*p.y-2.*flow+sin(p.x*34.));
       float jet=sin(78.*basin.y+14.*flow+wave*2.);
@@ -1212,7 +1369,7 @@ export function town(scene, materials) {
       }else{
         diffuseColor.rgb*=.8+.2*smoothstep(.37,.52,length(p));
       }
-      normal=normalize(normal+vec3(.064*wave,.05*ring,.072*(ring+jet)));
+      normal=normalize(normal+vec3(.033*wave,.078*ring,.053*ring+.028*jet));
       diffuseColor.rgb+=vec3(.52,.62,.61)*splash*(.77+.22*ring);
     `,
       );
@@ -1254,13 +1411,155 @@ export function town(scene, materials) {
       0,
       -angle,
     );
+    for (const [r, size, length] of [
+      [0.545, 0.158, 0.062],
+      [0.638, 0.123, 0.022],
+      [0.673, 0.132, 0.021],
+    ])
+      draw(pole, 'iron', 0x92713e, s * r, 1.663, c * r, size, length, size, Math.PI / 2, 0, -angle);
+    for (let k = 0; k < 13; k++) {
+      const r = 0.006 + rand() * 0.009;
+      draw(droplet, 'pool', 0xd8ece7, 0.917 * s, 0.585, 0.917 * c, r, r * 1.6, r);
+    }
     const stream = new T.QuadraticBezierCurve3(
       new T.Vector3(0.665 * s, 1.663, 0.665 * c),
       new T.Vector3(0.792 * s, 1.667, 0.792 * c),
       new T.Vector3(0.918 * s, 0.58, 0.918 * c),
     );
-    draw(new T.TubeGeometry(stream, 24, 0.012, 7, false), 'pool', 0x98b6b7, 0, 0, 0, 1, 1, 1);
+    // Water accelerates under gravity. Reduce the stream's cross section
+    // along the parabola to preserve the flow rate at the outlet.
+    const jet = new T.TubeGeometry(stream, 24, 1, 7, false);
+    const p = jet.attributes.position;
+    for (let k = 0; k <= 24; k++) {
+      const center = stream.getPointAt(k / 24);
+      const r = 0.022 * Math.pow(1 + 20 * Math.max(0, 1.663 - center.y), -0.25);
+      for (let l = 0; l <= 7; l++) {
+        const n = k * 8 + l;
+        v.fromBufferAttribute(p, n).sub(center).multiplyScalar(r).add(center);
+        p.setXYZ(n, v.x, v.y, v.z);
+      }
+    }
+    draw(jet, 'pool', 0x98b6b7, 0, 0, 0, 1, 1, 1);
   }
   finish('Fountain');
+
+  // The market houses turn the corner into a shared washing court. The two
+  // rear gables follow the ridge heights of their respective neighbours.
+  function residentialLane() {
+    for (const side of [-1, 1]) {
+      const north = side === 1;
+      const yaw = north ? 0 : Math.PI;
+      const z = north ? -27.575 : -19.85;
+      const paint = north ? 0x465f62 : 0x924533;
+      place(9, z, yaw);
+      entry(0, north ? 1.13 : 1.27, 0, paint);
+      for (const s of [-1, 1]) {
+        windowBay(s * 2.27, 1.66, 0, 1.12, 1.35, paint, north);
+        beam(s * 3.32, 1.53, 0.044, 0.15, 3.06, 0.157);
+        if (s === side) flowerbox(s * 2.27, 0.79, 0.29, 1.24);
+      }
+      // Reopen two of the four upper shutters, aligned to the original uprights.
+      const [front, d, off] = north ? [5.13, 7.686, 0.352] : [5.22, 7.318, 0.244];
+      for (const j of north ? [0, 2] : [1, 3]) {
+        const x = side * (front - off + ((j + 0.5) * (d + off)) / 4 - 9);
+        windowBay(x, 4.38, 0.135, 1, 1.35, paint, false);
+        if (j < 2) flowerbox(x, 3.51, 0.38, 1.3);
+      }
+      ivy(-side * 3.35, 5.4, 0.23, north ? 2.45 : 4, 0.42);
+      if (north) {
+        // A bench under the window, with uneven plank ends.
+        for (let i = 0; i < 3; i++)
+          beam(-2.2, 0.48, 0.23 + 0.15 * i, 1.82 + 0.07 * rand(), 0.076, 0.143);
+        for (const x of [-2.91, -1.49]) {
+          beam(x, 0.21, 0.38, 0.118, 0.42, 0.4);
+          beam(x, 0.42, 0.38, 0.15, 0.08, 0.51);
+        }
+      } else firewood(2.2);
+
+      // Rear cottages sit astride the join between the old house and the
+      // taller balcony building closing the far end of the court.
+      place(15.85, north ? -27.42 : -20.16, yaw);
+      const h = north ? 5.6 : 5.07,
+        rise = north ? 3.03 : 2.37;
+      const lime = north ? 0xf0cda0 : 0xc8c6b8;
+      const door = north ? 0x765241 : 0x536e72;
+      box('stone', 0xd0bda3, 0, 1.42, -2.7, 6.71, 2.88, 5.4);
+      box('plaster', lime, 0, (h + 2.84) / 2, -2.61, 6.73, h - 2.84, 5.6);
+      const peak = new T.Shape();
+      peak.moveTo(-3.36, 0);
+      peak.lineTo(0, rise);
+      peak.lineTo(3.36, 0);
+      peak.closePath();
+      extrusion(peak, 'plaster', lime, 0, h, -5.38, 5.57);
+      const angle = Math.atan2(rise, 3.36);
+      for (const s of [-1, 1]) {
+        box(
+          'roof',
+          north ? 0x805747 : 0x716059,
+          s * 1.805,
+          h + rise - 1.805 * Math.tan(angle),
+          -2.37,
+          3.68 / Math.cos(angle),
+          0.16,
+          6.1,
+          0,
+          0,
+          -s * angle,
+        );
+        span(0, h + rise, s * 3.61, h - 0.25 * Math.tan(angle), 0.65, 0.17);
+        span(s * 2.9, h + 0.02, s * 1.25, h + rise * 0.59, 0.241, 0.145);
+        beam(s * 2.98, h - 0.16, 0.4, 0.18, 0.19, 0.82);
+        for (const x of [s * 3.21, s * 1.09]) {
+          beam(x, h / 2, 0.08, 0.161, h, 0.23);
+          beam(x, (h + 2.86) / 2, 0.265, 0.155, h - 2.86, 0.15);
+          box('wood', timber, x, 2.61, 0.22, 0.11, 0.115, 0.66, -0.77);
+          beam(x, 2.79, 0.31, 0.17, 0.15, 0.75);
+        }
+        windowBay(s * 2.11, (h + 2.86) / 2, 0.2, 0.95, 1.2, door, north);
+        windowBay(s * 2.12, 1.67, 0, 0.92, 1.17, door, false);
+      }
+      beam(0, h + rise * 0.5, 0.26, 0.16, rise, 0.14);
+      for (const y of [2.86, h]) beam(0, y, 0.24, 6.75, 0.19, 0.21);
+      windowBay(0, h + rise * 0.39, 0.28, 0.74, 0.95, door, false);
+      chimney(side * 1.87, h + rise * 0.58, -2.85);
+      if (north) {
+        windowBay(0, 4.21, 0.2, 1.05, 1.44, door, true);
+        flowerbox(0, 3.33, 0.51, 1.45);
+        firewood(2.1);
+      } else {
+        for (const s of [-1, 1]) span(-s * 0.94, 3, s * 0.94, h - 0.12, 0.25, 0.13);
+        flowerbox(-2.1, 3.18, 0.43, 1.16);
+      }
+      entry(-0.35 * side, 1.04, 0, door);
+      beam(side * 0.67, 2.34, 0.23, 0.11, 0.1, 0.61);
+      lantern(side * 0.67, 2.09, 0.46, 0.2);
+      ivy(-side * 3.06, h - 0.19, 0.39, h - 0.49, 0.58);
+      if (!north) {
+        beam(2.11, 0.83, 0.25, 1.45, 0.075, 0.42);
+        for (const x of [1.6, 2.6]) box('wood', timber, x, 0.63, 0.18, 0.09, 0.09, 0.51, -0.76);
+        for (const [x, t, c] of [
+          [1.76, 1.55, 0x944e34],
+          [2.12, 1, 0x536463],
+          [2.44, 1.19, 0xe9d0a2],
+        ])
+          draw(vessel, 'pane', c, x, 0.86, 0.27, t, t, t);
+      }
+    }
+    place(12.26, -23.72, -Math.PI / 2);
+    laundry(7.34, 4.52, 0.18);
+  }
+
+  function firewood(x) {
+    for (const s of [-1, 1]) beam(x + s * 0.84, 0.41, 0.29, 0.084, 0.83, 0.19);
+    for (let j = 0; j < 4; j++)
+      for (let i = 0; i < 9 - j; i++) {
+        const xx = x + (i - 4 + j * 0.5) * 0.17,
+          y = 0.085 + j * 0.149;
+        const d = 0.38 + 0.17 * rand(),
+          w = 0.153 + rand() * 0.019;
+        draw(pole, 'wood', dark, xx, y, 0.06 + d * 0.5, w, d, w, Math.PI / 2);
+        draw(pole, 'wood', 0xcc9d67, xx, y, 0.06 + d, w - 0.026, 0.007, w - 0.026, Math.PI / 2);
+      }
+  }
   return root;
 }

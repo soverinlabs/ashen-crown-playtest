@@ -1,3 +1,4 @@
+import { wharf, coasterRig } from './wharf.js';
 import { grove } from './grove.js';
 import * as T from 'three';
 
@@ -101,9 +102,12 @@ export function port(
     x -= w / 2;
     y -= h / 2;
     z -= d / 2;
-    for (const a of [x, X]) quad(m, col, [a, y, z], [a, y, Z], [a, H, Z], [a, H, z], d, h);
-    for (const a of [y, H]) quad(m, col, [x, a, z], [X, a, z], [X, a, Z], [x, a, Z], w, d);
-    for (const a of [z, Z]) quad(m, col, [x, y, a], [X, y, a], [X, H, a], [x, H, a], w, h);
+    quad(m, col, [x, y, z], [x, y, Z], [x, H, Z], [x, H, z], d, h);
+    quad(m, col, [X, y, z], [X, H, z], [X, H, Z], [X, y, Z], h, d);
+    quad(m, col, [x, y, z], [X, y, z], [X, y, Z], [x, y, Z], w, d);
+    quad(m, col, [x, H, z], [x, H, Z], [X, H, Z], [X, H, z], d, w);
+    quad(m, col, [x, y, z], [x, H, z], [X, H, z], [X, y, z], h, w);
+    quad(m, col, [x, y, Z], [X, y, Z], [X, H, Z], [x, H, Z], w, h);
   }
   const rope = (a, b, r = 0.013, col = tar) => bar(a, b, r, col, flat, 4);
   const pole = (x, z, h = 0.63) => {
@@ -118,20 +122,23 @@ export function port(
     [-1.02, 0.24, 0x897f6b],
     [-1.68, 1.08, 0x62634b],
   ]) {
-    box(4.78, y, 5, 0.48, h, 32, col, stone);
-    box(26, y, -11.22, 42, h, 0.49, col, stone);
+    box(4.78, y - 0.01, 5, 0.48, h, 32, col, stone);
+    box(10.2, y, -11.22, 10.4, h, 0.49, col, stone);
   }
-  for (let j = 0; j < 58; j++) {
+  for (let j = 0; j < 38; j++) {
     const x = j < 29 ? 4.82 : 5.56 + (j - 29) * 1.115,
       z = j < 29 ? -10.45 + j * 1.115 : -11.12;
+    const curb = rand(),
+      tint = rand();
+    if (j < 29 && Math.abs(z - 17.95) < 1.6) continue;
     box(
       x,
-      0.025 + rand() * 0.014,
+      0.025 + curb * 0.014,
       z,
       j < 29 ? 0.52 : 1.1,
       0.16,
       j < 29 ? 1.1 : 0.52,
-      rand() > 0.5 ? 0xece7da : 0xd1c2aa,
+      tint > 0.5 ? 0xece7da : 0xd1c2aa,
       stone,
     );
   }
@@ -242,7 +249,7 @@ export function port(
     box(-10, y, 33.84, 30, h, 0.42, col, stone);
   }
   for (let i = 0; i < 12; i++) box(4.82, 0.03, 21.55 + i * 1.08, 0.52, 0.16, 1.07, 0xd5c5ae, stone);
-  for (const z of [18.5, 22.4, 26.2, 30.8]) pole(5.17, z, 0.57);
+  for (const z of [22.4, 26.2, 30.8]) pole(5.17, z, 0.57);
   for (const [x, z, w] of [
     [-2.94, 14.7, 1.11],
     [-4.08, 14.68, 1.03],
@@ -266,16 +273,39 @@ export function port(
   coil(-3.54, 12.89);
   seed = savedSeed;
   finish('Quay stores');
+  const tools = {
+    box,
+    bar,
+    quad,
+    pole,
+    rope,
+    coil,
+    crate,
+    wood,
+    flat,
+    stone,
+    oak,
+    hemp,
+    iron,
+    tar,
+    brass,
+    rand,
+  };
+  wharf(tools);
+  finish('Freight pier');
+  seed = savedSeed;
   const boats = [];
-  function vessel(x, z, L, W, angle, big) {
-    const N = big ? 32 : 18,
-      rows = big ? 16 : 6;
+  function vessel(x, z, L, W, angle, big, canvas) {
+    const N = canvas ? 22 : big ? 32 : 18,
+      rows = canvas ? 10 : big ? 16 : 6;
     const width = (t) =>
       W *
       (0.008 + 0.992 * Math.pow(Math.sin(PI * Math.min(0.5, t) * 0.999), 0.69)) *
       (1 - 0.37 * Math.pow(t, 6));
     const rim = (t) =>
-      big ? 1.84 + 0.72 * (2 * t - 1) ** 4 + 0.29 * t : 0.42 + 0.23 * (2 * t - 1) ** 4;
+      big
+        ? (canvas ? 1.49 : 1.84) + 0.72 * (2 * t - 1) ** 4 + 0.29 * t
+        : 0.42 + 0.23 * (2 * t - 1) ** 4;
     const point = (t, v, k, extra = 0) => [
       k * (width(t) * (0.29 + 0.71 * Math.sin(v * 1.83)) + extra),
       rim(t) * v - (big ? 1.19 : 0.46) * (1 - v),
@@ -306,6 +336,17 @@ export function port(
             L / N,
             (rim(t) + 1) / rows,
           );
+          if (j === 0 && k === 1)
+            quad(
+              wood,
+              col,
+              point(t, v, -1),
+              point(t, v, 1),
+              point(t, w, 1),
+              point(t, w, -1),
+              0.04,
+              0.19,
+            );
           if (j === N - 1 && k === 1)
             quad(
               wood,
@@ -355,6 +396,8 @@ export function port(
         bar([k * 0.42, 0.37, -1.65], [k * 0.41, 0.37, 1.3], 0.028, oak, wood);
         box(k * 0.41, 0.37, 1.51, 0.138, 0.045, 0.59);
       }
+    } else if (canvas) {
+      coasterRig(tools, point, canvas);
     } else {
       const crimson = 0x903c25,
         green = 0x234c48;
@@ -471,7 +514,31 @@ export function port(
         box(0.57, 1.93, z, 0.66, 0.65, 0.62);
       }
     }
-    const boat = finish(big ? 'Coastal merchant' : 'Tender');
+    const boat = finish(canvas ? 'Lugger' : big ? 'Coastal merchant' : 'Tender');
+    // Seal the opening after the floorboards draw, before the sea (order 90).
+    // Each mask shares its boat's heave, pitch, roll and exact rim vertices.
+    if (!big) {
+      const lid = [];
+      for (let j = 0; j < N; j++) {
+        const a = j / N,
+          b = (j + 1) / N;
+        lid.push(
+          ...point(a, 1, -1),
+          ...point(a, 1, 1),
+          ...point(b, 1, 1),
+          ...point(a, 1, -1),
+          ...point(b, 1, 1),
+          ...point(b, 1, -1),
+        );
+      }
+      const seal = new T.Mesh(
+        new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(lid, 3)),
+        new T.MeshBasicMaterial({ colorWrite: false, side: T.DoubleSide }),
+      );
+      seal.renderOrder = 80;
+      seal.name = 'Dry bilge';
+      boat.add(seal);
+    }
     boat.position.set(x, -1.2, z);
     boat.rotation.order = 'YXZ';
     boat.rotation.y = angle;
@@ -481,11 +548,19 @@ export function port(
   const merchant = vessel(13.31, 1.23, 15.3, 2.28, 0, true);
   vessel(7.72, 10.64, 4.95, 0.98, 0.18, false);
   vessel(7.73, -8.64, 4.21, 0.77, -1.27, false);
-  const forest = grove({ quad, bar, box, finish, flat, wood, stone });
+  const terrainSeed = seed;
+  const coaster = vessel(22.1, 17.95, 10.4, 1.6, 0, true, 0xd8b78b);
+  const outbound = vessel(27, 49, 10.4, 1.6, 3.24, true, 0x9d462c);
+  outbound.scale.setScalar(0.79);
+  seed = terrainSeed;
+  const roof = (materials.roof || stone).clone();
+  roof.vertexColors = true;
+  roof.side = T.DoubleSide;
+  const forest = grove({ quad, bar, box, finish, flat, wood, stone, roof });
   // The uplands have separate ridges to keep depth in the low fog.
   for (let band = 0; band < 3; band++) {
     const height = (z, t) =>
-      Math.pow(Math.sin(t * PI), 1.21) *
+      Math.pow(Math.max(0, Math.sin(t * PI)), 1.21) *
       (6 +
         4.5 * band +
         2.7 * sin(z * 0.18 + band) +
@@ -497,6 +572,7 @@ export function port(
       -2.1 + height(z, t),
       z,
     ];
+    if (band === 0) forest.bank(terrain, -10, 150, 0.68, forest.ridge);
     for (let j = -42; j < 65; j++) {
       const z = j * 1.42,
         u = z + 1.42;
@@ -504,7 +580,7 @@ export function port(
         const t = i / 11,
           f = (i + 1) / 11;
         quad(
-          stone,
+          forest.rock,
           i < 2 ? 0x786d62 : band === 0 ? 0x55593b : 0x414f45,
           terrain(z, t),
           terrain(u, t),
@@ -514,7 +590,6 @@ export function port(
           2.65,
         );
       }
-      if (band === 0 && z > -9) forest.strand((t) => terrain(z, t));
       for (let j = 0; j < (band === 0 ? 5 : 2); j++) {
         const [x, y, d] = terrain(z + rand() * 1.42, 0.21 + rand() * 0.48),
           h = 2.91 + rand() * 5.22;
@@ -522,30 +597,22 @@ export function port(
       }
     }
   }
-  for (const [x, z, h] of [
-    [36, -12.8, 12],
-    [41, -21, 15],
-    [29, -20, 7],
-  ]) {
-    bar([x, -1, z], [x, h, z], 2.13, 0xc0ac94, stone, 10, 1.72);
-    bar([x, h - 1.6, z], [x, h, z], 2.17, 0x968575, stone, 10);
-    bar([x, h, z], [x, h + 4.6, z], 2.35, 0x503932, flat, 10, 0.02);
-    for (let i = 0; i < 10; i++) {
-      const t = (PI * i) / 5;
-      box(x + 2.04 * cos(t), h - 0.72, z + 2.04 * sin(t), 0.25, 0.77, 0.25, tar, flat);
-    }
-  }
-  // Continue the quay behind the orchard. The bank hides the ends of the
-  // distant tree cards from the lower dock sightline.
-  box(18, -0.79, -24, 17, 1.9, 25, 0x686440, stone);
-  for (let j = 0; j < 18; j++) {
-    const x = 10 + j * 0.81;
-    forest.ridge(x, 0, -12.5 - 0.46 * sin(x), 1.8 + 0.85 * cos(x * 3));
-    box(x, 0.22, -11.94, 0.81, 0.39 + 0.08 * cos(j), 0.82, 0x958361, stone);
-  }
-  box(49, 2.89, -13.35, 50, 6.12, 2.22, 0xbfb6a0, stone);
-  for (let j = 0; j < 47; j++)
-    box(24.4 + j * 1.09, 6.17, -12.56, 0.64, 0.81, 0.47, 0xbfb6a0, stone);
+  forest.fortress(forest.ridge);
+  // The quay has sheltered shallows on either side of the berths.
+  for (const [x, z, r] of [
+    [5.14, 15.4, 0.65],
+    [5.35, 16, 0.46],
+    [5.1, 16.5, 0.77],
+    [5.37, 17.8, 0.48],
+    [5.25, 20.6, 1.23],
+    [5.79, 20.7, 0.62],
+    [5.11, 21.5, 0.7],
+    [5.12, 26, 0.87],
+    [5.55, 26.4, 0.44],
+    [5.46, -3.13, 0.52],
+    [5.12, -3.35, 0.45],
+  ])
+    forest.rubble([x, -1.28, z], r, PI * 0.5 + sin(z) * 0.33);
   finish('Coastal uplands', false);
   // Each warping line stretches from the moving gunwale to a fixed post.
   const lineGeometry = new T.CylinderGeometry(0.026, 0.026, 1, 7);
@@ -554,6 +621,7 @@ export function port(
     scene.add(line);
     const t = k < 0 ? 0.154 : 0.882;
     return {
+      ship: merchant,
       line,
       pier: P(10.22, 0.29, k < 0 ? -3.98 : 7.02),
       gunwale: P(
@@ -566,6 +634,24 @@ export function port(
       ),
     };
   });
+  for (const k of [-1, 1]) {
+    const line = new T.Mesh(lineGeometry, ties[0].line.material);
+    scene.add(line);
+    const t = 0.5 + k * 0.285;
+    ties.push({
+      ship: coaster,
+      line,
+      pier: P(19.99, 0.34, 17.95 + k * 3.38),
+      gunwale: P(
+        -1.6 *
+          (0.008 + 0.992 * Math.pow(sin(PI * Math.min(0.5, t) * 0.999), 0.69)) *
+          (1 - 0.37 * t ** 6) *
+          0.967,
+        1.49 + 0.72 * (2 * t - 1) ** 4 + 0.29 * t,
+        10.4 * (t - 0.5),
+      ),
+    });
+  }
   const a = P(),
     b = P();
   function update(t) {
@@ -584,8 +670,9 @@ export function port(
       boat.rotation.z = Math.atan2(right - left, 2 * W);
     }
     merchant.updateMatrixWorld();
-    for (const { line, pier, gunwale } of ties) {
-      a.copy(gunwale).applyMatrix4(merchant.matrixWorld);
+    coaster.updateMatrixWorld();
+    for (const { ship, line, pier, gunwale } of ties) {
+      a.copy(gunwale).applyMatrix4(ship.matrixWorld);
       line.position.lerpVectors(pier, a, 0.5);
       b.subVectors(a, pier);
       line.scale.y = b.length();
