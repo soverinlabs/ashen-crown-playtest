@@ -45,9 +45,9 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
   const town = sites.find((s) => s.id === 'sabratha');
   let orders;
   if (rts) {
-    toggle.textContent = 'RTS · V';
+    toggle.hidden = true;
     hud.classList.add('tactical');
-    back.textContent = 'Travel on foot · V';
+    back.textContent = 'Find hero';
     region.hidden = western.hidden = eastern.hidden = true;
     const desert = document.createElement('button');
     desert.textContent = 'Sabratha';
@@ -171,9 +171,14 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
     tx = M.clamp(tx, island[0] - radiusX, island[0] + radiusX);
     tz = M.clamp(tz, island[1] - radiusZ, island[1] + radiusZ);
   }
+  const nearHero = () => Math.hypot(tx - pos.x, tz - pos.z) < 6;
   function zoom(factor, cx = innerWidth / 2, cy = innerHeight / 2) {
+    if (rts && (returning || area.menu.paused())) return;
     if (!start()) return;
+    if (rts && h === 0 && factor > 1) return fly(pos.x, pos.z, 26);
+    if (rts && flight && flight.height === 26 && h < 18 && factor > 1) return;
     manual();
+    if (rts && nearHero() && factor < 1 && (goal + 6) * factor - 6 < tacticalHeight) return leave();
     const next = M.clamp((goal + 6) * factor - 6, tacticalHeight, maximum());
     // Scale around the cursor in the north-up projection.
     const delta = ((goal - next) * span) / innerHeight;
@@ -194,7 +199,7 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
     constrain();
   }
   toggle.onclick = () => fly(pos.x, pos.z, rts ? 26 : 80);
-  back.onclick = leave;
+  back.onclick = rts ? () => fly(pos.x, pos.z, 26) : leave;
   function landing() {
     if (flight || returning || h < tacticalHeight - 0.1 || h > 100) return;
     for (let r = 0; r <= 6; r += 1)
@@ -221,6 +226,7 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
       const [a, , b] = point;
       const name = heading.dataset.place;
       area.menu.route({ x: a, z: b, name });
+      back.click();
       return;
     }
     pos.set(...point);
@@ -246,7 +252,7 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
   canvas.addEventListener(
     'wheel',
     (e) => {
-      if (!cam.userData.survey && (rts || e.deltaY <= 0 || !follow.atLimit())) return;
+      if (!cam.userData.survey && (e.deltaY <= 0 || !follow.atLimit())) return;
       if (!e.deltaY || !start()) return;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -271,14 +277,14 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
       )
         return;
       if (rts && area.menu.paused()) return;
-      if (e.code === 'KeyV' && !e.repeat) {
+      if (!rts && e.code === 'KeyV' && !e.repeat) {
         if (cam.userData.survey) leave();
         else document.querySelector('#fly').click();
       }
       if (!cam.userData.survey) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (e.code === 'Escape' && !e.repeat) leave();
+      if (e.code === 'Escape' && !e.repeat) back.click();
       if (e.code === 'Minus') zoom(1.45);
       if (e.code === 'Equal') zoom(1 / 1.45);
       keys.add(e.code);
@@ -291,7 +297,10 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
     pointers.clear();
   });
   canvas.addEventListener('pointerdown', (e) => {
-    if (!cam.userData.survey) return;
+    if (!cam.userData.survey) {
+      if (rts && e.pointerType === 'touch') pointers.set(e.pointerId, e);
+      return;
+    }
     e.stopPropagation();
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, e);
@@ -302,8 +311,10 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
     if (!prev) return;
     pointers.set(e.pointerId, e);
     const second = [...pointers.values()].find((p) => p !== e);
+    if (!cam.userData.survey && !second) return;
     if (second) {
       const length = (p) => Math.hypot(p.clientX - second.clientX, p.clientY - second.clientY);
+      if (!cam.userData.survey && length(e) >= length(prev)) return;
       if (length(e) > 1 && length(prev) > 1)
         zoom(
           length(prev) / length(e),
@@ -403,7 +414,7 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
     cam.updateMatrixWorld();
     const alpha = M.smoothstep(h, overview(), Math.max(1750, overview() + 470));
     cam.userData.fullAtlas = alpha === 1;
-    into.disabled = !flight && goal <= tacticalHeight;
+    into.disabled = !flight && goal <= tacticalHeight && !(rts && nearHero());
     const point = landing();
     walk.hidden = !point;
     if (rts) {
@@ -431,22 +442,22 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
       orders.hidden = !local || h > 165 || !(pier || nearest === town);
       const d = point ? Math.round(Math.hypot(point[0] - pos.x, point[2] - pos.z)) : 0;
       const dest = area.menu.destination();
-      const selected = point && dest && Math.hypot(point[0] - dest.x, point[2] - dest.z) < 1;
       if (point) {
         if (heading.dataset.place !== title) heading.dataset.place = title;
-        const action = selected ? 'Route set · ' + d + ' m' : 'Set walking route · ' + d + ' m';
+        const action = 'Set walking route · ' + d + ' m';
         if (walk.textContent !== action) walk.textContent = action;
       }
       walk.hidden = !point || d < 3;
-      walk.disabled = !!selected;
-      const tip = selected
-        ? 'Press V to follow the route on foot'
+      const tip = flight
+        ? 'Moving camera'
         : h > 100
           ? 'Zoom in to plan a route'
-          : point
-            ? 'Drag to pan · Scroll to zoom · V to travel'
-            : flight
-              ? 'Moving camera'
+          : nearHero()
+            ? dest
+              ? 'Zoom in to walk to ' + dest.name
+              : 'Zoom in to explore on foot · Drag to scout'
+            : point
+              ? 'Find hero to resume travel · Drag to scout'
               : 'Pan to open ground';
       if (hint.textContent !== tip) hint.textContent = tip;
     }

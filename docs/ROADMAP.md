@@ -122,6 +122,6 @@ The waterfront uses sky visibility baked from street geometry, nearby cobbleston
 ## Live RTS and travel preview
 
 - [x] Open `/graphics?place=sabratha&as=Darian&view=rts` above the live market. Keep ordinary graphics links unchanged.
-- [x] Separate inspection from movement. Selecting a town moves the camera. Marking a route changes the walking guide. V follows the same traveller with a wider camera.
+- [x] Separate inspection from movement. Selecting a town moves the camera. Marking a route sets the guide and centres the camera on the traveller. Zooming in there follows the traveller. Zooming out returns to RTS. Remote scouting and open harbour orders stay overhead.
 - [x] Expose Sabratha’s existing wage and freight choices overhead. Each trade change reloads the preview and resets the bag.
 - [ ] Connect battle orders and persistent operations to the campaign simulation. The preview does not command armies.

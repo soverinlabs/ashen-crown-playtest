@@ -433,7 +433,12 @@ function stop() {
   pointers.clear();
   travelX = travelZ = 0;
 }
-if (cam.userData.rtsPreview) document.querySelector('#fly').click();
+if (cam.userData.rtsPreview) {
+  hint.textContent = touch
+    ? 'Pinch to return to RTS'
+    : 'WASD to walk · Drag to look · Zoom out for RTS';
+  document.querySelector('#fly').click();
+}
 onkeydown = (e) => {
   keys.add(e.code);
   hint.style.opacity = 0;
