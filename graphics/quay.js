@@ -234,7 +234,7 @@ function attach(m) {
   return contacts;
 }
 const player = models[0];
-cam.userData.rtsPreview = !!layout && params.get('view') === 'rts';
+cam.userData.rtsPreview = !!layout && !params.has('capture') && params.get('view') !== 'walk';
 const follow = await traveller(player, cast, cam, attach(player), layout);
 player.root.visible = false;
 document.querySelector('progress').max = positions.length;
@@ -296,7 +296,7 @@ function draw(t, manual = false) {
   if (!layout) talk.frame(t);
   cam.getWorldDirection(dir);
   const conditions = skyTime(t, cam);
-  if (cam.userData.survey) scene.fog.density /= 1 + Math.max(0, cam.position.y - 5) / 32;
+  if (cam.userData.survey) scene.fog.density /= 1 + Math.max(0, cam.position.y - 5) / 23;
   updateShadows(cam, import.meta.env.DEV && params.has('capture'));
   if (area) {
     sea.position.set(Math.round(cam.position.x), -1.2, Math.round(cam.position.z));
@@ -489,7 +489,7 @@ function loop(now) {
     stop();
     if (!area) transfer.frame(dt);
     else time += dt;
-    if (!cam.userData.fullAtlas) draw(time, true);
+    draw(time, true);
     requestAnimationFrame(loop);
     return;
   }

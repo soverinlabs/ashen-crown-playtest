@@ -92,3 +92,14 @@ test('roadside holdings stay small and reject unlevel ground', () => {
   }
   expect(islandTowns(sites, () => 3, arteries).plots).toHaveLength(0);
 });
+
+test('the outer lanes support occupied plots on multiple sides of each market', () => {
+  for (const { id, x, z, major, name } of sites) {
+    const outer = plots.filter(
+      (p) => p.village === id && Math.hypot(p.x - x, p.z - z) > (major ? 100 : 55),
+    );
+    expect(outer.length, name).toBeGreaterThanOrEqual(major ? 85 : 15);
+    const quarters = new Set(outer.map((p) => Number(p.x > x) + 2 * Number(p.z > z)));
+    expect(quarters.size, name).toBeGreaterThanOrEqual(3);
+  }
+});

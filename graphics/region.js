@@ -1,3 +1,4 @@
+import { cityEdges } from './cityEdges.js';
 import { westRoads, westLand } from './westGeo.js';
 import { westTowns } from './westTowns.js';
 import {
@@ -554,6 +555,10 @@ export function region() {
   roads.push(...westRoads, ...towns.roads);
   plots.push(...towns.plots);
   obstacles.push(...towns.plots);
+  const edges = cityEdges();
+  roads.push(...edges.roads);
+  plots.push(...edges.plots);
+  obstacles.push(...edges.plots);
   function land(x, z) {
     if (layout.outer?.(x, z)) return layout.height(x, z) > -0.36;
     if (x < west(z)) return layout.height ? layout.height(x, z) > -0.36 : westLand(x, z);

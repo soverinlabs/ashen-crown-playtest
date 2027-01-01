@@ -211,8 +211,8 @@ export async function ground(scene, mats, layout, moisture, relief) {
  if(survey>0.){
    vec2 valley=vec2(q.x*.89+q.y*.68,q.y*.87-q.x*.71);
    float soil=.42*n(valley*.025)+.36*n(valley*.097)+.22*n(q*.21);
-   vec3 field=texture2D(pasture,valley*.187).rgb;
-   float hedge = n(floor(valley/vec2(36.,67.)+.14*n(q*.04)));
+   vec3 field=texture2D(pasture,tex*.83).rgb;
+   float hedge = h(floor(valley/vec2(36.,67.)+.14*n(q*.04)));
    vec3 blades=mix(vec3(.19,.50,.37),vec3(.69,1.07,.59),smoothstep(.24,.74,soil));
    float cultivated = smoothstep(.39,.68,n(valley*.008))*smoothstep(115.,220.,cameraPosition.y);
    blades=mix(blades,mix(vec3(.3,.55,.29),vec3(1.06,1.02,.47),hedge),cultivated*.72);

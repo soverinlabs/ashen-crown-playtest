@@ -83,9 +83,9 @@ export function islandNature(layout, clear) {
                   ? 3
                   : 0;
           h = min(gap * 4, 8 + 6 * rand() + woods * 3);
-        } else if (rand() < 0.45 + woods * 0.3) {
+        } else if (rand() < 0.45 + woods * 0.3 + (gap < 4.9 && patch > 0 ? 0.31 : 0)) {
           kind = 4;
-          h = 0.52 + 0.82 * rand();
+          h = min(gap, 0.52 + 0.82 * rand() + (gap < 4.9 ? 0.29 * max(0, patch) : 0));
         } else continue;
         items.push({ x, y, z, h, kind, angle: rand() * Math.PI * 2, shade: 0.75 + rand() * 0.42 });
       }
@@ -143,9 +143,11 @@ export function canopy(scene, sources, tile, time) {
               palms.setColorAt(palms.count++, color.setRGB(shade, shade, shade));
               continue;
             }
-            if (kind >= 4) continue;
-            const m = groups[kind],
-              w = h * (kind === 2 ? 1.08 : 0.75);
+            // Keep hedges visible from the tactical camera using the existing
+            // broadleaf batch. Only include cells within the scrub fade radius.
+            if (kind > 4 || (kind === 4 && (Math.abs(i - a) > 4 || Math.abs(j - b) > 4))) continue;
+            const m = groups[kind === 4 ? 0 : kind],
+              w = h * (kind === 4 ? 1.46 : kind === 2 ? 1.08 : 0.75);
             matrix
               .makeRotationY(angle)
               .scale(scale.set(w, h * 0.97, w))

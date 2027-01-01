@@ -53,7 +53,7 @@ export function neighbours(layout, paths, market, limit = Infinity) {
       }
     }
     // Give each road its strongest route before filling the longer streets.
-    if (!market && candidates.length > first) {
+    if (candidates.length > first) {
       const best = candidates.slice(first).reduce((a, b) => (a.score > b.score ? a : b));
       best.priority = 1;
     }

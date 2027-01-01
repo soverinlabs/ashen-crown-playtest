@@ -332,7 +332,13 @@ export function westNature(scene, layout, nursery, kit, sets) {
         '#include <project_vertex>',
         `
           #include <project_vertex>
-          if(distance(cameraPosition,instanceMatrix[3].xyz)<37.) gl_Position=vec4(2.,2.,2.,1.);`,
+          // Rank whole plants by root, independent of pan direction. Hand off
+          // to the terrain canopy before a 48 m cell leaves the resident ring.
+          vec3 root=instanceMatrix[3].xyz;
+          float rank=fract(dot(root.xz,vec2(.75487766,.56984029)));
+          float reach=instanceMatrix[1].y<2.1 ? 88.+rank*86. : 255.+rank*100.;
+          if(distance(cameraPosition,root)<37. || distance(cameraPosition.xz,root.xz)>reach
+            || cameraPosition.y>375.+rank*200.) gl_Position=vec4(2.,2.,2.,1.);`,
       );
     };
     crowns.push({ geometry: source.geometry, material: mat });

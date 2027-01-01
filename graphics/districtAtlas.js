@@ -1,5 +1,4 @@
 import preview from './atlas-preview.webp';
-import flight from './atlas-flight.webp';
 import relief from './atlas.webp';
 import { scale } from './corridor.js';
 
@@ -201,15 +200,8 @@ export function bindAtlas(panel, pos) {
 export function horizon(visit, livePlaces) {
   const layer = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   layer.style.cssText =
-    'position:fixed;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;background:#061d2d;display:none';
+    'position:fixed;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;display:none';
   layer.setAttribute('aria-label', 'Ardea');
-  layer.innerHTML = `
-    <g>
-      <image width="1120" height="640" href="${preview}"/>
-      <image width="1120" height="640"/>
-    </g>`;
-  const sheet = layer.firstElementChild;
-  const detail = sheet.children[1];
   const measure = document.createElement('canvas').getContext('2d');
   // Reserve space for playable locations before surrounding towns.
   const places = [...new Set([aulon, docks, ...seats, ...districts])].map((entry) => {
@@ -238,10 +230,6 @@ export function horizon(visit, livePlaces) {
       layer.style.display = 'none';
       return;
     }
-    if (!detail.hasAttribute('href')) {
-      // Avoid decoding the full 26 MP street sheet during camera flight.
-      detail.setAttribute('href', flight);
-    }
     layer.style.display = 'block';
     layer.style.opacity = String(opacity);
     const [cx, cy] = project(x, z);
@@ -253,7 +241,6 @@ export function horizon(visit, livePlaces) {
     lastZ = top;
     lastRatio = ratio;
     lastWidth = innerWidth;
-    sheet.setAttribute('transform', `translate(${left} ${top}) scale(${ratio})`);
     const boxes = [];
     for (const { pin, x, y, size, half } of places) {
       const px = left + x * ratio;

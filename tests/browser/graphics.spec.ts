@@ -218,7 +218,7 @@ test('district walk offers five leads and directions to Customs', async ({ page 
       };
     });
   });
-  await page.goto('/graphics/');
+  await page.goto('/graphics/?view=walk');
   await page.locator('#hint').waitFor({ state: 'visible', timeout: 75000 });
   await expect(page.getByLabel('Restart walk as').locator('option')).toHaveCount(5);
   await page.keyboard.press('g');
@@ -275,7 +275,7 @@ test('district walk offers five leads and directions to Customs', async ({ page 
   await expect.poll(async () => (await pose()).y).toBeGreaterThan(4500);
   const island = page.locator('svg[aria-label="Ardea"]');
   await expect(island).toBeVisible();
-  await expect(island.locator('image').last()).toHaveAttribute('href', /atlas-flight/);
+  await expect(island.locator('image')).toHaveCount(0);
   expect((await pose()).actor).toEqual(initial.actor);
   await island.getByText('Orestis').click();
   await expect.poll(async () => (await pose()).z).toBeLessThan(-2100);

@@ -28,6 +28,7 @@ const { chromium } = require('playwright');
     });
 
     const url = new URL(process.argv[2]);
+    url.searchParams.set('view', 'walk');
     url.searchParams.set('place', 'sabratha');
     url.searchParams.set('as', 'Darian');
     await p.goto(url.href);

@@ -1,11 +1,79 @@
-import { eastRoad } from './islandSites.js';
+import { eastRoad, sites, arteries } from './islandSites.js';
 
 const [church, cloth, spring] = eastRoad;
 const { abs, sin, cos } = Math;
 
+// Follow the nearest surveyed road at each farm. Resolve its heading once,
+// never during grass placement or a terrain rebuild.
+function holding(id, reach, depth, width, crops) {
+  const { x, z } = sites.find((s) => s.id === id);
+  let dx,
+    dz,
+    nearest = Infinity;
+  for (const { points } of arteries)
+    for (let i = 1; i < points.length; i++) {
+      const [a, b] = points[i - 1],
+        u = points[i][0] - a,
+        v = points[i][1] - b;
+      const length = Math.hypot(u, v);
+      if (!length) continue;
+      const along = Math.max(0, Math.min(length, ((x - a) * u + (z - b) * v) / length));
+      const distance = Math.hypot(x - a - (u * along) / length, z - b - (v * along) / length);
+      if (distance < nearest) {
+        nearest = distance;
+        dx = u / length;
+        dz = v / length;
+      }
+    }
+  return { x, z, dx, dz, reach, depth, width, crops };
+}
+const farms = [
+  holding('grain-market', 306, 193, 49, ['grain', 'grain', null, 'grain', 'garden']),
+  holding('parish-farms', 269, 166, 42, ['garden', 'grain', 'orchard', null]),
+  holding('abbey-fields', 222, 149, 61, ['orchard', 'garden', 'grain', 'flowers']),
+  holding('hill-church', 166, 116, 45, ['garden', null, 'orchard']),
+  holding('sheep-market', 242, 177, 92, [null, null, 'grain', null]),
+];
+
+function farmField(x, z) {
+  let owner,
+    best = Infinity;
+  for (const f of farms) {
+    const u = x - f.x,
+      v = z - f.z;
+    if (abs(u) > f.reach + 12 || abs(v) > f.reach + 12) continue;
+    const d = u * u + v * v;
+    if (d < 60 * 60) return;
+    if (d < best) {
+      owner = f;
+      best = d;
+    }
+  }
+  if (!owner) return;
+  const { x: a, z: b, dx, dz, reach, depth, width, crops } = owner;
+  const along = (x - a) * dx + (z - b) * dz;
+  const across = (z - b) * dx - (x - a) * dz;
+  if (
+    (along / reach) ** 2 + (across / depth) ** 2 >
+    1 + 0.073 * sin(along * 0.08) + 0.06 * cos(across * 0.12)
+  )
+    return;
+  // Long field strips open onto the road. Break the hedges at the cart tracks.
+  const s = along + 4 * sin(across * 0.035) + 2 * cos(along * 0.041);
+  const row = Math.floor(s / width);
+  const edge = s - row * width;
+  if (abs(across) < 8 || abs(across + sin(s * 0.048) * 3) % 107 < 6) return 'track';
+  if (edge < 7) return 'hedge';
+  return (
+    crops[(((row + (across > 0 ? 1 : 0)) % crops.length) + crops.length) % crops.length] ??
+    undefined
+  );
+}
+
 // Survey pins anchor the holdings. Plant in the open ground around each
 // settlement, leaving the original stands, market courts and farm tracks clear.
 export function eastField(x, z) {
+  if (x < -1500 && z < -640) return farmField(x, z);
   if (x < 160 || x > spring.x + 265 || z > 0 || z < spring.z - 195) return;
   const dx = x - spring.x,
     dz = z - spring.z;

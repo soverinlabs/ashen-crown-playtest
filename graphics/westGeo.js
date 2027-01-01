@@ -54,12 +54,19 @@ export function westLand(x, z) {
   );
 }
 // Index the building terraces once so a woodland sample only visits nearby yards.
+export const cityTerraces = {
+  Aulon: [-158, -40, 72],
+  'South Docks': [dx - 165, dz + 86, 57],
+};
 const pads = new Map();
-for (const [u, v, r] of [
-  ...towns.map(([, u, v, r]) => [u, v, r]),
-  ...routes.hamlets.filter(([a, b]) => a < 540 && b > 362).map(([u, v]) => [u, v, 36]),
+for (const [x, z, r] of [
+  // Flat building terraces under the western lanes and harbour approaches.
+  ...Object.values(cityTerraces),
+  ...[
+    ...towns.map(([, u, v, r]) => [u, v, r]),
+    ...routes.hamlets.filter(([a, b]) => a < 540 && b > 362).map(([u, v]) => [u, v, 36]),
+  ].map(([u, v, r]) => [...surveyPoint(u, v), r]),
 ]) {
-  const [x, z] = surveyPoint(u, v);
   for (let a = Math.floor((x - r - 120) / 128); a <= (x + r + 120) / 128; a++)
     for (let b = Math.floor((z - r - 120) / 128); b <= (z + r + 120) / 128; b++) {
       const k = a * 100 + b;

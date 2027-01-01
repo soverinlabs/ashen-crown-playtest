@@ -27,6 +27,10 @@ test('both ports stay sheltered and the western coast receives a surf band', () 
   coast.name = 'Western highlands';
   coast.position.set(-2100, 0, 400);
   scene.add(coast);
+  const island = coast.clone();
+  island.name = 'Ardea survey';
+  island.position.set(-4000, 0, -2000);
+  scene.add(island);
   scene.updateMatrixWorld(true);
   sea.onBeforeRender(null, scene, {});
 
@@ -35,15 +39,17 @@ test('both ports stay sheltered and the western coast receives a surf band', () 
   const shelf = uniforms.shelfMap.value.image;
   const sample = (x: number, z: number, channel: number) =>
     shelf.data[
-      2 * (Math.floor((z + 896) / 2) * shelf.width + Math.floor((x + 3200) / 2)) + channel
+      2 * (Math.floor((z + 3968) / 4) * shelf.width + Math.floor((x + 5248) / 4)) + channel
     ];
+  expect(sample(-4000, -2000, 0)).toBe(0);
   expect(sample(-2100, 400, 0)).toBe(0);
-  expect(sample(120, 400, 0)).toBe(255);
+  expect((sample(120, 400, 0) * 4) / 3).toBeGreaterThan(170);
+  expect(sample(840, 400, 0)).toBe(255);
   expect(sample(120, 400, 1)).toBe(255);
   for (const [x, z] of [docks, [46, 41]]) {
     expect(sample(x, z, 1)).toBe(0);
     // All 15.3 m of the merchant must fit inside the 13 m calm radius.
-    for (const offset of [-7.65, 7.65]) expect((sample(x, z + offset, 1) * 2) / 3).toBeLessThan(13);
+    for (const offset of [-7.65, 7.65]) expect((sample(x, z + offset, 1) * 4) / 3).toBeLessThan(13);
   }
   const atlas = uniforms.shoreMap.value.image;
   const hull = (x: number, z: number) =>

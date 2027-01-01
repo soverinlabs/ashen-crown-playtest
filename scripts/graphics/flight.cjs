@@ -44,7 +44,9 @@ require('node:fs').mkdirSync(output);
       if (m.type() === 'warning' || m.text().includes('Context'))
         console.log(m.text().slice(0, 260));
     });
-    await p.goto(process.argv[2]);
+    const url = new URL(process.argv[2]);
+    url.searchParams.set('view', 'walk');
+    await p.goto(url.href);
     await p.waitForFunction(
       () => window.traveller && document.querySelector('#hint')?.hidden === false,
       null,

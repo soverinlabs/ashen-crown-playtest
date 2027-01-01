@@ -211,5 +211,4 @@ for p in scene['plots']:
 assert any('terrace' in p for p in scene['plots'])
 assert len(scene['plots']) > 150 and abs(math.hypot(58,62)/scale-700)<.001
 im.save('graphics/atlas.webp',quality=88)
-im.resize((3360,1920), Image.Resampling.LANCZOS).save('graphics/atlas-flight.webp',quality=90)
 im.resize((1680,960), Image.Resampling.LANCZOS).save('graphics/atlas-preview.webp',quality=84)

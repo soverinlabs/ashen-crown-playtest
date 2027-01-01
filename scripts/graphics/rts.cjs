@@ -31,7 +31,7 @@ const fs = require('node:fs');
     const nav = p.locator('#survey nav');
     const press = (name) => nav.getByRole('button', { name, exact: true }).click();
     await p.goto(
-      (process.argv[2] || 'http://localhost:5994/graphics/') + '?place=sabratha&as=Darian&view=rts',
+      (process.argv[2] || 'http://localhost:5994/graphics/') + '?place=sabratha&as=Darian',
     );
     await p.locator('#load').waitFor({ state: 'detached', timeout: 95000 });
     await shot('01-start');

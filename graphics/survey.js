@@ -123,7 +123,6 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
     cam.updateProjectionMatrix();
 
     cam.userData.survey = false;
-    cam.userData.fullAtlas = false;
     sheet(x, z, 1, 0);
     hud.hidden = true;
     document.body.classList.remove('surveying');
@@ -415,7 +414,6 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     const alpha = M.smoothstep(h, overview(), Math.max(1750, overview() + 470));
-    cam.userData.fullAtlas = alpha === 1;
     into.disabled = !flight && goal <= tacticalHeight && !(rts && nearHero());
     const point = landing();
     walk.hidden = !point;

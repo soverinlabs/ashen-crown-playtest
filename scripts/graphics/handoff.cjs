@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 
 (async () => {
   const url = new URL(process.argv[2] || 'http://127.0.0.1:5972/graphics/');
+  url.searchParams.set('view', 'walk');
   url.searchParams.set('place', 'sabratha');
   url.searchParams.set('as', 'Darian');
   url.searchParams.delete('economy');

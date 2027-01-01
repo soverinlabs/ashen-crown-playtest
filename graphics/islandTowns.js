@@ -201,6 +201,80 @@ const profiles = {
   'Abbey fields': [abbey, farm, 'church'],
 };
 
+// Rear lanes meet the ends of the surveyed streets, before the lots are fitted.
+// Long service lanes behind the market plots follow Wigan's Mather map.
+// Sabratha uses the branching residential alleys of the Tunis medina instead.
+const backLanes = {
+  naupactos: [
+    [3.6, [-44, -102], [-74, -86], [-83, -34], [-81, 8], [-70, 61], [-32, 103]],
+    [3, [-47, -31], [-83, -34], [-113, -23]],
+    [3.1, [-49, 0], [-81, 8], [-108, 19], [-101, 48], [-70, 61], [-46, 46]],
+    [3.2, [-32, 103], [9, 119], [31, 112], [90, 80]],
+    [3, [111, -68], [124, -14], [107, 15]],
+  ],
+  orestis: [
+    [3.3, [-112, 49], [-119, 15], [-85, 21], [-42, 0]],
+    [3.1, [-78, 99], [-101, 72], [-83, 42], [-112, 49]],
+    [3.2, [73, -109], [86, -75], [63, -43], [36, 0]],
+    [3.5, [41, -76], [86, -75], [98, -34], [125, -12], [119, 38]],
+    [3, [-11, -58], [6, -82], [41, -76]],
+  ],
+  epidaurus: [
+    [3, [-32, -119], [16, -125], [58, -107], [67, -71]],
+    [3.1, [18, -63], [16, -125]],
+    [3.2, [-121, 64], [-129, 10], [-115, -59], [-68, -86]],
+    [3, [112, 28], [98, 73], [56, 105], [26, 111]],
+    [2.9, [-30, 76], [-4, 103], [26, 111]],
+  ],
+  sabratha: [
+    [3.1, [114, 36], [128, 11], [121, -31]],
+    [2.7, [114, 36], [102, 59], [78, 57]],
+    [3, [-44, 91], [-37, 115], [-8, 126], [44, 117]],
+    [2.8, [-8, 126], [2, 108], [-14, 105]],
+    [2.9, [-104, 45], [-94, 76], [-63, 103], [-44, 91]],
+    [2.8, [13, -121], [-24, -128], [-39, -99]],
+    [2.8, [87, 85], [61, 108], [44, 117]],
+  ],
+  'salt-pans': [[3.7, [47, 0], [65, -13], [59, -35], [21, -59], [0, -39]]],
+  'grain-market': [[3.9, [-47, 0], [-62, 26], [-24, 57], [14, 62], [47, 38], [47, 0]]],
+  'north-pass': [[3, [0, 39], [-16, 64], [-47, 42], [-62, 14], [-47, 0]]],
+  'beacon-hill': [[3.1, [0, -39], [-21, -62], [-54, -37], [-61, -7], [-47, 0]]],
+  'west-landing': [[3.4, [-47, 0], [-61, -24], [-28, -60], [11, -63], [0, -39]]],
+  'hill-church': [[2.9, [0, -39], [8, -63], [45, -48], [64, -16], [47, 0]]],
+  'parish-farms': [[3.3, [0, 39], [13, 63], [46, 43], [63, 10], [47, 0]]],
+  'cloth-market': [
+    [3, [-57, -36], [-24, -58], [11, -66], [43, -50], [56, -27]],
+    [3.2, [-57, -36], [-65, 12], [-40, 49], [-21, 50]],
+  ],
+  shipyards: [[4, [0, 39], [19, 64], [53, 41], [66, 9], [47, 0]]],
+  'horse-market': [[3.3, [-47, 0], [-65, 9], [-49, 45], [0, 63], [0, 39]]],
+  'ferry-port': [[3.6, [0, -39], [25, -61], [57, -34], [65, 7], [47, 0]]],
+  'riverside-church': [
+    [2.9, [-58, -42], [-24, -57]],
+    [3, [7, 57], [43, 47], [54, 12]],
+  ],
+  'sheep-market': [[3, [47, 0], [61, 21], [32, 58], [-7, 64], [0, 39]]],
+  'salt-warehouses': [[3.8, [0, 39], [-23, 58], [-58, 29], [-64, -14], [-47, 0]]],
+  'abbey-fields': [[3, [-47, 0], [-59, -22], [-35, -54], [-4, -66], [0, -39]]],
+};
+
+// A roadside holding supplies the closest market, even across a survey boundary.
+function ruralFrontage([x, z]) {
+  let nearest,
+    distance = Infinity;
+  for (const site of surveySites) {
+    const d = Math.hypot(x - site.x, z - site.z);
+    if (d < distance) {
+      distance = d;
+      nearest = site;
+    }
+  }
+  if (nearest.id === 'sabratha') return quarter;
+  if (nearest.id === 'epidaurus') return pressing;
+  if (nearest.id === 'cloth-market') return clothHouses;
+  return profiles[nearest.name]?.[0] ?? abbey;
+}
+
 export function islandTowns(sites, height, arteries = []) {
   const { plots, roads, build } = streetPlanner(arteries, (x, z) => Math.abs(height(x, z)) < 0.08);
   const markets = [];
@@ -225,7 +299,6 @@ export function islandTowns(sites, height, arteries = []) {
       at: [x, z],
       radius: major ? 151 : 80,
       island: true,
-      streets,
       frontage,
       // Prefer the market frontage, then the opposite bank if a trunk road cuts through.
       landmarks: landmark
@@ -237,6 +310,7 @@ export function islandTowns(sites, height, arteries = []) {
           ])
         : [],
       ...east[id],
+      streets: [...(east[id]?.streets ?? streets), ...(backLanes[id] ?? [])],
     });
     markets.push({ x, z, name, site });
   }
@@ -247,7 +321,7 @@ export function islandTowns(sites, height, arteries = []) {
       village: 'hamlet',
       radius: 33,
       island: true,
-      frontage: ['loft', 'saw', 'inn', 'fruit', 'timber', 'press', 'cellar'],
+      frontage: ruralFrontage(at),
     });
   }
   for (const row of [...plots, ...roads]) row.island = true;

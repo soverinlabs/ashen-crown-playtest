@@ -116,12 +116,13 @@ export function grove({ quad, bar, box, finish, flat, wood, stone, roof }, nurse
   // Give each distant canopy a sheltered base and a wind-exposed crown.
   // A world-space pulse crosses both distant and near foliage.
   const gustField = `
-    vec3 windCoord = position;
+    vec4 windCoord = vec4(position,1.);
     #ifdef USE_INSTANCING
-      windCoord += instanceMatrix[3].xyz;
+      windCoord = instanceMatrix * windCoord;
     #endif
+    windCoord = modelMatrix * windCoord;
     float front=windCoord.x*.32+windCoord.z*.18-groveTime*1.06;
-    float pulse=smoothstep(-.64,.91,sin(front)+.29*sin(front*2.83+position.z*.4));
+    float pulse=smoothstep(-.64,.91,sin(front)+.29*sin(front*2.83+windCoord.z*.4));
   `;
   for (const canopy of crowns) {
     canopy.onBeforeCompile = (shader) => {
@@ -280,7 +281,7 @@ export function grove({ quad, bar, box, finish, flat, wood, stone, roof }, nurse
         `
    #include <begin_vertex>
    ${gustField}
-   float phase=position.x*.85+position.z*.47;
+   float phase=windCoord.x*.85+windCoord.z*.47;
    float gust=.88*pulse+sin(groveTime*1.31-phase)*(.16+.28*pulse);
    float bend=smoothstep(.6,4.,position.y);
    float flutter=sin(groveTime*4.91-phase*3.1+position.y*2.8)*(.42+.77*pulse);

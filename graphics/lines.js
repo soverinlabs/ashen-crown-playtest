@@ -61,10 +61,14 @@ export function clotheslines(scene, plots) {
           ? [0x2d5466, 0xdda454, 0xd9be8f]
           : [0x8b3122, 0xe4b761, 0xaa5242]
         : dye;
+    // Keep the longest fabric 2.4 m above a lane even on a wide crossing.
+    const tieHeight = 4.68 + 0.37 * Math.sin(a.x + b.z);
+    const maxDrop = bolt ? 1.34 : market ? 0.78 : 1.09;
+    const sag = Math.min(0.052 * span, tieHeight - maxDrop - 2.4);
     const point = (u, v = 0, bend = 0) =>
       new T.Vector3(
         a.x + x * (start + u) - z * bend,
-        4.68 + 0.37 * Math.sin(a.x + b.z) - 0.052 * span * Math.sin((Math.PI * u) / span) - v,
+        tieHeight - sag * Math.sin((Math.PI * u) / span) - v,
         a.z + z * (start + u) + x * bend,
       );
     const curve = new T.CatmullRomCurve3(
@@ -75,7 +79,7 @@ export function clotheslines(scene, plots) {
     for (let i = 0; i < Math.floor((span - 1.3) / step); i++) {
       const u = 0.66 + i * step;
       const width = bolt ? 1.02 : market ? 0.59 : 0.7 + 0.37 * Math.abs(Math.sin(i + a.x));
-      const height = bolt ? 1.34 : market ? 0.78 : 0.61 + 0.48 * Math.abs(Math.sin(i + a.z));
+      const height = bolt || market ? maxDrop : 0.61 + 0.48 * Math.abs(Math.sin(i + a.z));
       const g = new T.PlaneGeometry(1, 1, 6, 4),
         pos = g.attributes.position;
       const tint = new T.Color(colors[(i + Math.abs(Math.round(a.x))) % colors.length]);

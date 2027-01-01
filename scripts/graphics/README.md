@@ -41,7 +41,8 @@ Use metres for the playable district. In `graphics/corridor.js`, `move` translat
 
 Use V or scroll beyond the follow camera. The resident routes and building transforms must stay in the same world. Batch distant roofs and pedestrians from those transforms. Keep the survey camera separate from the traveller and suppress interactions until the camera returns.
 
-Check Region, all three hamlets, both ports and Island. Descend over a roof, pan through the quays and return with Escape. Check that cargo, directions and the traveller stayed put. Compare before and after shots for missing windows or laundry. Inspect both harbours for duplicate shorelines. Check the atlas crop in portrait for stripes from transparent pixels. Regenerate all four map textures with atlas.py if the shore moves. Use the 1,680 px preview while loading, the 3,360 px layer for camera flights and the 6,720 px source for close map inspection. The WebGL surround uses the fourth texture. Check cold and repeat flights from Aulon to Island and back to Region. A single long frame during the image change can hide behind a good average frame rate.
+Check Region, all three hamlets, both ports and Island. Descend over a roof, pan through the quays and return with Escape. Check that cargo, directions and the traveller stayed put. Compare before and after shots for missing windows or laundry. Inspect both harbours for duplicate shorelines. Check the atlas crop in portrait for stripes from transparent pixels. Regenerate both Tab images with atlas.py if the shore moves. Check cold and repeat flights from Aulon to Island and back to Region. Watch individual frame times during the flight.
+
 
 ### Small settlements
 
@@ -78,7 +79,7 @@ Use the site's trade to choose its street pattern, yards, crop rows, shelters an
 
 Keep the market keys in westGeo.js aligned with the sites. Register each key in westLife.js and localStyle.js. Use the latter to choose an existing crown mesh and a local cloth dye. Western trees combine this preference with the canopy field and seeded stands. Coastal plantings follow their own terrain rules. A resident takes the dye when first dressed. Their fitted layers, occupation, face, motion and skin stay intact when the camera moves. Reuse the dressed model for lower detail. Inspect close clothing, moving hems and shadow contact before adding a new cut.
 
-Run the ground and camera bakes after changing buildings. Regenerate the atlas after moving plots, routes or banks. At island scale, draw the overview from the same plots and routes used on the ground. Keep the lighter flight image for zoom transitions. Keep ferry legs out of the road texture.
+Run the ground and camera bakes after changing buildings. Regenerate the atlas after moving plots, routes or banks. At island scale, draw the overview from the same plots and routes used on the ground. Keep the live scene visible during zoom transitions. Keep ferry legs out of the road texture.
 
 ### Repeatable visual checks
 
@@ -105,7 +106,7 @@ Run `node_modules/.bin/vitest run tests/graphics*.test.ts` and `node_modules/.bi
 
 ### Closest survey view
 
-Use a single zoom floor for the wheel, pinch, keyboard, buttons and panning during a flight. At the limit the camera sits 19.25 metres above flat terrain, looking about 60 degrees down. Keep streets and moving people readable together. Further zoom input must leave the player in survey mode. Return and Escape restore the original traveller. Walk here explicitly changes location.
+Use a single zoom floor for the wheel, pinch, keyboard, buttons and panning during a flight. At the limit the camera sits 19.25 metres above flat terrain, looking about 60 degrees down. Keep streets and moving people readable together. On the default /graphics route, closer zoom over the traveller enters third person. Remote scouting stops at tactical height. Use Find hero to return. Only the legacy ?view=walk test route uses Return, Escape and Walk here to exit the survey or move the traveller.
 
 Survey mode keeps the ground textures, tree crowns, work equipment and animated residents. Hide the town and rural grass groups and skip western and island meadow patch generation. Restore those layers in walking mode. Keep the roof check on transitions below the survey floor.
 
@@ -121,7 +122,7 @@ Run `node_modules/.bin/vitest run tests/graphics*.test.ts` and the Chrome walk t
 
 ### Eastern road and repeatable visual checks
 
-Trace the source roads in `docs/island-routes.json` before laying out a new district. The eastern route follows roads 7–9 and connects to the branches at 49 and 50. Keep the common endpoint of 7 and 8 in `islandSites.js`. Use `surveyPoint` for all towns. Check both directions with real movement obstacles in place. Keep the market entrances clear and put drying lines above 2.35 metres. Regenerate all three atlas images with `scripts/graphics/atlas.py` after changing streets or plots.
+Trace the source roads in `docs/island-routes.json` before laying out a new district. The eastern route follows roads 7–9 and connects to the branches at 49 and 50. Keep the common endpoint of 7 and 8 in `islandSites.js`. Use `surveyPoint` for all towns. Check both directions with real movement obstacles in place. Keep the market entrances clear and put drying lines above 2.35 metres. Regenerate both Tab map images with `scripts/graphics/atlas.py` after changing streets or plots.
 
 Give each settlement its own street plan and frontage in `islandTowns.js`. Reserve equipment space before generating customer paths. Check a restocking trip, two adjacent workers, a delivery and a purchase. Match their occupations and goods to the surrounding land. Use the same field boundaries for terrain tint and nearby planting. Keep the terrain tint visible beyond the grass fade. Test grass and clothing in motion before accepting a still.
 
@@ -147,7 +148,7 @@ from overhead for isolated patches of leaf litter, changes in tree scale and abr
 Use the building ticket in `islandTowns.js` for both the street mesh and the distant silhouette.
 Keep roof height and signs consistent when switching distance. Check both sides of hanging fabric.
 Test swept routes for carts and people against every new object, including temporary stock.
-Use one deck height for collision, cargo, people and planks. Rebuild the three atlas images
+Use one deck height for collision, cargo, people and planks. Rebuild both Tab map images
 with `python3 scripts/graphics/atlas.py` after changing the layout.
 
 ### Keeping a place recognizable at every distance
@@ -210,6 +211,14 @@ Run `node scripts/graphics/rts.cjs http://localhost:5994/graphics/ /tmp/ardea-rt
 
 ### Water and zoom continuity
 
-Compare South Docks and Aulon at matching camera heights. Keep the pointer over the town name as it appears and scroll again. The view must keep widening. Inspect the strait for a rectangular apron, detached foam, regular clusters of white dots and bright lines crossing deep water. Compare successive frames at the freight pier. Wind should break up crests while sheltered hulls retain their original heave. Check both clear and overcast light. The full island uses a static image, so compare coastline and building positions there. Judge moving waves in the live survey.
+Compare South Docks and Aulon at matching camera heights. Keep the pointer over the town name as it appears and scroll again. The view must keep widening. Inspect the strait for a rectangular apron, detached foam, regular clusters of white dots and bright lines crossing deep water. Compare successive frames at the freight pier. Wind should break up crests while sheltered hulls retain their original heave. Check both clear and overcast light. The camera keeps rendering the same terrain, towns and water across the full flight. Check sea motion at full height, the western seam and the return to the same harbour. Only the separate Tab map uses raster artwork.
 
 For changes confined to the South Docks inlet, use `python3 scripts/graphics/islandGround.py --south-inlet` before rebuilding the atlas. A fresh whole-island bake changes the Sabratha pier approach. Check `graphics-sabratha-port.test.ts` and compare the inlet across three overhead distances, including zooming directly through the South Docks label.
+
+### Settlement edges and camera continuity
+
+Use the [York plots](https://archaeologydataservice.ac.uk/archiveDS/archiveDownload?t=arch-1979-1%2Fdissemination%2Fpdf%2FArea_11.pdf#page=6) and [Bryggen quays](https://whc.unesco.org/en/list/59/) as layout references. Fit lanes to the approach road and shore. Give inland plots rear yards and port plots access to the quay. Check the full rotated footprint against slopes, water, neighbouring roofs and walking routes. Keep lines above 2.35 m. Bake the camera and ground again after layout changes.
+
+Use cityEdges.js for the two main cities and islandTowns.js or westTowns.js for regional plots. Assign work stops to occupied streets before adding extra workers to the same lane. Check hands, feet and access at work stops. Confirm that nearby fields follow local roads and that tree placement survives a round trip to island height.
+
+Run scripts/graphics/rts.cjs on the preview URL and pass a capture directory as the second argument. Confirm that wheel zoom follows the traveller into walking mode, a remote location preserves the traveller's position and harbour orders stay overhead. Run scripts/graphics/flight.cjs separately with the same arguments and its own capture directory. It exercises the older walk-first controls. Compare the same coastline and roof positions at several heights. Measure frame intervals with only one test browser running.

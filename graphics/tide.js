@@ -106,18 +106,18 @@ function chamfer(channels, n) {
 
 // At district scale the port masks resolve individual posts but have no
 // coverage of the headlands. Measure the exposed shore from the same land
-// triangles and survey used for the road and docks, once at 2 m per texel.
-const shelfWidth = 1792,
-  shelfHeight = 1024,
-  shelfX = 3200,
-  shelfZ = 896;
+// triangles and survey used for the road and docks, once at 4 m per texel.
+const shelfWidth = 2464,
+  shelfHeight = 1472,
+  shelfX = 5248,
+  shelfZ = 3968;
 function shallows(scene, level) {
   const n = shelfWidth,
     pixels = new Uint8Array(n * shelfHeight).fill(255),
     boats = new Uint8Array(pixels.length).fill(255);
   function mark(x, z, channel = pixels) {
-    const col = Math.floor((x + shelfX) / 2),
-      row = Math.floor((z + shelfZ) / 2);
+    const col = Math.floor((x + shelfX) / 4),
+      row = Math.floor((z + shelfZ) / 4);
     if (col >= 0 && col < n && row >= 0 && row < shelfHeight) channel[row * n + col] = 0;
   }
   for (let i = 1; i < shore.length; i++) {
@@ -131,11 +131,15 @@ function shallows(scene, level) {
   for (const group of scene.children)
     if (isHull(group.name)) mark(group.position.x, group.position.z, boats);
   scene.traverse((obj) => {
-    if (obj.name !== 'Coastal highlands' && obj.name !== 'Western highlands') return;
+    if (!['Coastal highlands', 'Western highlands', 'Ardea survey'].includes(obj.name)) return;
     const p = obj.geometry.attributes.position,
       idx = obj.geometry.index.array;
     const offset = obj.matrixWorld.elements;
     for (let i = 0; i < idx.length; i += 3) {
+      const a0 = p.getY(idx[i]),
+        a1 = p.getY(idx[i + 1]),
+        a2 = p.getY(idx[i + 2]);
+      if (Math.min(a0, a1, a2) > level || Math.max(a0, a1, a2) < level) continue;
       let u, v;
       for (let j = 0; j < 3; j++) {
         const a = idx[i + j],
@@ -174,10 +178,10 @@ function shallows(scene, level) {
 const offshore = `
   uniform sampler2D shelfMap;
   vec2 shelfDistances(vec2 q) {
-    vec2 uv=(q+vec2(${shelfX}.,${shelfZ}.))/vec2(${2 * shelfWidth}.,${2 * shelfHeight}.);
-    vec2 d = texture2D(shelfMap,uv).rg*170.;
+    vec2 uv=(q+vec2(${shelfX}.,${shelfZ}.))/vec2(${4 * shelfWidth}.,${4 * shelfHeight}.);
+    vec2 d = texture2D(shelfMap,uv).rg*340.;
     vec2 edge = abs(uv-.5);
-    return mix(d,vec2(170.),smoothstep(.477,.5,max(edge.x,edge.y)));
+    return mix(d,vec2(340.),smoothstep(.477,.5,max(edge.x,edge.y)));
   }
   vec3 swellField(vec2 q, vec2 d, float storm, float pixel) {
     vec3 kx=vec3(.213,.124,.489), kz=vec3(.105,.386,-.288);
@@ -186,7 +190,7 @@ const offshore = `
     vec2 drift=sin(group);
     vec3 phase=kx*q.x+kz*q.y+time*sqrt(9.81*sqrt(kx*kx+kz*kz))
               +vec3(drift.x,drift.y,drift.x-drift.y);
-    vec3 power=vec3(.27,.14,.072)*(1.-smoothstep(vec3(3.,1.9,1.),vec3(9.,5.,3.2),vec3(pixel)));
+    vec3 power=vec3(.27,.14,.072)*(1.-smoothstep(vec3(1.7,1.2,.8),vec3(5.,3.,2.),vec3(pixel)));
     power*=(.76+.24*drift.y+.15*drift.x)*(.88+.52*storm)*smoothstep(13.,39.,d.y)*smoothstep(0.,16.,d.x);
     vec3 slopes=power*cos(phase);
     vec2 slope=vec2(dot(slopes,kx),dot(slopes,kz));
@@ -363,12 +367,14 @@ export function tide(sea, regional = false) {
     {
       // Distort the smaller currents with a broad drifting flow. Preserve
       // coast colour at eye level and when switching to the survey camera.
-      vec2 waterUv = q/768.+time*.0007;
+      vec2 circulation = texture2D(normalSampler,q/4890.+time*.00015).rg-.5;
+      vec2 waterUv = q/768.+time*.0007+.24*circulation;
       vec2 stream = texture2D(normalSampler,waterUv).rg - .5;
       stream = .55*stream + .45*texture2D(normalSampler, mat2(.62,.43,-.43,.62)*waterUv).rg - .225;
       float current = texture2D(normalSampler,q/158. + stream*.14 - time*.002).r - .5;
-      float shoal = exp(-shelf.x*.028)*(1.+.86*current);
-      vec3 deep = vec3(.008,.037,.064)*(1.+.75*stream.x+.48*current);
+      float broad = smoothstep(.45,4.,pixel);
+      float shoal = exp(-shelf.x*mix(.028,.016,broad))*(1.+.86*current+.5*stream.y);
+      vec3 deep = vec3(.008,.037,.064)*(1.+.75*stream.x+.48*current+.68*circulation.y);
       vec3 seaColour = deep + vec3(.008,.092,.069)*shoal;
       body = mix(body,seaColour,max(aerial,.78*smoothstep(1.,5.,contact)));
       body *= clamp(1.+rollers.x*.54+dot(rollers.yz,sunDirection.xz)*1.6,.65,1.45);

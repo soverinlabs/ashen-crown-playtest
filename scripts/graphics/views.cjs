@@ -35,7 +35,9 @@ require('node:fs').mkdirSync(output);
       });
     });
 
-    await p.goto(process.argv[2]);
+    const url = new URL(process.argv[2]);
+    url.searchParams.set('view', 'walk');
+    await p.goto(url.href);
     await p.waitForFunction(
       () => window.traveller && document.querySelector('#hint')?.hidden === false,
       null,

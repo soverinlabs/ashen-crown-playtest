@@ -15,6 +15,20 @@ import { district } from '../graphics/districtVoices.js';
 import { entrance, navigation } from '../graphics/districtMenu.js';
 import { workFor, workplaces } from '../graphics/districtWork.js';
 
+test('a small pool covers side streets before filling the market lane', () => {
+  const market = { village: 'local', x: 0, z: 0 };
+  const roads = [0, 65].map((z) => ({
+    village: 'local',
+    width: 4,
+    points: [
+      [0, z],
+      [44, z],
+    ],
+  }));
+  const trips = neighbours({ roads, open: () => true }, [], market, 2);
+  expect(trips.map((t) => Math.round(t[2] / 65))).toEqual([expect.closeTo(0), 1]);
+});
+
 const towns = islandTowns(sites, height, arteries);
 const layout = Object.assign(region(), {
   height,
