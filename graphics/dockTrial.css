@@ -1,0 +1,135 @@
+#command {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 8;
+  font: 15px/1.4 Georgia;
+  color: #fff1cd;
+}
+#command :is(header, footer, dialog) {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #102327f2;
+  color: inherit;
+  border: 1px solid #bf985e;
+  box-shadow: 0 6px 22px #0005;
+  text-align: center;
+  padding: 6px 10px;
+  pointer-events: auto;
+}
+#command header {
+  top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+#command footer {
+  bottom: 12px;
+  width: max-content;
+  max-width: 94%;
+  padding: 12px;
+}
+#command nav {
+  margin-top: 7px;
+  display: flex;
+  gap: 4px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+#command button {
+  color: inherit;
+  background: #233c40;
+  border: 1px solid #b3ab8988;
+  font: 600 13px/1.25 system-ui;
+  padding: 8px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+#command
+  :is(
+    [aria-pressed='true'],
+    button:hover,
+    button:focus-visible,
+    [data-act='start'],
+    [data-act='focus']
+  ) {
+  background: #efd39b;
+  color: #192728;
+}
+#command aside button {
+  position: absolute;
+  top: 0;
+  left: 0;
+  touch-action: none;
+  border-radius: 13px;
+  background: #172d30e8;
+  box-shadow: 0 2px 7px #0007;
+  padding: 6px 10px;
+}
+#command aside [data-act='one'] {
+  background: #275883;
+  color: white;
+}
+#command aside [data-act='two'] {
+  background: #176451;
+  color: white;
+}
+#command aside [data-act='patrol'] {
+  background: #942c20;
+  color: white;
+}
+#command svg {
+  position: absolute;
+  inset: 0;
+  fill: none;
+  stroke: #ffdd90;
+  stroke-width: 2;
+  stroke-dasharray: 6 6;
+  filter: drop-shadow(0 1px 2px #000);
+}
+#command polyline + polyline {
+  stroke: #adffeb;
+}
+#command dialog {
+  position: fixed;
+  margin: auto;
+  width: min(88%, 410px);
+  padding: 24px;
+  left: 0;
+  transform: none;
+}
+#command dialog::backdrop {
+  background: #0a141980;
+}
+#command dialog p {
+  margin: 12px 0 18px;
+  font-size: 17px;
+}
+#command dialog button {
+  margin: 3px;
+}
+.directing #survey > :is(small, strong, i, button:not(.live-pin)) {
+  display: none;
+}
+.directing #survey nav {
+  justify-content: flex-end;
+}
+.directing #survey nav button:nth-child(n + 4):not(:nth-child(9)) {
+  display: none;
+}
+@media (max-width: 840px) {
+  .directing #survey nav {
+    margin-top: 66px;
+  }
+  #command footer {
+    max-width: 91%;
+    font-size: 13px;
+    padding: 6px;
+  }
+  #command button {
+    padding: 6px;
+    font-size: 12px;
+  }
+}

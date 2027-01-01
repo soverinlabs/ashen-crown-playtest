@@ -1,5 +1,12 @@
 # Ashen Crown development checklist
 
+## South Docks experiment
+
+- [x] Keep island exploration and riding available alongside Cassian’s evacuation.
+- [x] Tie company orders to delivery of the wages, gate coverage and remaining crew pay.
+- [x] Separate changes to the quay, handoff and sound for comparison with the playable control.
+- [ ] Check whether an uncoached player can explain the outcome before extending these rules to other ports.
+
 ## Sabratha graphics preview
 
 - [x] Connect the exchange to the freight pier on the existing island. Keep shoreline and roads aligned at each zoom.

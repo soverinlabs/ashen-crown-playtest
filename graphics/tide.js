@@ -202,7 +202,7 @@ const offshore = `
 
 // Down the Wall, terrain.js LAKEF: drifting wave bands, bed absorption,
 // grazing reflection, glints and broken foam. Keep Water's planar mirror.
-export function tide(sea, regional = false) {
+export function tide(sea, regional = false, softWater = false) {
   const m = sea.material;
   const start = m.fragmentShader.indexOf('vec4 getNoise');
   const end = m.fragmentShader.indexOf('#include <common>');
@@ -313,7 +313,8 @@ export function tide(sea, regional = false) {
       vec4 proj = vDirectionalShadowCoord[0];
       vec2 edge = abs(proj.xy-.5);
       float light = getShadow(directionalShadowMap[0],district.shadowMapSize,
-        district.shadowIntensity,district.shadowBias,district.shadowRadius,proj);
+        district.shadowIntensity,district.shadowBias,district.shadowRadius
+          ${softWater ? '+ 14. * smoothstep(12.,56.,eye.y) * smoothstep(.3,3.,contact)' : ''},proj);
       light = mix(light,1.,smoothstep(.46,.495,max(edge.x,edge.y)));
     #else
       float light = getShadowMask();
@@ -390,6 +391,9 @@ export function tide(sea, regional = false) {
     float highSun = ${regional ? 'smoothstep(18.,78.,eye.y)' : '0.'};
     float transmitted = mix(.24,.66,smoothstep(.5,6.,contact));
     light = mix(light,1.,highSun*transmitted*clamp(.98+.35*chop.x+.31*swell.y, .78, 1.15));
+    // The store roofs cast long silhouettes offshore. Diffuse more light
+    // through rough open water while retaining contact at hulls and piles.
+    ${softWater ? 'light = mix(light,1.,smoothstep(15.,55.,eye.y)*smoothstep(.25,3.,contact)*.74);' : ''}
     body *= vec3(.65,.79,.83)+.92*sunColor*light;
     vec3 H = normalize(V+sunDirection);
     // A GGX sun reflection widens as unresolved ripples occupy each pixel.

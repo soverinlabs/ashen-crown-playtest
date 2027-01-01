@@ -152,6 +152,7 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
     tz = b;
   }
   function leave() {
+    if (cam.userData.operation) return;
     fly(pos.x, pos.z, 0);
   }
   function manual() {
@@ -197,6 +198,7 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
     tz += b;
     constrain();
   }
+  cam.userData.focusDocks = fly;
   toggle.onclick = () => fly(pos.x, pos.z, rts ? 26 : 80);
   back.onclick = rts ? () => fly(pos.x, pos.z, 26) : leave;
   function landing() {

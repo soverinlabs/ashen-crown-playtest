@@ -242,3 +242,11 @@ When adding farmland, run graphics-holdings.test.ts across the hamlets. Preserve
 Run `node scripts/graphics/ride.cjs http://127.0.0.1:5961/graphics/ ../riding/check Elena Darian` against the built preview. Repeat on the public URL. The check uses regular controls, captures both paces, times frames and verifies that the rider remains seated across survey transitions. Inspect the images for rein contact, fabric separation, camera clearance and crowd overlap. Repeat at `/graphics?place=sabratha` for desert terrain. Test backing out of a narrow lane and trying to call from a ship separately.
 
 On the Vite development server, run `node scripts/graphics/ride-ground.cjs http://127.0.0.1:5960`. This checks deck rejection, mounting, forward and reverse movement, then dismounting at each sampled location. It reports metres travelled in each direction.
+
+## South Docks trial
+
+Use `/trial` on Vercel or `/graphics/?trial=plus` in Vite. Keep the same seed, viewport, camera and weather across runs. Add `trial=base` for the original island at the quay, `trial=control` for the playable evacuation, or `trial=place`, `trial=motion` or `trial=sound` for a single upgrade. Remove the patrol with `patrol=0` in both builds for the unopposed fixture. Reload to reset the experiment. The campaign save is separate.
+
+Run `node scripts/graphics/dock.cjs 'http://127.0.0.1:4173/graphics/?trial=plus' /tmp/dock-new` with a fresh output directory. It checks continuous movement at street level, returns to the overhead view, drags an unpaid company to a route and waits for payment before dispatch. Run `npx vitest run tests/graphics-dock.test.ts` for the wage and evacuation rules. Capture video separately from real-time frame measurements.
+
+Compare matching views before adopting a change. Keep sightlines to the purse, both companies and the route through the warehouses clear. Check the crew's next order after paying the soldiers. Test the opposite commitment on a fresh run. Keep the control available while evaluating each upgrade.
