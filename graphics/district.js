@@ -71,7 +71,7 @@ export async function district(
       ships?.(t);
       crowd.update(t, Math.max(0, Math.min(0.05, t - previous)), conditions);
       previous = t;
-      menu(crowd.paused());
+      menu(crowd.paused() || player.root.userData.riding);
     },
   };
 }

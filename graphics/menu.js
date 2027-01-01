@@ -33,10 +33,12 @@ export function actionMenu(player) {
       }),
   );
   addEventListener('pointerdown', (e) => {
+    if (e.target.id === 'ride') reset();
     if (!bar.contains(e.target)) expand(false);
   });
   addEventListener('keydown', (e) => {
-    if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.code === 'KeyH') reset();
+    if (player.root.userData.riding || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.code === 'Escape' || e.code === 'KeyE' || e.code === 'KeyR') choose('');
     if (e.code === 'KeyM') expand(list.hidden);
     const index = shortcuts.indexOf(e.code);

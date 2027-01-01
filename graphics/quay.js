@@ -253,8 +253,11 @@ const area = layout
       await import('./district.js')
     ).district(scene, mats, cargo, wave, moisture, pad, layout, player, cam, baked)
   : null;
-if (area) cast.push(...area.crowd.cast);
-else shadeStreet(scene, baked, mats.street, moisture);
+if (area) {
+  cast.push(...area.crowd.cast);
+  const { riding } = await import('./riding.js');
+  follow.ride = await riding(scene, player, layout, cast, cam, area, follow.blocked);
+} else shadeStreet(scene, baked, mats.street, moisture);
 const touch = matchMedia('(pointer:coarse)').matches;
 const talk = !layout && exchange(player, cam, follow.blocked);
 const transfer = !layout && handoff(cam, scene, player);
@@ -311,7 +314,10 @@ function draw(t, manual = false) {
     const pos = player.root.position;
     const distance = Math.hypot(cam.position.x - pos.x, cam.position.z - pos.z);
     if (!cam.userData.survey && distance < 1.65) {
-      const tilt = Math.atan2(cam.position.y - pos.y - player.height * 0.69, distance);
+      const tilt = Math.atan2(
+        cam.position.y - pos.y - (follow.ride?.lift() ?? 0) - player.height * 0.69,
+        distance,
+      );
       cam.rotation.x = T.MathUtils.lerp(
         pitch,
         -Math.min(tilt, 0.48),
@@ -503,9 +509,9 @@ function loop(now) {
     dz = axis('KeyS', 'KeyW') + axis('ArrowDown', 'ArrowUp') + travelZ,
     c = Math.cos(cam.rotation.y),
     s = Math.sin(cam.rotation.y);
-  const step =
-    (dt * (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1.47 * (5.6 / 2.15) : 1.47)) /
-    Math.max(1, Math.hypot(dx, dz));
+  const fast = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  const speed = follow.ride?.active() ? (fast ? 14 : 6.4) : fast ? 1.47 * (5.6 / 2.15) : 1.47;
+  const step = (dt * speed) / Math.max(1, Math.hypot(dx, dz));
   const approach = area
     ? area.crowd.approach(dt, dx || dz)
     : (talk.approach(dt, dx || dz) ?? site.approach(dt, dx || dz));

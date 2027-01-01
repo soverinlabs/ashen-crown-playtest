@@ -125,3 +125,9 @@ The waterfront uses sky visibility baked from street geometry, nearby cobbleston
 - [x] Separate inspection from movement. Selecting a town moves the camera. Marking a route sets the guide and centres the camera on the traveller. Zooming in there follows the traveller. Zooming out returns to RTS. Remote scouting and open harbour orders stay overhead.
 - [x] Expose Sabratha’s existing wage and freight choices overhead. Each trade change reloads the preview and resets the bag.
 - [ ] Connect battle orders and persistent operations to the campaign simulation. The preview does not command armies.
+
+## Mounted travel in the island preview
+
+All five travellers can call the campaign mare in third person with H or **Call horse**. Steer with the same movement controls as walking. Hold Shift for a gallop. Pull straight back to reverse in tight lanes. Zoom out to scout or set a route, then zoom back in at the rider. H dismounts on a free side. The mare waits within 18 metres. Farther away, call her again.
+
+The mount shares the campaign gait, hoof placement and animation clips. Keep the rider on the traveller rig so changes to clothing and body proportions carry over. Test both skirts and trousers after any rig change. Check the reins, stirrups, saddle and hooves from either side. Use open ground for mounting. Boat decks and gangways remain pedestrian areas.

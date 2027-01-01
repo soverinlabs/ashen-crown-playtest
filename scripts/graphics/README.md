@@ -238,3 +238,7 @@ Run `node scripts/graphics/island-review.cjs https://ashen-crown-playtest.vercel
 Use the town ID for market roofs. Keep the stock template for goods and the seller’s reach. Match roof details to local work in regionalRoofs.js. Keep doors, travel lanes and flat desert roofs clear. Match the two ends of customer trips to working counters and keep the central crossing open. Check the 35 m ground cutoff for fittings and the longer vertical range above them.
 
 When adding farmland, run graphics-holdings.test.ts across the hamlets. Preserve dry land, woodland, cart tracks and road clearance through tile eviction. Check sheltered inlets beside open surf. Wave direction and the up-wave depth sample must agree when a swell changes direction.
+
+Run `node scripts/graphics/ride.cjs http://127.0.0.1:5961/graphics/ ../riding/check Elena Darian` against the built preview. Repeat on the public URL. The check uses regular controls, captures both paces, times frames and verifies that the rider remains seated across survey transitions. Inspect the images for rein contact, fabric separation, camera clearance and crowd overlap. Repeat at `/graphics?place=sabratha` for desert terrain. Test backing out of a narrow lane and trying to call from a ship separately.
+
+On the Vite development server, run `node scripts/graphics/ride-ground.cjs http://127.0.0.1:5960`. This checks deck rejection, mounting, forward and reverse movement, then dismounting at each sampled location. It reports metres travelled in each direction.

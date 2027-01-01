@@ -368,7 +368,8 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
       finish();
       return false;
     }
-    player.update(time, 'walk', true, undefined, {
+    if (follow.ride?.active()) follow.ride.frame(dt,time);
+    else player.update(time, 'walk', true, undefined, {
       time,
       rest: 1,
       strideWeight: 0,
@@ -444,7 +445,7 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
       const dest = area.menu.destination();
       if (point) {
         if (heading.dataset.place !== title) heading.dataset.place = title;
-        const action = 'Set walking route · ' + d + ' m';
+        const action = (player.root.userData.riding ? 'Set riding route · ' : 'Set walking route · ') + d + ' m';
         if (walk.textContent !== action) walk.textContent = action;
       }
       walk.hidden = !point || d < 3;
@@ -454,8 +455,8 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
           ? 'Zoom in to plan a route'
           : nearHero()
             ? dest
-              ? 'Zoom in to walk to ' + dest.name
-              : 'Zoom in to explore on foot · Drag to scout'
+              ? (player.root.userData.riding ? 'Zoom in to ride to ' : 'Zoom in to walk to ') + dest.name
+              : player.root.userData.riding ? 'Zoom in to ride · Drag to scout' : 'Zoom in to explore on foot · Drag to scout'
             : point
               ? 'Find hero to resume travel · Drag to scout'
               : 'Pan to open ground';

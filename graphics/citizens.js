@@ -123,7 +123,7 @@ export async function citizens(scene, pad, layout, player, cam, mats, cargo) {
     seed,
     district,
     stalls,
-    survey,
+    () => survey() || player.root.userData.riding,
   );
   const action = document.querySelector('#action');
   const busy = () => !!(visit.paused() || talk.active);

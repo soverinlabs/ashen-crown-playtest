@@ -31,13 +31,14 @@ export function sidestep(m, route, player, cast, open) {
     let target = 0;
     // Keep the chosen shoulder until clear. Try the wider detour when
     // the short one would run into a stall, pier edge or another resident.
-    if (ahead > -1.8 && ahead < 3.6 && Math.abs(across) < 0.85) {
+    const gap = player.userData?.riding ? 1.32 : 0.85;
+    if (ahead > -1.8 && ahead < 3.6 && Math.abs(across) < gap) {
       const first = Math.abs(current) > 0.08 ? Math.sign(current) : -Math.sign(across || 1);
       for (const side of [first, -first]) {
-        const offset = across + side * 0.85;
+        const offset = across + side * gap;
         const tx = x + nx * offset,
           tz = z + nz * offset;
-        if (Math.abs(offset) > 1.25 || !open(tx, tz)) continue;
+        if (Math.abs(offset) > gap + 0.4 || !open(tx, tz)) continue;
         if (
           cast.some(
             ({ m: other }) =>
