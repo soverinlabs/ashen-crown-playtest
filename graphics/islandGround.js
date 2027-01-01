@@ -73,13 +73,14 @@ const span = Math.hypot(ex - bx, ez - bz),
   across = (ex - bx) / span,
   along = (ez - bz) / span;
 const deck = (s) => 0.035 + 2.8 * Math.sin((Math.PI * s) / span);
+export const terrainHeight = (x, z) => read(samples, x, z, -12);
 export function height(x, z) {
   if (!outer(x, z)) return elevation(x, z);
   const dx = x - bx,
     dz = z - bz;
   const s = dx * across + dz * along;
   if (s >= 0 && s <= span && Math.abs(dx * along - dz * across) <= 2.6) return deck(s);
-  return read(samples, x, z, -12);
+  return terrainHeight(x, z);
 }
 export const woodland = (x, z) => (outer(x, z) ? read(crowns, x, z, 0) / 255 : woodDensity(x, z));
 
@@ -211,8 +212,10 @@ float landNoise(vec2 q){
  vec3 harvest=crops.r*vec3(1.58,1.25,.54)+crops.g*vec3(.89,.95,.52)+crops.b*vec3(.34,.67,.31);
  grass=grass*(1.-dot(crops,vec3(cropFade)))+field*harvest*cropFade*(.77+.45*soil);
  // At distance replace individual crowns with their projected clumps and gaps.
- float veil=smoothstep(.1,.9,woods+.38*(soil-.5));
+ float grove=landNoise(valley*.14+drift*3.);
+ float veil=smoothstep(.08,.93,woods+.42*(soil-.5)+.31*(grove-.5));
  vec3 leaves=mix(vec3(.009,.022,.013),vec3(.051,.116,.048),smoothstep(.26,.79,crown));
+ leaves*=.72+.55*grove;
  grass=mix(grass,leaves,veil*(.28+.72*survey));
  float dry=smoothstep(1200.,1940.,q.x+(soil-.5)*370.)*smoothstep(-1300.,-760.,q.y);
  float snow=smoothstep(89.,118.,wPos.y+15.*(soil-.5));

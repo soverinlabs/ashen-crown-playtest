@@ -55,7 +55,7 @@ Inspect every frontage at walking height, then compare the rooflines from each R
 
 ## Western survey
 
-Run `python3 scripts/graphics/west.py`, then `python3 scripts/graphics/islandGround.py` before `python3 scripts/graphics/atlas.py` from the project root with Pillow, NumPy and SciPy installed. Only west.py samples the older island art for shore distance and canopy cover. The atlas uses island.bin, the route survey, westField.json and the live layout. Check the coastline against the original after changing the artwork. Blue rooftops can be mistaken for ponds.
+Run `python3 scripts/graphics/west.py`, then `python3 scripts/graphics/islandGround.py` before `python3 scripts/graphics/atlas.py` from the project root with Pillow, NumPy and SciPy installed. Only west.py samples the older island art for shore distance and canopy cover. The atlas samples the live island and western height fields, tree cover, route survey and layout. Use the submerged terrain beyond the apron edge. The walkable apron height would fill the strait. Check the coastline against the original after changing the artwork. Blue rooftops can be mistaken for ponds.
 
 Use `surveyPoint` in `graphics/westGeo.js` for map coordinates. 700 metres separate Aulon and South Docks. The survey fixes the coast, woodland distribution and roads. Heights between sites, individual trees, buildings and work routes are reconstructions. The western port approach meets the existing South Docks street grid. Keep real foundations level, reject blocked entrances and reserve space for workers before placing plants.
 
@@ -207,3 +207,9 @@ Keep the campaign root byte-identical when packaging a graphics-only preview.
 ### RTS and foot travel
 
 Run `node scripts/graphics/rts.cjs http://localhost:5994/graphics/ /tmp/ardea-rts` against a preview build. Repeat on the published URL. Compare the market, route and pier views with the walking frames. The traveller must stay in Sabratha while the camera visits Aulon. A pier route must keep the traveller at the market, point toward the pier on foot and show the remaining distance. Scroll in over the traveller to walk, then out to plan. V must leave the mode unchanged. Zooming in over a remote town or inside Harbour orders must never enter foot travel. Find hero recentres the RTS view without moving the player. Check the strike from Harbour orders after reload. This test stages the camera through the UI and does not complete the hike.
+
+### Water and zoom continuity
+
+Compare South Docks and Aulon at matching camera heights. Keep the pointer over the town name as it appears and scroll again. The view must keep widening. Inspect the strait for a rectangular apron, detached foam, regular clusters of white dots and bright lines crossing deep water. Compare successive frames at the freight pier. Wind should break up crests while sheltered hulls retain their original heave. Check both clear and overcast light. The full island uses a static image, so compare coastline and building positions there. Judge moving waves in the live survey.
+
+For changes confined to the South Docks inlet, use `python3 scripts/graphics/islandGround.py --south-inlet` before rebuilding the atlas. A fresh whole-island bake changes the Sabratha pier approach. Check `graphics-sabratha-port.test.ts` and compare the inlet across three overhead distances, including zooming directly through the South Docks label.

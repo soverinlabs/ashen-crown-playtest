@@ -181,11 +181,18 @@ const offshore = `
   }
   vec3 swellField(vec2 q, vec2 d, float storm, float pixel) {
     vec3 kx=vec3(.213,.124,.489), kz=vec3(.105,.386,-.288);
-    vec3 phase=kx*q.x+kz*q.y+time*sqrt(9.81*sqrt(kx*kx+kz*kz));
+    // Long crossing wave groups break up the regular interference pattern.
+    vec2 group=vec2(dot(q,vec2(.043,-.026))+.46*time,dot(q,vec2(.018,.061))+.59*time);
+    vec2 drift=sin(group);
+    vec3 phase=kx*q.x+kz*q.y+time*sqrt(9.81*sqrt(kx*kx+kz*kz))
+              +vec3(drift.x,drift.y,drift.x-drift.y);
     vec3 power=vec3(.27,.14,.072)*(1.-smoothstep(vec3(3.,1.9,1.),vec3(9.,5.,3.2),vec3(pixel)));
-    power*=(.88+.52*storm)*smoothstep(13.,39.,d.y)*smoothstep(0.,16.,d.x);
+    power*=(.76+.24*drift.y+.15*drift.x)*(.88+.52*storm)*smoothstep(13.,39.,d.y)*smoothstep(0.,16.,d.x);
     vec3 slopes=power*cos(phase);
-    return vec3(dot(power,sin(phase)),dot(slopes,kx),dot(slopes,kz));
+    vec2 slope=vec2(dot(slopes,kx),dot(slopes,kz));
+    slope+=vec2(.043,-.026)*cos(group.x)*(slopes.x+slopes.z)
+          +vec2(.018,.061)*cos(group.y)*(slopes.y-slopes.z);
+    return vec3(dot(power,sin(phase)),slope);
   }
 `;
 
@@ -322,6 +329,10 @@ export function tide(sea, regional = false) {
     float film = texture2D(normalSampler,q.yx/1.3-time*.038).r;
     float breeze = smoothstep(-.26,.22,swell.x+.6*chop.y);
     vec2 ripples = (.13*swell+.18*chop+.16*cap*(1.-smoothstep(10.,42.,rangeM)));
+    // Two drifting bands of wind leave smooth lanes between rough patches.
+    float gust = smoothstep(.34,.66,.6*texture2D(normalSampler,q*.0011+time*.0004).r
+                                      +.4*texture2D(normalSampler,q.yx*.0043-time*.0007).g);
+    ripples *= mix(.32,1.25,gust)*(1.-smoothstep(.35,2.8,pixel));
     float rain = smoothstep(.55,.94,storm)*(1.-smoothstep(.03,.12,pixel));
     vec3 splash = vec3(0.);
     if (rain>0.) {
@@ -371,10 +382,16 @@ export function tide(sea, regional = false) {
     light = mix(light,1.,highSun*transmitted*clamp(.98+.35*chop.x+.31*swell.y, .78, 1.15));
     body *= vec3(.65,.79,.83)+.92*sunColor*light;
     vec3 H = normalize(V+sunDirection);
-    float spec = pow(clamp(dot(N,H),0.,1.),mix(850.,240.,breeze));
+    // A GGX sun reflection widens as unresolved ripples occupy each pixel.
+    float nh=clamp(dot(N,H),0.,1.);
+    float roughness=mix(.055,.11,gust)+.05*smoothstep(80.,1500.,rangeM);
+    float a2=roughness*roughness;
+    float denom=1.-nh*nh*(1.-a2);
+    float fresnel=.02+.98*pow(1.-clamp(dot(H,V),0.,1.),5.);
+    float spec=min(3.,a2*fresnel/(4.*max(.12,nv)*denom*denom));
     vec3 outgoingLight = mix(body,mirrorLight,F)*mix(.54,1.,shelter);
     outgoingLight += vec3(.47,.59,.67)*splash.z;
-    outgoingLight += 4.2*spec*sunColor*light*(.18+.82*shelter);
+    outgoingLight += 2.2*spec*sunColor*light*(.18+.82*shelter);
     float band = abs(contact-.08-.12*cap.x-.05*sin(time*1.3+q.x*.7+q.y*.9));
     float foam = (1.-smoothstep(.02,.13+.05*storm,band))*smoothstep(.47,.74,film+.3*chop.y);
     ${
@@ -385,9 +402,13 @@ export function tide(sea, regional = false) {
     float exposure = smoothstep(12.,35.,shelf.y);
     float wash = cos(.96*shelf.x+time*1.72+1.8*swell.y+3.1*rollers.x);
     float surf = smoothstep(.32,.98,wash)*(1.-smoothstep(1.,11.+6.*storm,shelf.x));
-    float whitecap = smoothstep(.31,.49,rollers.x) * (.32+.46*storm);
+    // Wind tears foam from steep, exposed crests. Calm lanes stay clear.
+    float crest = rollers.x + .085*swell.y + .04*chop.x;
+    float whitecap = smoothstep(.29,.41,crest)*gust*(.32+.46*storm);
     float bubbles = smoothstep(.33,.74,film+.61*chop.x+.44*swell.y);
     bubbles = mix(bubbles,.31, smoothstep(.08,1.,pixel));
+    // Wave intersections read as a repeating grid from overhead.
+    whitecap *= 1.-smoothstep(18.,105.,eye.y);
     float froth = (surf*(1.-smoothstep(.64,2.8,pixel))+whitecap)*bubbles*exposure;
     outgoingLight += vec3(.37,.47,.45)*froth*(.46+.54*light);
     `

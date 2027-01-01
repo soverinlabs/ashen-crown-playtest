@@ -20,22 +20,27 @@ piers.push([wharf.x,wharf.z-32,6,64]);
 import {scale,zMin,zMax,west} from './graphics/corridor.js';
 import {sites,arteries} from './graphics/islandSites.js';
 import {islandTowns,hamlets} from './graphics/islandTowns.js';
-import {height} from './graphics/islandGround.js';
-const {roads,plots}=region(), bank=[];
+import {height,woodland,terrainHeight} from './graphics/islandGround.js';
+const {roads,plots}=region();
 const towns=islandTowns(sites,height,arteries);
 roads.push(...arteries,...towns.roads);
 plots.push(...towns.plots);
 if(!sites.every(s=>towns.plots.some(p=>p.village===s.id))) throw Error('Incomplete island foundations');
-for(let z=zMin;z<=zMax;z++)bank.push([coast(z),z,west(z)]);
-const climate = Buffer.alloc(3360*1920*2);
+
+const climate = Buffer.alloc(3360*1920*5);
 const town = sites.find(s=>s.id==='sabratha');
 for(let j=0;j<1920;j++) {
   const z=(j/3-434)/scale-44;
-  if(Math.abs(z-town.z)>550)continue;
+  const bankX=coast(z), edge=west(z);
   for(let i=0;i<3360;i++) {
     const x=(i/3-602)/scale+42;
-    if(Math.abs(x-town.x)>550)continue;
-    const a=(j*3360+i)*2;
+    const a=(j*3360+i)*5;
+    // The port apron has its own mesh above the island underlay.
+    const apron=z>=zMin && z<=zMax && x>=edge;
+    const ground=apron ? (x<=bankX ? 0 : terrainHeight(x,z)) : height(x,z);
+    climate.writeInt16LE(Math.round(ground*100),a+2);
+    climate[a+4]=Math.round(255*woodland(x,z));
+    if(Math.abs(x-town.x)>550 || Math.abs(z-town.z)>550)continue;
     climate[a]=Math.round(aridity(x,z)*255);
     climate[a+1]=Math.round(irrigated(x,z)*255);
   }
@@ -44,13 +49,12 @@ for(const p of plots) if(p.village==='sabratha') {
   const id=sabrathaStyle(p);
   p.terrace=[terraceStone[id],sabrathaWall(p.kind,id)];
 }
-console.log(JSON.stringify({climate:gzipSync(climate).toString('base64'),roads,plots,scale,bank,piers,sites,hamlets}));
+console.log(JSON.stringify({climate:gzipSync(climate).toString('base64'),roads,plots,scale,piers,sites,hamlets}));
 """]))
 scale = scene['scale']
 with open('docs/island-routes.json') as f:
     routes = json.load(f)
-with gzip.open('src/frontier/world/island.bin') as f:
-    h = np.frombuffer(f.read(), '<i2').reshape(1920, 3360).astype('f') * .1
+
 rng = np.random.default_rng(219)
 rand = random.Random(219)
 
@@ -72,49 +76,20 @@ def mix(a, b, w):
     return (1-t)*np.asarray(a, 'f') + t*np.asarray(b, 'f')
 
 
-# Keep the new bank continuous with the survey on both ends of the strait.
-bank = np.array([project(x, z) for x, z, _ in scene['bank']])/2
-for j in range(round(bank[0, 1])-19, round(bank[-1, 1])+20):
-    u = round(np.interp(j, bank[:, 1], bank[:, 0]))
-    taper = max(bank[0, 1]-j, j-bank[-1, 1], 0)
-    # Continue the slope of each headland past the last surveyed point.
-    if taper:
-        u += round(-.8*taper + 2*math.sin(.55*taper))
-    width = int(68*(1-(taper/20)**2)**.5)
-    h[j, u-width:u] = np.maximum(3, h[j, u-width:u])
-    h[j, u:u+width] = -2
-# Draw the reclaimed coastal pads under the real market streets. The old
-# height survey predates these level terraces, especially by the three ports.
-pads = Image.new('L', h.shape[::-1])
-pad_pen = ImageDraw.Draw(pads)
-for x, z, radius in ([(s['x'],s['z'],155 if s['major'] else 84) for s in scene['sites']]
-                     + [(x,z,36) for x,z in scene['hamlets']]):
-    u,v = project(x,z)
-    r = (radius+12)*scale*3
-    pad_pen.ellipse((u/2-r,v/2-r,u/2+r,v/2+r),255)
-pads = np.array(pads)>0
-h[pads] = np.maximum(h[pads], 1)
-land = h > 0
+# Sample the live triangular height field at sea level, including graded roads.
+field = np.frombuffer(gzip.decompress(base64.b64decode(scene.pop('climate'))),
+                      dtype=[('basin','u1'),('garden','u1'),('height','<i2'),('trees','u1')]).reshape(1920,3360)
+basin, garden, woods = (field[k].astype('f') / 255 for k in ('basin','garden','trees'))
+assert basin[403*3,880*3] == 1 and garden.max() == 1
+land = field['height'] > -120
+h = field['height'].astype('f') / 55
 shore = nd.distance_transform_edt(~land).astype('f')
 h = np.maximum(h, 0)
 y, x = np.ogrid[:1920, :3360]
 n = noise(11)*.48 + noise(37)*.32 + noise(134)*.24 + noise(480)*.14
 dry = clamp((x-2240)/270+n*.16)*clamp((y-862)/205+n*.15)
-# Sample the same basin and irrigated plots as the live terrain shader.
-climate = np.frombuffer(gzip.decompress(base64.b64decode(scene.pop('climate'))),
-                        'uint8').reshape(1920,3360,2)
-basin, garden = climate.transpose(2,0,1).astype('f') / 255
-assert basin[403*3,880*3] == 1 and garden.max() == 1
-snow = clamp((h-195)/67+n*.37)
-woods = clamp(.38+noise(17)*.36+n*.4+noise(5)*.16-h*.002)*(1-dry)*(1-snow)
-# Match woodland breaks along the live western perimeter.
-with open('graphics/westField.json') as f:
-    field = np.frombuffer(base64.b64decode(json.load(f)), 'uint8').reshape(400,720,2)
-west = woods[1050:1650,750:1830]
-j,i = np.ogrid[:600,:1080]
-blend = clamp(np.minimum(np.minimum(i,1079-i),np.minimum(j,599-j))/42)
-west += (nd.zoom(field[:,:,1].astype('f'),1.5,order=1)/255-west)*blend
-woods[pads] *= .2
+snow = clamp((h-162)/53+n*.27)
+woods *= (1-dry)*(1-snow)
 base = mix([91, 127, 77], [183, 165, 92], clamp(.42+n*.53))
 base = mix(base, [36, 81, 59], woods)
 dry = np.maximum(dry, basin)
@@ -130,11 +105,11 @@ for radius, gain in [(1, .53), (4, .3), (13, .17)]:
 base = mix(base, [241, 241, 229], snow)
 base *= (.58+.81*shade+n*.1+noise(480)*.065)[..., None]
 base += np.array([6, 13, 20], 'f')
-sea = mix([28, 114, 126], [6, 29, 45], clamp((shore+n*9+noise(5)*12)/184)**.64)
-sea = mix(sea, [79, 174, 157], clamp(1-shore/24+n*.35)**2)
-sea = mix(sea, [226, 232, 202], clamp(1.06-shore/2.6+n*.24))
+sea = mix([31, 113, 123], [6, 29, 45], clamp((shore+n*4+noise(5)*6)/158)**.64)
+sea = mix(sea, [79, 174, 157], clamp(1-shore/14+n*.13)**2)
+sea = mix(sea, [226, 232, 202], clamp(1.1-shore/2.3+n*.12))
 ripples = nd.gaussian_filter(noise(480), (.3, 2.4))
-sea += (clamp(ripples-.48)**2*104+5*ripples)[..., None]*clamp(1-shore/135)[..., None]
+sea += (3*ripples)[..., None]*clamp(1-shore/135)[..., None]
 base[~land] = sea[~land]
 im = Image.fromarray(base.clip(0, 255).astype('uint8')).resize((6720, 3840), Image.Resampling.LANCZOS)
 del base, sea

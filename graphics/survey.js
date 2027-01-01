@@ -249,9 +249,11 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
     fly((startX + end.x) / 2, (startZ + end.z) / 2, fit / span);
   };
   all.onclick = () => fly(...island, maximum());
-  canvas.addEventListener(
+  // Keep zooming when a place label slides under the cursor.
+  window.addEventListener(
     'wheel',
     (e) => {
+      if (e.target !== canvas && !(cam.userData.survey && e.target.closest?.('.live-pin, [aria-label="Ardea"]'))) return;
       if (!cam.userData.survey && (e.deltaY <= 0 || !follow.atLimit())) return;
       if (!e.deltaY || !start()) return;
       e.preventDefault();
