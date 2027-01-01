@@ -100,6 +100,8 @@ require('node:fs').mkdirSync(process.argv[3], { recursive: true });
       await snap('market-' + site.id, 2800);
       if (
         [
+          'orestis',
+          'epidaurus',
           'grain-market',
           'hill-church',
           'parish-farms',
@@ -109,7 +111,8 @@ require('node:fs').mkdirSync(process.argv[3], { recursive: true });
           'cloth-market',
         ].includes(site.id)
       ) {
-        await zoom(340);
+        // Each wheel event is capped. Four steps frame the roads beyond the court.
+        for (let step = 0; step < 4; step++) await zoom(175);
         await snap('fields-' + site.id, 1650);
       }
     }
