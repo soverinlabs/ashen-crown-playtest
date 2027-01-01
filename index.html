@@ -1,15 +1,470 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#10151b" />
-    <meta name="description" content="Ashen Crown. A dark fantasy real-time strategy game." />
-    <title>Ashen Crown</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <title>Ashen Crown · Ardea</title>
+    <style>
+      body {
+        margin: 0;
+        background: #121a20;
+        color: #ffe9c0;
+        font: 16px Georgia;
+        overflow: hidden;
+        user-select: none;
+      }
+      canvas {
+        display: block;
+        width: 100vw;
+        height: 100dvh;
+        touch-action: none;
+      }
+      #load {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        text-align: center;
+        background: radial-gradient(ellipse at 50% 80%, #29363c, #101519);
+      }
+      h1 {
+        font-weight: 400;
+        font-size: clamp(32px, 6vw, 72px);
+        letter-spacing: 0.22em;
+        margin: 0.3em 0 0.8em;
+      }
+      p {
+        line-height: 1.6;
+        margin: 0.3em 1em;
+      }
+      small {
+        letter-spacing: 0.22em;
+        font-size: 11px;
+      }
+      progress {
+        accent-color: #dbb67d;
+        margin: 14px auto;
+        width: 210px;
+        height: 5px;
+      }
+      #hint {
+        pointer-events: none;
+        position: fixed;
+        bottom: 5%;
+        width: 100%;
+        margin: 0;
+        text-align: center;
+        font-size: 17px;
+        color: white;
+        text-shadow:
+          0 1px 4px #000,
+          0 1px 9px #000;
+        transition: opacity 0.65s;
+      }
+      a {
+        color: inherit;
+      }
+      #site,
+      #action,
+      #reply {
+        position: fixed;
+        z-index: 1;
+        left: 50%;
+        transform: translateX(-50%);
+        bottom: 12%;
+        margin: 0;
+        max-width: 90vw;
+        width: max-content;
+        padding: 0.74em 1.15em;
+        font: 17px Georgia;
+        border: 1px solid #9a7646;
+        color: #30210f;
+        background: linear-gradient(100deg, #dfbe89, #f8e3b8 48%, #e1c293);
+        box-shadow: 0 3px 14px #10090166;
+        text-align: center;
+      }
+      #site,
+      #action {
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      #reply {
+        pointer-events: none;
+      }
+      #moves {
+        position: fixed;
+        top: max(16px, env(safe-area-inset-top));
+        right: 16px;
+        z-index: 2;
+        text-align: right;
+      }
+      #guide {
+        position: fixed;
+        top: max(16px, env(safe-area-inset-top));
+        left: 12px;
+        max-width: 53vw;
+        cursor: pointer;
+      }
+      #guide:not([hidden]),
+      #moves select {
+        color: #fff1d4;
+        background: #141b1cf2;
+        border: 1px solid #cba875aa;
+        font: 16px Georgia;
+        border-radius: 24px;
+        padding: 8px;
+        margin-right: 6px;
+        min-height: 44px;
+      }
+      #moves button {
+        font: 16px Georgia;
+        color: #fff1d4;
+        background: #141b1cf2;
+        border: 1px solid #cba875aa;
+        min-height: 44px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 14px;
+        gap: 12px;
+        box-shadow: 0 4px 12px #0004;
+      }
+      #moves > button {
+        margin-left: auto;
+        border-radius: 24px;
+      }
+      #moves div:not([hidden]) {
+        margin-top: 8px;
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 4px;
+        max-width: calc(100vw - 32px);
+      }
+      #moves div button {
+        border-radius: 6px;
+      }
+      #moves button:hover,
+      #moves button:focus-visible,
+      #moves button[aria-pressed='true'] {
+        background: #efd3a0;
+        color: #25190e;
+      }
+      #moves kbd {
+        font: 12px system-ui;
+        opacity: 0.8;
+        border: 1px solid;
+        border-radius: 4px;
+        padding: 1px 5px;
+      }
+      @media (pointer: coarse) {
+        #moves kbd {
+          display: none;
+        }
+      }
+      .surveying :is(#moves, #hint, #guide, #site, #reply, #action, #district-controls) {
+        display: none !important;
+      }
+      .surveying canvas {
+        cursor: grab;
+      }
+      .surveying canvas:active {
+        cursor: grabbing;
+      }
+      #survey:not([hidden]) {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 5;
+      }
+      #survey.tactical strong,
+      #survey.tactical > button:not(.live-pin),
+      #survey.tactical i {
+        position: absolute;
+        left: 50%;
+        transform: translate(-50%, -50%);
+      }
+      #survey.tactical strong {
+        bottom: 88px;
+        font: clamp(14px, 3vw, 20px) Georgia;
+        color: #fff3d2;
+        background: #132021ee;
+        padding: 9px 16px;
+        border-block: 1px solid #cba875aa;
+        white-space: nowrap;
+      }
+      #survey.tactical > button:not(.live-pin) {
+        bottom: 25px;
+        background: #f6dba1;
+        color: #172724;
+        border: 2px solid #37342a;
+        min-width: 150px;
+        font-weight: bold;
+      }
+      #survey.tactical i {
+        top: 50%;
+        width: 15px;
+        height: 15px;
+        border: 2px solid #ffe5ad;
+        border-radius: 50%;
+        box-shadow:
+          0 0 4px #121c1b,
+          inset 0 0 3px #121c1b;
+      }
+      #survey nav {
+        display: flex;
+        justify-content: center;
+        gap: 4px;
+        flex-wrap: wrap;
+        margin: 12px;
+      }
+      #survey button,
+      #survey small {
+        color: #fff3d2;
+        background: #132021ee;
+        border: 1px solid #cba875aa;
+        border-radius: 24px;
+        font: 16px Georgia;
+        padding: 8px 14px;
+      }
+      #survey button {
+        pointer-events: auto;
+        cursor: pointer;
+        min-height: 44px;
+        min-width: 44px;
+      }
+      #survey button:hover,
+      #survey button:focus-visible {
+        background: #7c3e25;
+      }
+      #survey small,
+      #survey .live-pin {
+        position: absolute;
+        transform: translate(-50%, -50%);
+        text-align: center;
+        font-size: 14px;
+      }
+      #survey small {
+        bottom: 0;
+        left: 50%;
+        width: max-content;
+        max-width: 85%;
+      }
+      #survey .live-pin {
+        background: #102126bb;
+        min-height: 30px;
+        padding: 4px 10px;
+      }
+      #atlas-wrap {
+        width: min(68vw, 110dvh, 1070px);
+        min-width: 0;
+      }
+      #atlas {
+        display: block;
+        width: 100%;
+        aspect-ratio: 1120/640;
+        background: #081f30;
+        border: 1px solid #8d754c;
+        touch-action: none;
+        cursor: grab;
+      }
+      #atlas:active {
+        cursor: grabbing;
+      }
+      #atlas .pin {
+        transform: scale(var(--pin-size, 1));
+      }
+      #atlas .waypoint {
+        transform: scale(var(--waypoint));
+      }
+      #atlas .town-index text,
+      #atlas .places text {
+        fill: #fff3d2;
+        text-anchor: middle;
+        font: 600 20px Georgia;
+        paint-order: stroke;
+        stroke: #112226;
+        stroke-width: 4;
+        stroke-linejoin: round;
+      }
+      #atlas .town-index text {
+        text-anchor: end;
+      }
+      #atlas .town-index > g:first-child text {
+        text-anchor: start;
+      }
+      #atlas .town-index .hamlets text {
+        font-size: 17px;
+      }
+      #atlas .detail,
+      #atlas .districts text {
+        font-size: 17px;
+      }
+      #atlas .waters text {
+        fill: #a1c2c7;
+        text-anchor: middle;
+        letter-spacing: 4px;
+        font: 15px Georgia;
+        stroke: none;
+      }
+      #atlas:not(.close) .detail,
+      #atlas:not(.district-view) .districts,
+      #atlas.close .waters,
+      #atlas:not(.close-up) .towns,
+      #atlas:not(.rural-labels) .hamlets,
+      #atlas:not(.street-labels) .lanes,
+      #atlas:not(.street-view) .town-index,
+      #atlas.close-up .town-index,
+      #atlas.street-view .local-pin,
+      #atlas.unlabelled .places,
+      #atlas.unlabelled .waters,
+      #atlas.unlabelled #street-sheet text {
+        display: none;
+      }
+      #atlas-tools {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        align-items: center;
+        margin: 8px 0;
+      }
+      #district-menu #atlas-tools button {
+        padding: 5px 10px;
+        min-width: 42px;
+      }
+      #atlas-tools button:disabled {
+        opacity: 0.5;
+      }
+      #district-menu #atlas-tools button[aria-pressed='true'] {
+        background: #664321;
+      }
+      #atlas-tools span {
+        margin: 0 4px;
+        border: solid #392817;
+        border-width: 0 1px 2px;
+        text-align: center;
+        white-space: nowrap;
+        font-size: 13px;
+      }
+      @media (max-width: 700px) {
+        #survey nav {
+          margin: 4px;
+          gap: 2px;
+        }
+        #survey button {
+          font-size: 14px;
+          padding: 5px 8px;
+        }
+        #survey small {
+          font-size: 12px;
+        }
+        #atlas-wrap {
+          width: 100%;
+        }
+        #district-menu #atlas-tools button {
+          font-size: 14px;
+          padding: 4px 6px;
+        }
+      }
+    </style>
+    <link rel="stylesheet" href="/graphics/field.css" />
   </head>
   <body>
-    <main id="app"></main>
-    <script type="module" src="/src/ui/internet.ts"></script>
-    <script type="module" src="/src/main.ts"></script>
+    <div id="load" role="status">
+      <small>ASHEN CROWN</small>
+      <h1>ARDEA</h1>
+      <progress max="15"></progress>
+      <p id="status">Opening the harbour…</p>
+      <p><a href="/graphics-art/credits.txt" target="_blank" rel="noopener">Credits</a></p>
+    </div>
+    <button id="guide" title="Stop tracking" hidden>
+      <span style="display: inline-block">↑</span> <strong></strong> ×
+    </button>
+    <section id="moves" aria-label="Character actions" hidden>
+      <button aria-expanded="false" aria-controls="choices">
+        <span>Actions</span><kbd>M</kbd>
+      </button>
+      <div id="choices" hidden>
+        <button value="punch">
+          <svg
+            aria-hidden="true"
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+          >
+            <path
+              d="M5 18v-4l-3-4 3-2 3 3V5q2-3 4 0 2-2 4 1 3-1 3 2 3 0 2 4l-3 6zM5 18v3h13v-3M12 5v5m4-4v4m3-2v3"
+            /></svg
+          >Punch <kbd>J</kbd>
+        </button>
+        <button value="block">
+          <svg
+            aria-hidden="true"
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+          >
+            <path d="M12 2L3 6q0 12 9 16 9-4 9-16zM12 5v14M6 9h12" /></svg
+          >Block <kbd>B</kbd>
+        </button>
+        <button value="crouch">
+          <svg
+            aria-hidden="true"
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+          >
+            <path
+              d="M14 5a2 2 0 1 0 4 0 2 2 0 1 0-4 0M14 8l-5 1-5 6 8 1-4 5H3m4-7 10-2 3 9m-7-12 5 1 4-1"
+            /></svg
+          >Crouch <kbd>C</kbd>
+        </button>
+        <button value="dance">
+          <svg
+            aria-hidden="true"
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+          >
+            <path
+              d="M10 5a2 2 0 1 0 4 0 2 2 0 1 0-4 0M2 4l5 5 6-1 4 4 5-3M12 9l-2 6-6 6m6-6 7 1-2 6"
+            /></svg
+          >Dance <kbd>G</kbd>
+        </button>
+      </div>
+    </section>
+    <button id="site" hidden></button>
+    <button id="action" hidden></button>
+    <p id="reply" role="status" hidden></p>
+    <p id="hint" hidden></p>
+    <script type="module">
+      import('/graphics/quay.js').catch((error) => {
+        console.error(error);
+        document.querySelector('progress').remove();
+        document.querySelector('#status').innerHTML =
+          'Ardea could not load. <a href="">Try again</a>';
+      });
+    </script>
   </body>
 </html>

@@ -47,7 +47,7 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
   if (rts) {
     toggle.hidden = true;
     hud.classList.add('tactical');
-    back.textContent = 'Find hero';
+    back.textContent = 'Return to traveller';
     region.hidden = western.hidden = eastern.hidden = true;
     const desert = document.createElement('button');
     desert.textContent = 'Sabratha';
@@ -60,7 +60,7 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
     pier.onclick = () => fly(wharf.x, wharf.z - 16, 30);
     all.before(pier);
     orders = document.createElement('button');
-    orders.textContent = 'Harbour orders';
+    orders.textContent = 'Harbour accounts';
     orders.onclick = () => {
       keys.clear();
       pointers.clear();
@@ -152,7 +152,6 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
     tz = b;
   }
   function leave() {
-    if (cam.userData.operation) return;
     fly(pos.x, pos.z, 0);
   }
   function manual() {
@@ -198,9 +197,8 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
     tz += b;
     constrain();
   }
-  cam.userData.focusDocks = fly;
   toggle.onclick = () => fly(pos.x, pos.z, rts ? 26 : 80);
-  back.onclick = rts ? () => fly(pos.x, pos.z, 26) : leave;
+  back.onclick = leave;
   function landing() {
     if (flight || returning || h < tacticalHeight - 0.1 || h > 100) return;
     for (let r = 0; r <= 6; r += 1)
@@ -437,7 +435,7 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
             : nearest?.name ||
               places.find(([, a, b]) => Math.hypot(x - a, z - b) < 105)?.[0] ||
               'Open country';
-      const label = 'RTS · ' + title + (nearest && h <= 105 ? ' · ' + nearest.trade : '');
+      const label = title + (nearest && h <= 105 ? ' · ' + nearest.trade : '');
       if (heading.textContent !== label) heading.textContent = label;
       const local =
         Math.hypot(pos.x - town.x, pos.z - town.z) < 165 ||
@@ -460,7 +458,7 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
               ? (player.root.userData.riding ? 'Zoom in to ride to ' : 'Zoom in to walk to ') + dest.name
               : player.root.userData.riding ? 'Zoom in to ride · Drag to scout' : 'Zoom in to explore on foot · Drag to scout'
             : point
-              ? 'Find hero to resume travel · Drag to scout'
+              ? 'Return to resume travel · Drag to scout'
               : 'Pan to open ground';
       if (hint.textContent !== tip) hint.textContent = tip;
     }

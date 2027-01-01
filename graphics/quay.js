@@ -34,12 +34,6 @@ const params = new URLSearchParams(location.search),
     antialias: true,
     preserveDrawingBuffer: import.meta.env.DEV && params.has('capture'),
   });
-const trialMode =
-  layout &&
-  (location.pathname.replace(/\/$/, '') === '/trial'
-    ? params.get('trial') || 'plus'
-    : params.get('trial'));
-if (trialMode && !params.has('as')) params.set('as', 'Cassian');
 r.shadowMap.enabled = true;
 r.shadowMap.type = T.PCFShadowMap;
 r.toneMapping = T.AgXToneMapping;
@@ -182,7 +176,7 @@ const sea = new Water(layout ? seaGrid() : new T.PlaneGeometry(220, 170, 285, 22
 });
 sea.material.uniforms.size.value = 15.8;
 // The hull and quay shelter the water from the sky.
-tide(sea, !!layout, trialMode === 'plus' || trialMode === 'place');
+tide(sea, !!layout, !!layout);
 sea.rotation.x = -Math.PI / 2;
 if (layout) sea.position.set(18, -1.2, 0);
 else sea.position.set(35, -1.2, 74);
@@ -264,24 +258,7 @@ if (area) {
   const { riding } = await import('./riding.js');
   follow.ride = await riding(scene, player, layout, cast, cam, area, follow.blocked);
 } else shadeStreet(scene, baked, mats.street, moisture);
-const trial =
-  trialMode && trialMode !== 'base'
-    ? await (
-        await import('./dockTrial.js')
-      ).dockTrial({
-        scene,
-        layout,
-        cam,
-        mats,
-        cargo,
-        player,
-        area,
-        pad,
-        params,
-        trialMode,
-        walkers: cast,
-      })
-    : null;
+const quayLife = layout && (await import('./dockLife.js')).dockLife(scene, cam, mats);
 const touch = matchMedia('(pointer:coarse)').matches;
 const talk = !layout && exchange(player, cam, follow.blocked);
 const transfer = !layout && handoff(cam, scene, player);
@@ -350,7 +327,7 @@ function draw(t, manual = false) {
     }
     sea.material.uniforms.time.value = t;
     area.frame(t, conditions);
-    trial?.frame(t);
+    quayLife(t);
     if (picture) picture.draw(scene, cam, sun, t);
     else r.render(scene, cam);
     area.crowd.restore();
@@ -436,13 +413,11 @@ if (layout) {
   );
   const town = islandSites.find(({ id }) => id === params.get('place'));
   const spawn = town?.id === 'sabratha' && params.get('berth') === '1' ? wharf : town;
-  player.root.position.set(spawn?.x ?? site?.[1] ?? 42, 0, spawn?.z ?? site?.[2] ?? -37);
-  if (trialMode) {
-    const [x, z] = move(-31, 84);
-    player.root.position.set(x, 0, z);
-  }
-  player.root.rotation.y = Math.PI;
-  cam.rotation.set(cam.userData.rtsPreview ? -0.42 : streetPitch, 0, 0, 'YXZ');
+  const [x, z] = move(-31, 84);
+  player.root.position.set(spawn?.x ?? site?.[1] ?? x, 0, spawn?.z ?? site?.[2] ?? z);
+  const heading = spawn || site ? 0 : Math.PI / 2;
+  player.root.rotation.y = Math.PI + heading;
+  cam.rotation.set(cam.userData.rtsPreview ? -0.42 : streetPitch, heading, 0, 'YXZ');
   follow(0.016, 0, 0, 0);
   draw(0, true);
 } else player.root.visible = false;
@@ -473,13 +448,7 @@ function stop() {
   pointers.clear();
   travelX = travelZ = 0;
 }
-if (cam.userData.rtsPreview) {
-  hint.textContent = touch
-    ? 'Pinch to return to RTS'
-    : 'WASD to walk · Drag to look · Zoom out for RTS';
-  if (trial) trial.focus();
-  else document.querySelector('#fly').click();
-}
+if (cam.userData.rtsPreview && params.get('view') === 'map') document.querySelector('#fly').click();
 onkeydown = (e) => {
   keys.add(e.code);
   hint.style.opacity = 0;
@@ -528,14 +497,7 @@ const axis = (a, b) => Number(keys.has(a)) - Number(keys.has(b));
 
 function loop(now) {
   const dt = T.MathUtils.clamp((now - last) / 1000, 0, 0.05);
-  const elapsed = (now - last) / 1000;
   last = now;
-  if (trial?.paused()) {
-    stop();
-    requestAnimationFrame(loop);
-    return;
-  }
-  trial?.step(elapsed);
   if (explore?.(dt, time) || (area ? area.menu.paused() || area.crowd.locked() : visit.paused())) {
     stop();
     if (!area) transfer.frame(dt);
@@ -576,7 +538,6 @@ if (import.meta.env.DEV && params.has('capture'))
     site,
     layout,
     area,
-    trial,
     ready: true,
   });
 else requestAnimationFrame(loop);

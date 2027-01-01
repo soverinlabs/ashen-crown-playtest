@@ -40,11 +40,6 @@ require('node:fs').mkdirSync(output);
     });
 
     const assert = require('node:assert/strict');
-    const click = (id) =>
-      p
-        .locator('#command [data-act=' + id + ']:visible')
-        .last()
-        .click({ timeout: 15000 });
     const snap = async (id) => {
       await p.waitForTimeout(1300);
       await p.screenshot({ path: join(output, id + '.jpg') });
@@ -52,14 +47,15 @@ require('node:fs').mkdirSync(output);
     await p.goto(process.argv[2], { timeout: 120000 });
     await p.waitForSelector('#load', { state: 'detached', timeout: 120000 });
     await snap('start');
-    await click('start');
-    await click('toggle');
-    await p.waitForFunction(() => window.cam && !cam.userData.survey);
+    assert.equal(await p.locator('#command').count(), 0);
+    assert.equal(await p.locator('#moves select').inputValue(), 'Elena');
+    assert.equal(await p.locator('#moves option').count(), 5);
+    assert(await p.evaluate(() => window.cam && !cam.userData.survey));
     const id = 'pier',
       name = 'South Docks';
     await snap('before');
     const origin = await p.evaluate(() => traveller.position.toArray());
-    await p.keyboard.down('d');
+    await p.keyboard.down('w');
     const pacing = await p.evaluate(async () => {
       window.walkFrames = new Map();
       for (let i = 0; i <= 60; i++) await new Promise(requestAnimationFrame);
@@ -78,7 +74,7 @@ require('node:fs').mkdirSync(output);
         worst: Math.round(gaps[59]),
       };
     });
-    await p.keyboard.up('d');
+    await p.keyboard.up('w');
     const end = await p.evaluate(() => traveller.position.toArray());
     console.log('walk', id, end, pacing);
     if (pacing.frozen || pacing.p95 > 34 || pacing.worst > 50)
@@ -87,26 +83,30 @@ require('node:fs').mkdirSync(output);
       throw Error('Blocked walk in ' + name);
     await snap(id + '-walk');
 
-    await click('focus');
-    await snap('orders');
-    await p
-      .locator('#command aside [data-act=two]')
-      .dragTo(p.locator('#command aside [data-act=long]'));
-    const status = () => p.locator('#command footer div').innerText();
-    await snap('refusal');
-    console.log(await status());
-    assert.match(await status(), /pay the missing wages/i);
-    for (const act of ['post', 'crown', 'post', 'admit', 'ok-admit']) await click(act);
-    await p.waitForFunction(
-      () => document.querySelector('#command footer div').textContent.includes('Paid'),
-      null,
-      { timeout: 35000 },
-    );
-    await click('two');
-    await click('long');
-    await snap('escort');
-    console.log(await status());
-    assert.match(await status(), /Paid.*Escort via the long route/);
+    const key = (k) => p.keyboard.press(k);
+    await key('m');
+    await snap('actions');
+    await p.locator('#choices [value=block]').click();
+    await snap('block');
+    await key('Escape');
+    await p.locator('#district-controls button').first().click();
+    await snap('atlas');
+    assert.match(await p.locator('#satchel').innerText(), /5 gold/);
+    await key('Escape');
+    await p.mouse.move(640, 400);
+    await p.mouse.wheel(0, 460);
+    await snap('survey');
+    assert(await p.locator('#survey nav').isVisible());
+    await p.getByRole('button', { name: 'Island', exact: true }).click();
+    await snap('island');
+    await key('Escape');
+    await p.waitForFunction(() => !cam.userData.survey);
+    await snap('return');
+    await p.locator('#moves select').selectOption('Cassian');
+    await p.waitForURL(/as=Cassian/);
+    await p.waitForSelector('#load', { state: 'detached', timeout: 120000 });
+    await snap('cassian');
+    assert.equal(await p.locator('#moves select').inputValue(), 'Cassian');
   } finally {
     await b.close();
   }

@@ -1,4 +1,27 @@
-# Aulon and South Docks lighting
+# No-Guesswork Framework
+
+The release entry is `index.html`. Both `/graphics` and `/trial` resolve to that entry. Start on foot at South Docks. Keep the live map for exploration. The retired evacuation has no runtime or URL switch. Use `?view=map` for camera tests only.
+
+## What to reuse
+
+1. Follow `graphics/quay.js` from region creation through traveller, camera, lighting, crowd and render. Keep one world position per person. A survey flight in `survey.js` only moves the camera. Verify route and rider state after returning.
+2. Place freight in `dockLife.js` relative to the same pier coordinates as `port.js`. Check ropes, cargo, rain and wake against the actual hull from eye level and overhead. Retain the contact mask in `tide.js`. Keep the sound local and unlock audio on player input.
+3. Keep the five rigs in `leads.js`, their fitted clothing, action poses and riding constraints. Verify hands, reins, elbows, boots and hems through a complete movement cycle. Inspect crowd pass-by and landing on uneven roads.
+4. Bind offers through `visits.js` to the traveller’s `workFor` session in `districtWork.js`. Use the same goods for the counter, physical exchange and satchel. Confirm payment once on handoff. A character change starts a new walk. Leave campaign storage untouched.
+5. Use `field.css` for menu finishes and `src/frontier/flow/counter.ts` for item symbols. Preserve names, keyboard access, disabled states and legibility over bright water.
+
+## Release check
+
+Run `npm test -- --testTimeout 90000 --maxWorkers 4` and `npm run build`. Stop competing captures before timing. Run the following on the preview and again on the public root with fresh output directories.
+
+```sh
+node scripts/graphics/world.cjs "$URL" "$OUT/world"
+node scripts/graphics/ride.cjs "$URL" "$OUT/ride" Elena Darian Cassian Mara Iria
+```
+
+Reject any evacuation prompt, failed asset, browser error, frozen step, or movement below 0.5 m across 61 rendered samples. Require walking p95 at most 34 ms and worst gap at most 50 ms. The short sample covers the pier only. Record long routes separately. Inspect at least 15 paired views, including each lead, actions, map, water, mount, gallop, dismount and return. Keep screenshots separate from frame measurements. Verify the public HTML and hashed assets against the candidate. Check both aliases and retain a rollback deployment.
+
+## Aulon and South Docks lighting
 
 Rebuild all three maps after moving buildings, piers or market stalls. Keep the checked-in maps in place while collecting geometry. Start Vite from the repository root with `node_modules/.bin/vite --host 127.0.0.1 --port 5960 --strictPort`. In a second terminal, use Chrome, Playwright, a C++17 compiler and Python with Pillow.
 
@@ -106,7 +129,7 @@ Run `node_modules/.bin/vitest run tests/graphics*.test.ts` and `node_modules/.bi
 
 ### Closest survey view
 
-Use a single zoom floor for the wheel, pinch, keyboard, buttons and panning during a flight. At the limit the camera sits 19.25 metres above flat terrain, looking about 60 degrees down. Keep streets and moving people readable together. On the default /graphics route, closer zoom over the traveller enters third person. Remote scouting stops at tactical height. Use Find hero to return. Only the legacy ?view=walk test route uses Return, Escape and Walk here to exit the survey or move the traveller.
+Use a single zoom floor for the wheel, pinch, keyboard, buttons and panning during a flight. At the limit the camera sits 19.25 metres above flat terrain, looking about 60 degrees down. Keep streets and moving people readable together. On the default /graphics route, closer zoom over the traveller enters third person. Remote scouting stops at tactical height. Use Return to traveller or Escape to return. Only the legacy ?view=walk test route uses Return, Escape and Walk here to exit the survey or move the traveller.
 
 Survey mode keeps the ground textures, tree crowns, work equipment and animated residents. Hide the town and rural grass groups and skip western and island meadow patch generation. Restore those layers in walking mode. Keep the roof check on transitions below the survey floor.
 
@@ -207,7 +230,7 @@ Keep the campaign root byte-identical when packaging a graphics-only preview.
 
 ### RTS and foot travel
 
-Run `node scripts/graphics/rts.cjs http://localhost:5994/graphics/ /tmp/ardea-rts` against a preview build. Repeat on the published URL. Compare the market, route and pier views with the walking frames. The traveller must stay in Sabratha while the camera visits Aulon. A pier route must keep the traveller at the market, point toward the pier on foot and show the remaining distance. Scroll in over the traveller to walk, then out to plan. V must leave the mode unchanged. Zooming in over a remote town or inside Harbour orders must never enter foot travel. Find hero recentres the RTS view without moving the player. Check the strike from Harbour orders after reload. This test stages the camera through the UI and does not complete the hike.
+Run `node scripts/graphics/rts.cjs http://localhost:5994/graphics/ /tmp/ardea-rts` against a preview build. Repeat on the published URL. Compare the market, route and pier views with the walking frames. The traveller must stay in Sabratha while the camera visits Aulon. A pier route must keep the traveller at the market, point toward the pier on foot and show the remaining distance. Scroll in over the traveller to walk, then out to plan. V must leave the mode unchanged. Zooming in over a remote town or inside Harbour accounts must never enter foot travel. Return to traveller leaves the overhead view without moving the player. Check the strike from Harbour accounts after reload. This test stages the camera through the UI and does not complete the hike.
 
 ### Water and zoom continuity
 
@@ -242,11 +265,3 @@ When adding farmland, run graphics-holdings.test.ts across the hamlets. Preserve
 Run `node scripts/graphics/ride.cjs http://127.0.0.1:5961/graphics/ ../riding/check Elena Darian` against the built preview. Repeat on the public URL. The check uses regular controls, captures both paces, times frames and verifies that the rider remains seated across survey transitions. Inspect the images for rein contact, fabric separation, camera clearance and crowd overlap. Repeat at `/graphics?place=sabratha` for desert terrain. Test backing out of a narrow lane and trying to call from a ship separately.
 
 On the Vite development server, run `node scripts/graphics/ride-ground.cjs http://127.0.0.1:5960`. This checks deck rejection, mounting, forward and reverse movement, then dismounting at each sampled location. It reports metres travelled in each direction.
-
-## South Docks trial
-
-Use `/trial` on Vercel or `/graphics/?trial=plus` in Vite. Keep the same seed, viewport, camera and weather across runs. Add `trial=base` for the original island at the quay, `trial=control` for the playable evacuation, or `trial=place`, `trial=motion` or `trial=sound` for a single upgrade. Remove the patrol with `patrol=0` in both builds for the unopposed fixture. Reload to reset the experiment. The campaign save is separate.
-
-Run `node scripts/graphics/dock.cjs 'http://127.0.0.1:4173/graphics/?trial=plus' /tmp/dock-new` with a fresh output directory. It checks continuous movement at street level, returns to the overhead view, drags an unpaid company to a route and waits for payment before dispatch. Run `npx vitest run tests/graphics-dock.test.ts` for the wage and evacuation rules. Capture video separately from real-time frame measurements.
-
-Compare matching views before adopting a change. Keep sightlines to the purse, both companies and the route through the warehouses clear. Check the crew's next order after paying the soldiers. Test the opposite commitment on a fresh run. Keep the control available while evaluating each upgrade.

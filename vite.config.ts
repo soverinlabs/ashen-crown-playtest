@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import { stageReader } from './src/frontier/models/stage.mjs';
 const basePort = Number(process.env.ASHEN_PORT || 5180);
@@ -12,8 +13,26 @@ const proxy = {
   },
 };
 export default defineConfig(({ mode }) => ({
+  // Existing strategy browser specs use the root on their isolated test server.
+  plugins:
+    mode === 'test'
+      ? [
+          {
+            name: 'strategy-fixture',
+            transformIndexHtml: {
+              order: 'pre',
+              handler: (html, ctx) =>
+                ctx.path === '/index.html' &&
+                !ctx.originalUrl?.startsWith('/graphics') &&
+                !ctx.originalUrl?.startsWith('/trial')
+                  ? readFileSync('strategy.html', 'utf8')
+                  : html,
+            },
+          },
+        ]
+      : [],
   define: { __READER_STAGED__: stageReader() },
-  build: { rolldownOptions: { input: ['index.html', 'frontier.html', 'graphics/index.html'] } },
+  build: { rolldownOptions: { input: ['index.html', 'frontier.html'] } },
   optimizeDeps: { exclude: ['@mlc-ai/web-llm'] },
   server: {
     hmr: mode === 'test' ? false : undefined,

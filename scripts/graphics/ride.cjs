@@ -31,7 +31,6 @@ fs.mkdirSync(out, { recursive: true });
       const horse = p.locator('#ride');
       await p.waitForTimeout(1300);
       await p.mouse.move(640, 400);
-      await p.mouse.wheel(0, -320);
       await horse.waitFor({ state: 'visible', timeout: 5000 });
       await snap('start', 1500);
       await key('h');

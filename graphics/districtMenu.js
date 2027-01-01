@@ -406,7 +406,7 @@ export function districtMenu(layout, player, cam) {
  @media(max-width:700px){#district-menu section{display:block}#district-menu aside{max-width:100%}#district-menu{padding:16px}}
  </style>
  <section id="district-controls"><button>Map${matchMedia('(pointer:coarse)').matches ? '' : ' · Tab'}</button><button hidden title="Clear route"></button></section>
- <dialog id="district-menu" aria-labelledby="district-title"><header><h2 id="district-title"></h2><button autofocus>Close</button></header><section><div id="atlas-wrap">${atlas(chart(layout))}</div><aside><p></p><b>Walking directions</b><nav></nav><a href="?walk=harbour">Waterfront study</a></aside></section></dialog>`,
+ <dialog id="district-menu" aria-labelledby="district-title"><header><h2 id="district-title"></h2><button autofocus>Close</button></header><section><div id="atlas-wrap">${atlas(chart(layout))}</div><aside><output id="satchel"></output><p></p><b>Walking directions</b><nav></nav></aside></section></dialog>`,
   );
   const panel = document.querySelector('#district-menu');
   const controls = document.querySelector('#district-controls');
@@ -431,6 +431,10 @@ export function districtMenu(layout, player, cam) {
   function show(door) {
     if (document.querySelector('dialog[open]') && !panel.open) return;
     const map = !door;
+    const goods = [...work.pack];
+    if (work.sail) goods.push('a sail');
+    if (work.active) goods.push('delivery of ' + work.active.item);
+    query('#satchel').textContent = [work.coins + ' gold', ...goods].join(' · ');
     query('h2').textContent = door?.name || 'Ardea · Towns and trading roads';
     query('section div').hidden = !map;
     query('p').textContent = map

@@ -1,1 +1,1 @@
-{ "rewrites": [{ "source": "/graphics", "destination": "/graphics/index.html" }, { "source": "/trial", "destination": "/graphics/index.html" }] }
+{ "rewrites": [{ "source": "/graphics", "destination": "/index.html" }, { "source": "/trial", "destination": "/index.html" }] }

@@ -195,26 +195,19 @@ function freight(scene, mats) {
   };
 }
 
-export async function dockLife({ scene, cam, mats, features }) {
-  const place = features.has('place') && freight(scene, mats);
-  const sound = features.has('sound') && dockSounds(cam);
-  return (t, dt, state) => {
+export function dockLife(scene, cam, mats) {
+  const place = freight(scene, mats);
+  const sound = dockSounds();
+  return (t) => {
     const range = Math.hypot(cam.position.x - dx + 24, cam.position.z - dz - 84, cam.position.y);
-    if (place) place(t, range);
-    if (sound) sound(t, dt, state, range);
+    place(t, range);
+    sound(t, range);
   };
 }
 
-// No audio context at module load. The campaign and preview use the same
-// singleton. Consume state changes even when muted or high over the island.
-function dockSounds(cam) {
-  let ctx,
-    master,
-    wash,
-    previousPaid,
-    previousClash,
-    previousTime,
-    busyUntil = 0;
+// No audio context at module load. The campaign and preview use the same singleton.
+function dockSounds() {
+  let ctx, master, wash;
   function unlock() {
     ctx ??= gameAudio();
     if (!ctx) return;
@@ -255,63 +248,13 @@ function dockSounds(cam) {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && master) master.gain.setTargetAtTime(0, ctx.currentTime, 0.02);
   });
-  function ring(pos, coin) {
-    const now = ctx.currentTime;
-    if (!pos || busyUntil > now) return;
-    const x = pos.x - cam.position.x,
-      z = pos.z - cam.position.z;
-    const dist = Math.hypot(x, z, cam.position.y - 1);
-    if (dist > 65) return;
-    const right = cam.matrixWorld.elements;
-    const pan = ctx.createStereoPanner();
-    pan.pan.value = (0.78 * (x * right[0] + z * right[2])) / Math.max(1, dist);
-    pan.connect(master);
-    busyUntil = now + 0.38;
-    // Finite damped partials of a coin cluster or a shield rim.
-    const tones = coin
-      ? [
-          [1498, 0],
-          [2856, 0.009],
-          [1950, 0.051],
-          [3603, 0.072],
-          [799, 0.095],
-        ]
-      : [
-          [163, 0],
-          [407, 0],
-          [764, 0.004],
-          [1153, 0.013],
-          [2157, 0.016],
-        ];
-    tones.forEach(([hz, delay], i) => {
-      const at = now + delay;
-      const wave = ctx.createOscillator(),
-        amp = ctx.createGain();
-      const level = (coin ? 0.069 : 0.11) / ((1 + i * 0.5) * (1 + dist * 0.054));
-      wave.frequency.value = hz;
-      amp.gain.setValueAtTime(0, at);
-      amp.gain.linearRampToValueAtTime(level, at + 0.002);
-      amp.gain.exponentialRampToValueAtTime(0.00001, at + 0.25);
-      wave.connect(amp).connect(pan);
-      wave.start(at);
-      wave.stop(at + 0.26);
-    });
-  }
-  return (t, dt, state, range) => {
-    const continuous = state.time >= previousTime && state.time - previousTime < 0.35;
-    const coin = continuous && !previousPaid && state.paid;
-    const clash = continuous && !previousClash && state.clash;
-    previousTime = state.time;
-    previousPaid = state.paid;
-    previousClash = state.clash;
+  return (t, range) => {
     if (!master || ctx.state !== 'running') return;
     const now = ctx.currentTime;
-    const on = !state.muted && !document.hidden;
+    const on = !document.hidden && range < 95;
     master.gain.setTargetAtTime(on ? 0.62 : 0, now, 0.022);
     if (!on) return;
     const ripple = 0.5 + 0.3 * Math.sin(t * 1.17) + 0.2 * Math.sin(t * 2.9 + 0.61);
     wash.gain.setTargetAtTime(Math.max(0, 1 - range / 95) * (0.026 + 0.053 * ripple), now, 0.16);
-    if (coin) ring(state.clerk, true);
-    if (clash) ring(state.patrol, false);
   };
 }

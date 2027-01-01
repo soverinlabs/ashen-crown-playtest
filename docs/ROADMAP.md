@@ -1,11 +1,11 @@
 # Ashen Crown development checklist
 
-## South Docks experiment
+## Ardea exploration
 
-- [x] Keep island exploration and riding available alongside Cassian’s evacuation.
-- [x] Tie company orders to delivery of the wages, gate coverage and remaining crew pay.
-- [x] Separate changes to the quay, handoff and sound for comparison with the playable control.
-- [ ] Check whether an uncoached player can explain the outcome before extending these rules to other ports.
+- [x] Launch on foot in South Docks with all five travellers, live island zoom, riding and local trade.
+- [x] Retire the evacuation from the world and its legacy URLs. Keep dock freight, sound and water shading.
+- [x] Show funds, carried goods and active deliveries alongside directions. Use the same trade session for purchases and the map.
+- [x] Record the [No-Guesswork Framework](../scripts/graphics/README.md) and root browser check.
 
 ## Sabratha graphics preview
 

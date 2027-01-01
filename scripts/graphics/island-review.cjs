@@ -13,6 +13,7 @@ require('node:fs').mkdirSync(process.argv[3], { recursive: true });
       if (/shader error|VALIDATE_STATUS|context lost/i.test(m.text())) errors.push(m.text());
     });
     const url = new URL(process.argv[2]);
+    url.searchParams.set('view', 'map');
     url.searchParams.set('place', 'sabratha');
     url.searchParams.set('as', 'Darian');
     await p.goto(url.href);
@@ -35,7 +36,7 @@ require('node:fs').mkdirSync(process.argv[3], { recursive: true });
     assert(await p.locator('#district-controls').isVisible());
     await zoom(300);
     await snap('03-back', 1700);
-    await click('Harbour orders');
+    await click('Harbour accounts');
     await zoom(-320);
     await snap('04-orders');
     assert(await p.locator('#survey nav').isVisible());
@@ -141,11 +142,10 @@ require('node:fs').mkdirSync(process.argv[3], { recursive: true });
       rec.start();
     });
     await p.waitForTimeout(1200);
-    for (const name of ['Aulon', 'South Docks', 'Freight pier', 'Find hero']) {
+    for (const name of ['Aulon', 'South Docks', 'Freight pier', 'Return to traveller']) {
       await click(name);
       await p.waitForTimeout(3200);
     }
-    await zoom(-320);
     await p.waitForTimeout(1800);
     await p.keyboard.down('w');
     await p.waitForTimeout(2300);

@@ -1,8 +1,8 @@
 # Ashen Crown
 
-[Play the Ardea campaign](https://ashen-crown-playtest.vercel.app/) in a desktop browser. Select **Start campaign** or **Continue**. The game stores your progress in this browser.
+[Explore Ardea](https://ashen-crown-playtest.vercel.app/) from South Docks. Use WASD to walk, Shift to run and H to call your horse. Drag to look. Scroll out for a live island view, use Tab for directions and supplies, or press M for actions. Switching travellers starts a fresh walk and clears that walk’s goods.
 
-[Try the street preview](https://ashen-crown-playtest.vercel.app/?street=1) to help Marcus with the cart, or select **Street preview** on the campaign title. This encounter ends after the first street consequence and uses a separate save.
+The [No-Guesswork Framework](scripts/graphics/README.md) covers the world, cast, movement, interactions, and release checks. For local exploration run `npm ci` and `npm run dev`, then open the root.
 
 For the campaign locally, run `npm ci`, then `npm run dev`. Open [Ardea](http://127.0.0.1:5180/frontier.html) or the [street preview](http://127.0.0.1:5180/frontier.html?street=1). No local model server is required for Ardea.
 

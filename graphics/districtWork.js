@@ -155,6 +155,7 @@ function createWork() {
   return {
     seed: 0,
     coins: 5,
+    pack: new Set(),
     sail: false,
     active: null,
     completed(sender) {

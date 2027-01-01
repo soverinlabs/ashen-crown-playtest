@@ -31,7 +31,7 @@ const fs = require('node:fs');
     const nav = p.locator('#survey nav');
     const press = (name) => nav.getByRole('button', { name, exact: true }).click();
     await p.goto(
-      (process.argv[2] || 'http://localhost:5994/graphics/') + '?place=sabratha&as=Darian',
+      (process.argv[2] || 'http://localhost:5994/graphics/') + '?view=map&place=sabratha&as=Darian',
     );
     await p.locator('#load').waitFor({ state: 'detached', timeout: 95000 });
     await shot('01-start');
@@ -61,9 +61,8 @@ const fs = require('node:fs');
     await scroll(-320);
     await p.waitForTimeout(950);
     assert(await nav.isVisible());
-    await press('Find hero');
+    await press('Return to traveller');
     await p.waitForTimeout(2300);
-    await scroll(-320);
     await p.waitForTimeout(1900);
     await shot('08-street');
     assert(!(await nav.isVisible()));
@@ -85,7 +84,7 @@ const fs = require('node:fs');
     assert.match(text, /Sabratha freight pier · [23][0-9]{2} m/);
     await scroll(300);
     await p.waitForTimeout(1400);
-    await press('Harbour orders');
+    await press('Harbour accounts');
     await scroll(-320);
     await shot('13-orders');
     assert(await nav.isVisible());
@@ -96,7 +95,7 @@ const fs = require('node:fs');
     await p.locator('#load').waitFor({ state: 'detached', timeout: 95000 });
     await shot('14-strike');
     assert(p.url().includes('economy=crisis'));
-    await press('Harbour orders');
+    await press('Harbour accounts');
     await shot('15-unpaid');
     assert((await p.locator('#district-title').textContent()).includes('Unpaid crews'));
     assert.deepEqual(errors, []);

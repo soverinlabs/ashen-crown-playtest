@@ -24,7 +24,8 @@ export function visits(
     [34, 'oats'],
     [32, 'a jug'],
   ]);
-  const pack = new Set(),
+  const work = workFor(player);
+  const pack = work.pack,
     served = new Set();
   const actors = cast
     .map(({ m, mode }) => ({
@@ -43,7 +44,6 @@ export function visits(
   let target,
     until = 0,
     time = 0;
-  const work = workFor(player);
   work.seed = seed;
   const wants = new Map([
     [7, 'a cup'],

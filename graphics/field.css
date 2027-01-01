@@ -1,0 +1,124 @@
+/* Shared brass and walnut fittings, kept off the WebGL canvas. */
+:root {
+  --walnut:
+    linear-gradient(110deg, #53392755, transparent 44%, #88582c27),
+    linear-gradient(#302720, #191713);
+  --leaf: #dfbb79;
+}
+body #moves :is(button, select),
+body #district-controls button,
+body #district-menu button,
+body #survey nav button,
+body #guide:not([hidden]),
+body dialog.fr-counter {
+  color: #fff0d0;
+  background: var(--walnut);
+  border: 1px solid #bf965c;
+  border-radius: 3px;
+  box-shadow:
+    inset 0 0 0 3px #19150f,
+    inset 0 0 0 4px #d6ad6140,
+    0 3px 9px #160e0866;
+}
+body #moves select {
+  margin: 0 0 5px;
+  cursor: pointer;
+  color-scheme: dark;
+  padding-inline: 13px;
+}
+body #moves select option {
+  background: #27211b;
+}
+body #moves kbd {
+  color: var(--leaf);
+  font: 14px Georgia;
+  opacity: 1;
+}
+body #choices button {
+  justify-content: flex-start;
+}
+#choices kbd {
+  margin-left: auto;
+}
+#choices svg {
+  color: var(--leaf);
+  flex: none;
+}
+body #district-controls button:first-child::before,
+body #district-menu nav button::before {
+  content: '✥';
+  color: var(--leaf);
+  margin-right: 7px;
+}
+body #district-menu nav button {
+  text-align: left;
+}
+body #district-menu {
+  background: radial-gradient(ellipse at 44% 35%, #fff1ce, #e7c995 78%, #bc945e);
+  box-shadow:
+    0 18px 70px #130e0ba8,
+    inset 0 0 22px #74471d5c;
+}
+body #district-menu h2 {
+  border-bottom: 1px solid #99673980;
+  padding-bottom: 8px;
+}
+#satchel {
+  display: block;
+  margin: 0 0 14px;
+  padding: 9px 0;
+  border-block: 1px solid #93632e99;
+  font: 16px/1.45 Georgia;
+  color: #523011;
+}
+body dialog.fr-counter :is(button, header) {
+  font-family: Georgia, serif;
+}
+body dialog.fr-counter svg {
+  color: var(--leaf);
+}
+body
+  :is(#moves, #district-controls, #district-menu, #survey)
+  button:is(:hover, :focus-visible, [aria-pressed='true']) {
+  background: linear-gradient(#804523, #4a2315);
+  color: #fff4d6;
+  border-color: #efc880;
+}
+body :focus-visible {
+  outline: 2px solid #ffc45b;
+  outline-offset: 2px;
+}
+#load small {
+  color: var(--leaf);
+}
+#load h1::after {
+  content: '✦';
+  display: block;
+  font-size: 22px;
+  color: var(--leaf);
+  margin-top: 14px;
+  background: linear-gradient(
+      90deg,
+      transparent,
+      #c29a58 40%,
+      transparent 40% 58%,
+      #c29a58 58%,
+      transparent
+    )
+    center/80% 1px no-repeat;
+}
+@media (max-width: 600px) {
+  body #moves {
+    right: 8px;
+  }
+  body #district-controls:not([hidden]) {
+    left: 8px;
+    max-width: calc(100vw - 136px);
+  }
+  body #district-controls button {
+    padding: 6px 10px;
+  }
+  body #moves div:not([hidden]) {
+    grid-template-columns: 1fr;
+  }
+}
