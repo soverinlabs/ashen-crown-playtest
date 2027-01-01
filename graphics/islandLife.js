@@ -70,7 +70,7 @@ const trades = {
     'crossing',
     [31, 34],
     [15, 16],
-    [1, 14, 17],
+    [1, 14, 17, 13, 9],
     [
       'The patrol checks the narrow bends for fallen rocks.',
       'Loaded carts take turns on the steep road.',
@@ -207,7 +207,27 @@ const trades = {
 
 // Only the people at the benches can speak for the current batch or patient.
 // Seller shifts use the same safe travel spans as the matching Aulon tables.
+// Surveyed positions beside the trading aisles. Leave the middle open for
+// through traffic and the four customer paths at three metres on either side.
+function yard(left, a, right, b, cover) {
+  return { gear: [[-5.4, a, left, 3], [5.4, b, right, 3]], cover };
+}
 const courts = {
+  naupactos: yard('catch', -3.6, 'timber', 4.2),
+  orestis: yard('timber', 4.1, 'water', -4.3),
+  'salt-pans': yard('harvest', 3.5, 'water', 6.4, 'inlet'),
+  'grain-market': yard('harvest', -3.8, 'harvest', 5.2, 'grain'),
+  'north-pass': yard('tack', 4.2, 'fodder', -5.5),
+  'beacon-hill': yard('timber', -3.5, 'water', 4.5),
+  'west-landing': yard('catch', -4.3, 'water', -6.5, 'tarentum'),
+  'hill-church': yard('herbs', 4.3, 'rest', -5.8, 'riverside-church'),
+  'parish-farms': yard('fruit', -3.8, 'harvest', 4.2, 'olive'),
+  shipyards: yard('timber', 3.6, 'timber', -6),
+  'horse-market': yard('tack', 3.4, 'fodder', 6.4, 'grain'),
+  'ferry-port': yard('rest', -3.6, 'catch', 5.2, 'inlet'),
+  'sheep-market': yard('wool', 4.2, 'fodder', 5.4),
+  'salt-warehouses': yard('water', -4, 'harvest', 4.6, 'tarentum'),
+  'abbey-fields': yard('herbs', 3.8, 'fruit', -5, 'olive'),
   epidaurus: {
     gear: [
       [-5.4, -3.55, 'press'],
@@ -406,8 +426,9 @@ export function islandCounters(markets, baseStalls) {
           village: town.roof,
           town: site.id,
           shift: town.shifts?.[i],
-          shade:
-            town.id === 'sabratha' && i
+          shade: town.cover && !i
+            ? { x: x + 5.4, z: z + town.gear[1][1], side: -1, roof: town.cover }
+            : town.id === 'sabratha' && i
               ? { x: x - side * 5.07, z: z - sign * offset, side }
               : undefined,
           gear:

@@ -751,10 +751,21 @@ export function market(scene, materials, cargo, locations) {
       side = site.shade.side;
       center = site.shade.z;
       origin = site.shade.x + side * 3.93;
-      shelter(site.town, 1, 2.4, { board, place, wood, fabric, canopy, bar, V, band });
+      shelter(site.shade.roof ?? site.town, 1, 2.4, {
+        board,
+        place,
+        wood,
+        fabric,
+        canopy,
+        bar,
+        V,
+        band,
+      });
       contact(1, 0, 0, 1.3, 1.45, 0.55);
-      board(0.09, 2.12, 0, 0.08, 0.08, 2.4, 0x67402e);
-      drape(0.09, 2.12, 0, 1.98, 1.22, 0x84452f, 0xedad56);
+      if (site.town === 'sabratha') {
+        board(0.09, 2.12, 0, 0.08, 0.08, 2.4, 0x67402e);
+        drape(0.09, 2.12, 0, 1.98, 1.22, 0x84452f, 0xedad56);
+      }
     }
     if (!site.gear) continue;
     for (const fixture of site.gear) {
@@ -764,7 +775,154 @@ export function market(scene, materials, cargo, locations) {
       const { kind } = fixture;
       const oak = 0x825038;
       contact(1, 0, 0, 1.4, 0.83, 0.78);
-      if (kind === 'water') {
+      // Fixed supports and the main cargo stay in the timber or cloth batches
+      // overhead. Small fittings use the existing 35/38 m display cutoff.
+      const loads = fixture.loads ?? 3;
+      if (kind === 'timber') {
+        for (const x of [0.36, 1.64]) {
+          for (const d of [-1, 1]) {
+            place(
+              new T.BoxGeometry(0.11, 0.69, 0.105).rotateX(-d * 0.43),
+              x,
+              0.33,
+              d * 0.24,
+              oak,
+              wood,
+            );
+          }
+          board(x, 0.69, 0, 0.14, 0.1, 1.02, 0x68412e);
+          board(x, 0.304, 0, 0.108, 0.09, 0.58, oak);
+        }
+        board(1, 0.4, 0, 1.42, 0.105, 0.16, oak);
+        for (let j = 0; j < loads; j++) {
+          const y = 0.79 + j * 0.1;
+          for (const d of [-1, 0, 1])
+            board(
+              1 + d * 0.026,
+              y,
+              d * 0.297,
+              2.03 - j * 0.096,
+              0.1,
+              0.287,
+              [0xc1956b, 0xb98549, 0xe1b36f][(j + d + 1) % 3],
+            );
+        }
+        for (const x of [0.56, 1.44]) {
+          const top = 0.74 + loads * 0.1;
+          bar(V(x, top, -0.45), V(x, top, 0.45), 0.018, 0x653d23);
+          for (const z of [-0.45, 0.45]) bar(V(x, 0.74, z), V(x, top, z), 0.018, 0x653d23);
+          bar(V(x, 0.74, -0.45), V(x, 0.74, 0.45), 0.018, 0x653d23);
+        }
+      } else if (kind === 'harvest') {
+        for (let j = 1; j < loads; j++)
+          sack(
+            j === 1 ? 0.34 : 1.64,
+            -0.11,
+            j === 1 ? 1.02 : 0.8,
+            0.28,
+            j === 1 ? 0xd5b680 : 0xb48252,
+          );
+        const rim = 0.49;
+        place(
+          new T.CylinderGeometry(0.309, 0.23, rim, 12, 1, true),
+          1,
+          rim / 2,
+          0.17,
+          0x9d713d,
+          fabric,
+        );
+        for (const y of [0.06, 0.4, rim]) band(1, y, 0.17, 0.23 + y * 0.16, 0.016, 0xe1b36f);
+        place(
+          new T.SphereGeometry(1, 12, 5).scale(0.304, 0.107, 0.304),
+          1,
+          0.465,
+          0.17,
+          0xedad56,
+          fabric,
+        );
+        for (let j = 0; j < 14; j++) {
+          const a = j * 2.4,
+            r = Math.sqrt(j) * 0.071;
+          ellipse(
+            1 + r * cos(a),
+            0.572 - r * r * 0.77,
+            0.17 + r * sin(a),
+            0.013,
+            0.009,
+            0.018,
+            0xe8d5ac,
+          );
+        }
+      } else if (kind === 'catch') {
+        for (const x of [0.18, 1.82])
+          for (const z of [-0.34, 0.34]) board(x, 0.33, z, 0.12, 0.66, 0.11, oak);
+        board(1, 0.7, 0, 2.06, 0.08, 0.97, 0x42696e);
+        for (const z of [-0.46, 0.46]) board(1, 0.78, z, 2.06, 0.16, 0.055, oak);
+        for (const x of [0.005, 0.67, 1.33, 1.995]) board(x, 0.79, 0, 0.056, 0.13, 0.86, oak);
+        for (let j = 0; j < loads; j++)
+          for (const d of [-1, 1]) {
+            const x = [1, 0.34, 1.66][j] + 0.133 * d;
+            // Alternate head and tail directions inside each tray.
+            const fish = new T.SphereGeometry(1, 8, 5).scale(0.093, 0.073, 0.29);
+            place(fish, x, 0.811, d * 0.061, [0xb3c5bf, 0x76a6ae, 0xbda694][j], fabric);
+            place(
+              new T.CylinderGeometry(0.017, 0.099, 0.18, 4).scale(1, 1, 0.26).rotateX((d * PI) / 2),
+              x,
+              0.809,
+              -d * 0.294,
+              0x365e64,
+              fabric,
+            );
+            ellipse(x, 0.876, d * 0.06, 0.036, 0.016, 0.209, 0x42696e);
+            ellipse(x + 0.043, 0.846, d * 0.265, 0.014, 0.01, 0.014, 0x392523);
+          }
+      } else if (kind === 'tack') {
+        for (const x of [0.11, 1.89]) {
+          board(x, 0.47, 0, 0.105, 0.94, 0.13, oak);
+          board(x, 0.065, 0, 0.19, 0.13, 0.94, oak);
+        }
+        board(1, 0.97, 0, 2.04, 0.12, 0.18, oak);
+        for (let j = 0; j < loads; j++) {
+          const x = [1, 0.34, 1.66][j];
+          const leather = [0x653d23, 0x84452f, 0x572e20][j];
+          const pad = [0x42696e, 0x842746, 0xce8e32][j];
+          place(new T.BoxGeometry(0.57, 0.084, 0.44), x, 1.061, 0, pad, fabric);
+          place(
+            new T.SphereGeometry(1, 10, 6).scale(0.25, 0.087, 0.2),
+            x,
+            1.136,
+            0,
+            leather,
+            fabric,
+          );
+          for (const d of [-1, 1]) {
+            place(
+              new T.BoxGeometry(0.57, 0.46, 0.046).rotateX(-d * 0.23),
+              x,
+              0.862,
+              d * 0.247,
+              pad,
+              fabric,
+            );
+            place(
+              new T.SphereGeometry(1, 8, 5).scale(0.195, 0.202, 0.055).rotateX(-d * 0.23),
+              x,
+              0.959,
+              d * 0.26,
+              leather,
+              fabric,
+            );
+            bar(V(x, 1.1, d * 0.261), V(x, 0.614, d * 0.336), 0.021, 0x392523);
+            place(
+              new T.TorusGeometry(0.078, 0.015, 4, 10).scale(1, 1.26, 1),
+              x,
+              0.522,
+              d * 0.336,
+              0xd9a054,
+            );
+          }
+        }
+      } else if (kind === 'water') {
         // Glazed shoulders, unglazed feet, painted neck rings and paired handles.
         for (let j = 0; j < fixture.loads; j++) {
           const x = [1, 0.36, 1.64][j],

@@ -104,7 +104,7 @@ function drawMask(tex, x, z, w, d, roads, plots) {
   g.fillRect(x, z, w, d);
   g.globalCompositeOperation = 'lighter';
   g.lineJoin = g.lineCap = 'round';
-  for (const { points, width, village } of roads) {
+  for (const { points, width, village, yard } of roads) {
     if (!points.length) continue;
     if (
       village &&
@@ -115,6 +115,22 @@ function drawMask(tex, x, z, w, d, roads, plots) {
     )
       continue;
     g.beginPath();
+    if (yard) {
+      const [surface, nw, ne, se, sw] = yard;
+      const u = points[0][0], v = (points[0][1] + points[1][1]) / 2;
+      // Clip the corners inside the planner's rounded clearance envelope.
+      g.moveTo(u - 8, v - 5);
+      g.lineTo(u - 5, v - nw);
+      g.lineTo(u + 5, v - ne);
+      g.lineTo(u + 8, v - 5);
+      g.lineTo(u + 8, v + 5);
+      g.lineTo(u + 5, v + se);
+      g.lineTo(u - 5, v + sw);
+      g.lineTo(u - 8, v + 5);
+      g.fillStyle = surface;
+      g.fill();
+      continue;
+    }
     for (const [u, v] of points) g.lineTo(u, v);
     g.strokeStyle = width >= 9 ? '#ff0' : village ? '#8f0' : '#0f0';
     g.lineWidth = width;

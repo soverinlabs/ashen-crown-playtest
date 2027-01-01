@@ -296,7 +296,12 @@ function draw(t, manual = false) {
   if (!layout) talk.frame(t);
   cam.getWorldDirection(dir);
   const conditions = skyTime(t, cam);
-  if (cam.userData.survey) scene.fog.density /= 1 + Math.max(0, cam.position.y - 5) / 23;
+  // Distant roof and forest shadows merge into the land at island scale.
+  // Compensate gradually above the rooftops, preserving the walking exposure.
+  const aerial = cam.userData.survey ? T.MathUtils.smoothstep(cam.position.y, 95, 1700) : 0;
+  r.toneMappingExposure = 1.22 + 0.32 * aerial;
+  if (cam.userData.survey)
+    scene.fog.density /= 1 + Math.max(0, cam.position.y - 5) / (23 - 9 * aerial);
   updateShadows(cam, import.meta.env.DEV && params.has('capture'));
   if (area) {
     sea.position.set(Math.round(cam.position.x), -1.2, Math.round(cam.position.z));

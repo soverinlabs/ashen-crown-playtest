@@ -202,7 +202,7 @@ export function streetPlanner(arteries, land) {
   const plots = [],
     roads = [],
     trunks = segments(arteries);
-  function build({ village, at, radius, streets = [], frontage, landmarks = [], island = false }) {
+  function build({ village, at, radius, streets = [], frontage, landmarks = [], island = false, yard }) {
     const [x, z] = island ? at : surveyPoint(...at);
     const lanes = streets.map(([width, ...points]) => ({
       western: true,
@@ -215,6 +215,7 @@ export function streetPlanner(arteries, land) {
         western: true,
         village,
         width: island ? 16 : 12,
+        yard,
         points: [
           [x, z - 5],
           [x, z + 5],

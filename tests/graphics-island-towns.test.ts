@@ -103,3 +103,33 @@ test('the outer lanes support occupied plots on multiple sides of each market', 
     expect(quarters.size, name).toBeGreaterThanOrEqual(3);
   }
 });
+
+test('market approaches with shared outer junctions bend or fork before the square and differ between towns', () => {
+  const approaches = new Set<string>();
+  for (const { id, x, z, major, name } of sites) {
+    if (major || id === 'riverside-church' || id === 'cloth-market') continue;
+    const nearby = roads
+      .filter((r) => r.village === id && r.width < 16)
+      .map((r) => r.points.map(([u, v]) => [Math.round(u - x), Math.round(v - z)]))
+      .filter((line) => line.some(([u, v]) => Math.hypot(u, v) <= 22));
+    const bends = nearby.flat().filter(([u, v]) => u && v && Math.hypot(u, v) <= 32);
+    expect(bends.length, name).toBeGreaterThan(0);
+    const plan = JSON.stringify(nearby);
+    expect(approaches.has(plan), name).toBe(false);
+    approaches.add(plan);
+  }
+});
+
+test('each trade court retains its centre and fits the reserved road footprint', () => {
+  const yards = roads.filter((road) => road.yard);
+  expect(yards).toHaveLength(sites.length);
+  for (const { village, points, width, yard } of yards) {
+    const { x, z } = sites.find((s) => s.id === village)!;
+    expect(points).toEqual([[x, z - 5], [x, z + 5]]);
+    expect(width).toBe(16);
+    for (const depth of yard.slice(1)) {
+      expect(depth).toBeGreaterThanOrEqual(7);
+      expect(Math.hypot(5, depth - 5)).toBeLessThanOrEqual(width / 2);
+    }
+  }
+});

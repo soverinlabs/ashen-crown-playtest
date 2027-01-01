@@ -112,6 +112,7 @@ test('reused fitted walkers take clear routes and keep conversations local when 
       expect(layout.open(c.x, c.z)).toBe(true);
       expect(islandResident(c.m.visitId)).toBe(town);
     }
+    expect(town.gear, town.name).toHaveLength(2);
     if (town.gear) {
       const customers = locals.filter(
         (c) => c.m.visitId >= town.start + 16 && c.m.visitId < town.start + 20,

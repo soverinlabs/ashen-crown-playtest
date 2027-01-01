@@ -222,3 +222,11 @@ Use the [York plots](https://archaeologydataservice.ac.uk/archiveDS/archiveDownl
 Use cityEdges.js for the two main cities and islandTowns.js or westTowns.js for regional plots. Assign work stops to occupied streets before adding extra workers to the same lane. Check hands, feet and access at work stops. Confirm that nearby fields follow local roads and that tree placement survives a round trip to island height.
 
 Run scripts/graphics/rts.cjs on the preview URL and pass a capture directory as the second argument. Confirm that wheel zoom follows the traveller into walking mode, a remote location preserves the traveller's position and harbour orders stay overhead. Run scripts/graphics/flight.cjs separately with the same arguments and its own capture directory. It exercises the older walk-first controls. Compare the same coastline and roof positions at several heights. Measure frame intervals with only one test browser running.
+
+### Checking market variety
+
+For each market, inspect the approach and the central aisles separately. Keep the central pedestrian crossing clear. Bend the streets outside that crossing to suit the route, waterfront or slope. Check the footprint of every new display in rounds.js against the geometry in market.js. Put covered stock under a matching local shelter. Use islandLife.js to match goods, customer occupations and the local conversation. Verify four distinct customers, at least three relevant occupations and a clear walk on both sides of the court. The same actor pool also serves outlying roads.
+
+At island height check exposure against a second capture under the same weather. Compare coast, shallows and shadows. Fine wave detail should fade as each pixel covers more water. Keep the broad flow moving. At street height check that exposure returns to 1.22.
+
+Check each market’s paving from overhead. Keep its corner depths inside the street clearance and blend its surface with the incoming roads. Use worn earth for livestock, stone for heavy freight and a clear aisle for customers. Compare the same court before and after an island flight.
