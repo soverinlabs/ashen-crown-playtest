@@ -142,6 +142,7 @@ export function meadow(scene, time, clear, surface, layout) {
         if (gap < 0.12 || wharfClearance(x, z)) continue;
         const holding = outside && eastField(x, z);
         const field = holding && gap > 0.9 && layout.woodland(x, z) < 0.44 ? holding : undefined;
+        if (field === 'track') continue;
         const crop = field === 'grain' || (!outside && gap > 0.75 && harvest(x, z));
         const bloom = field === 'flowers' || field === 'garden';
         const patch =
@@ -156,7 +157,9 @@ export function meadow(scene, time, clear, surface, layout) {
             ? 0.76 + rand() * 0.24
             : bloom
               ? 0.56 + 0.34 * rand()
-              : 0.13 + (0.12 + 0.33 * rand()) * min(1, gap) + 0.04 * patch;
+              : field === 'pasture'
+                ? 0.09 + 0.14 * rand()
+                : 0.13 + (0.12 + 0.33 * rand()) * min(1, gap) + 0.04 * patch;
         const kind =
           sand > 0.6
             ? 1

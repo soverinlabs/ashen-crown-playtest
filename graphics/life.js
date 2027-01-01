@@ -104,6 +104,16 @@ const shifts = {
   34: [27, 0, 1.13],
   32: [35, 19, -1.34],
 };
+// Match the reach and work cadence of the original counter with these goods.
+// Offset each keeper’s first round so traders sharing stock never move in unison.
+export function marketShift({ stock, id, width, shift }) {
+  if (shift) return shift;
+  const [period, , span] = shifts[stock];
+  const cycle = period + (id % 5) - 2;
+  const reach = Math.sign(span) * Math.min(Math.abs(span), width / 2 - 0.5);
+  return [cycle, ((id * 0.618034) % 1) * cycle, reach];
+}
+
 function restock(m, r, x, z, yaw, time, [period, start, span]) {
   const { root, work } = m;
   if (work.station.parent === root) {

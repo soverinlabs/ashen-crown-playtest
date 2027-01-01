@@ -1,3 +1,4 @@
+import { marketShift } from './life.js';
 import { islandCounters } from './islandLife.js';
 import { openMarkets } from './westLife.js';
 import { countryRoads, move } from './corridor.js';
@@ -383,7 +384,9 @@ export function reserve(layout) {
   if (reserved.has(layout)) return;
   reserved.add(layout);
   const extra = islandCounters(layout.markets ?? [], stalls);
-  layout.stalls = stalls.concat(extra.stalls);
+  layout.stalls = stalls.concat(extra.stalls).map((shop) =>
+    shop.town || shop.village ? { ...shop, shift: marketShift(shop) } : shop,
+  );
   layout.workstations = workstations.concat(extra.workstations);
   const solid = (x, z, w, d, yaw = 0, height = 2.8) =>
     layout.obstacles.push({ x, z, w, d, yaw, height });

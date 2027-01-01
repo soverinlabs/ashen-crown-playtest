@@ -100,18 +100,41 @@ export function westPool(layout, cast, trips) {
     // their lanes before assigning the longer deliveries through town.
     const queue = [];
     if (market.gear) {
+      const counters = layout.stalls.filter((s) => s.town === market.id);
+      const stops = [
+        ...counters,
+        ...layout.workstations
+          .filter((w) => w[5] === market.id)
+          .map(([, x, z, , job]) => ({ x, z, job })),
+        ...counters.flatMap((s) => s.gear ?? []),
+      ];
       for (const side of [-1, 1])
         for (const half of [-1, 1]) {
           const x = market.x + side * 3;
-          const start = half < 0 ? -8.4 : 1.35;
-          const end = half < 0 ? -1.35 : 8.4;
+          // Align the buyer with real goods or a worker on this side of the court.
+          // Preserve Sabratha's authored freight schedule and the clear central crossing.
+          const targets = stops
+            .filter((s) => (s.x - market.x) * side > 0 && (s.z - market.z) * half > 0)
+            .sort((a, b) => (b.z - a.z) * half);
+          const outer = market.queue ? undefined : targets[0];
+          const inner = targets[1];
+          const far = outer ? outer.z - market.z : half * 8.4;
+          const near = outer && inner ? inner.z - market.z : half * 1.35;
+          const start = Math.min(near, far);
+          const end = Math.max(near, far);
           let clear = true;
           for (let z = start; z <= end + 0.01; z += 0.15)
             if (!layout.open(x, market.z + z)) {
               clear = false;
               break;
             }
-          if (clear) queue.push([0, x, market.z + start, x, market.z + end, side]);
+          if (clear && layout.open(x, market.z + end)) {
+            const trip = [0, x, market.z + start, x, market.z + end, side];
+            // Allow longer for weighing, counting payment and fitting tack.
+            if (outer)
+              trip[9] = [9, 14, 19].includes(outer.job) || outer.kind === 'tack' ? 6.4 : 4.2;
+            queue.push(trip);
+          }
         }
     }
     const trips = queue.concat(neighbours(streets, queue, market, site.major ? 132 : 78));

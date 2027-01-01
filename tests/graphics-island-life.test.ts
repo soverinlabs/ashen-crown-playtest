@@ -125,12 +125,27 @@ test('reused fitted walkers take clear routes and keep conversations local when 
         customers.every((c) => town.errands.includes(c.m.job)),
         town.name,
       ).toBe(true);
+      const counters = layout.stalls.filter((s) => s.town === town.id);
+      const stops = [
+        ...counters,
+        ...counters.flatMap((s) => s.gear ?? []),
+        ...layout.workstations.filter((w) => w[5] === town.id).map(([, x, z]) => ({ x, z })),
+      ];
       for (const c of customers) {
         expect(Math.abs(c.x - town.x)).toBeCloseTo(3);
-        for (let step = 0; step <= 7.05; step += 0.15)
+        const [, , length, , wait] = c.m.errand;
+        if (!town.queue) {
+          const far = c.z < town.z ? c.z : c.z + length;
+          expect(
+            stops.some((s) => Math.abs(s.x - c.x) < 2.5 && Math.abs(s.z - far) < 0.01),
+            town.name,
+          ).toBe(true);
+          expect([4.2, 6.4]).toContain(wait);
+        }
+        for (let step = 0; step <= length; step += 0.15)
           expect(layout.open(c.x, c.z + step)).toBe(true);
       }
-      const gear = layout.stalls.find((s) => s.town === town.id).gear;
+      const gear = counters[0].gear;
       expect(gear).toHaveLength(2);
       for (const { x, z } of gear) {
         expect(layout.open(x, z)).toBe(false);
@@ -175,9 +190,11 @@ test('all island markets connect to Aulon through the live road graph', () => {
   expect(gaps).toEqual([]);
 }, 20000);
 
-test('eastern and Sabratha sellers check both ends of the counter without moving the furniture or leaving the stall', () => {
+test('eastern, western and Sabratha sellers check both ends of the counter without moving the furniture or leaving the stall', () => {
   const sellers = layout.stalls.filter((s) => s.shift);
-  expect(sellers).toHaveLength(6);
+  expect(sellers).toEqual(layout.stalls.filter((s) => s.town || s.village));
+  expect(new Set(sellers.map((s) => s.shift.join(','))).size).toBeGreaterThan(30);
+  const gear = sellers.flatMap((s) => s.gear ?? []);
   for (const { id, x, z, side, width, shift } of sellers) {
     const [period, start, span] = shift;
     expect(Math.abs(span) + 0.45).toBeLessThan(width / 2);
@@ -202,6 +219,9 @@ test('eastern and Sabratha sellers check both ends of the counter without moving
       expect(root.position.z).toBeCloseTo(z + dz);
       expect(station.position.z).toBeCloseTo(z);
       expect(layout.open(x + 2 * side, z + dz)).toBe(true);
+      for (const g of gear) {
+        if (Math.abs(g.x - x) < 1.5) expect(Math.abs(g.z - z - dz)).toBeGreaterThan(1.1);
+      }
     }
   }
 });

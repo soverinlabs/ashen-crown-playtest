@@ -1,3 +1,5 @@
+import { aridity } from './desert.js';
+import { hamlets } from './islandTowns.js';
 import { eastRoad, sites, arteries } from './islandSites.js';
 
 const [church, cloth, spring] = eastRoad;
@@ -5,8 +7,8 @@ const { abs, sin, cos } = Math;
 
 // Follow the nearest surveyed road at each farm. Resolve its heading once,
 // never during grass placement or a terrain rebuild.
-function holding(id, reach, depth, width, crops) {
-  const { x, z } = sites.find((s) => s.id === id);
+function holding(at, reach, depth, width, crops) {
+  const { x, z } = typeof at === 'string' ? sites.find((s) => s.id === at) : at;
   let dx,
     dz,
     nearest = Infinity;
@@ -35,15 +37,62 @@ const farms = [
   holding('sheep-market', 242, 177, 92, [null, null, 'grain', null]),
 ];
 
-function farmField(x, z) {
+// Match the goods sold by the nearest market. Mountain villages have
+// smaller grazing enclosures and kitchen gardens. Leave the oasis to desert.js.
+const pasture = ['pasture', null, 'garden', 'pasture'];
+const produce = ['garden', 'orchard', null, 'garden'];
+const cereal = ['grain', 'grain', null, 'garden'];
+const suppliers = {
+  'cloth-market': ['flowers', 'garden', 'flowers', null],
+  'grain-market': cereal,
+  'parish-farms': cereal,
+  'abbey-fields': cereal,
+  'horse-market': ['pasture', 'grain', 'pasture'],
+  'sheep-market': pasture,
+  'north-pass': pasture,
+  'beacon-hill': pasture,
+  orestis: pasture,
+  epidaurus: ['orchard', 'garden', 'orchard', null],
+};
+const plots = new Map();
+const bin = (x) => Math.floor(x / 128);
+for (const [x, z] of hamlets) {
+  let market,
+    distance = Infinity;
+  for (const site of sites) {
+    const d = Math.hypot(site.x - x, site.z - z);
+    if (d < distance) {
+      market = site;
+      distance = d;
+    }
+  }
+  if (market.id === 'sabratha') continue;
+  const crops = suppliers[market.id] ?? produce;
+  const reach = Math.min(
+    distance - (market.major ? 122 : 75),
+    (crops === pasture ? 78 : crops === cereal ? 122 : 95) + 14 * sin(x + z),
+  );
+  const width = crops === pasture ? 43 : 30 + 5 * cos(x - z);
+  const f = holding({ x, z }, reach, reach * 0.71, width, crops);
+  // Register the whole irregular footprint so crossing a bin never clips a strip.
+  const r = reach + 12;
+  for (let i = bin(x - r); i <= bin(x + r); i++)
+    for (let j = bin(z - r); j <= bin(z + r); j++) {
+      const key = i * 1000 + j;
+      if (!plots.has(key)) plots.set(key, []);
+      plots.get(key).push(f);
+    }
+}
+
+function farmField(x, z, holdings, yard) {
   let owner,
     best = Infinity;
-  for (const f of farms) {
+  for (const f of holdings) {
     const u = x - f.x,
       v = z - f.z;
     if (abs(u) > f.reach + 12 || abs(v) > f.reach + 12) continue;
     const d = u * u + v * v;
-    if (d < 60 * 60) return;
+    if (d < yard * yard) return null;
     if (d < best) {
       owner = f;
       best = d;
@@ -64,16 +113,20 @@ function farmField(x, z) {
   const edge = s - row * width;
   if (abs(across) < 8 || abs(across + sin(s * 0.048) * 3) % 107 < 6) return 'track';
   if (edge < 7) return 'hedge';
-  return (
-    crops[(((row + (across > 0 ? 1 : 0)) % crops.length) + crops.length) % crops.length] ??
-    undefined
-  );
+  return crops[(((row + (across > 0 ? 1 : 0)) % crops.length) + crops.length) % crops.length];
 }
 
 // Survey pins anchor the holdings. Plant in the open ground around each
 // settlement, leaving the original stands, market courts and farm tracks clear.
 export function eastField(x, z) {
-  if (x < -1500 && z < -640) return farmField(x, z);
+  const estate = x < -1500 && z < -640 ? farmField(x, z, farms, 60) : highRoad(x, z);
+  // A null entry is a deliberate fallow strip, not free land.
+  if (estate !== undefined) return estate ?? undefined;
+  const nearby = plots.get(bin(x) * 1000 + bin(z));
+  if (nearby && !aridity(x, z)) return farmField(x, z, nearby, 33) ?? undefined;
+}
+
+function highRoad(x, z) {
   if (x < 160 || x > spring.x + 265 || z > 0 || z < spring.z - 195) return;
   const dx = x - spring.x,
     dz = z - spring.z;
@@ -116,6 +169,7 @@ export function eastField(x, z) {
 // pasture. Sample the same plots for the terrain and the near grass cards.
 export const planting = {
   grain: [255, 0, 0],
+  pasture: [36, 74, 82],
   flowers: [0, 255, 0],
   garden: [0, 170, 65],
   hedge: [0, 0, 225],

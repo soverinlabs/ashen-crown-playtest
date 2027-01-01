@@ -1,3 +1,4 @@
+import { fitRoof, roofUse } from './regionalRoofs.js';
 import { cottages, dx, dz, end } from './corridor.js';
 import * as T from 'three';
 import { sabrathaHouse, sabrathaStyle } from './sabrathaHouse.js';
@@ -46,7 +47,7 @@ export function doorOffset(p) {
 // Extend the quay's joinery to the working yards and lanes behind each house.
 // The western smallholdings are one storey with a loft. Keep door and sill
 // dimensions identical to the market kit regardless of overall roof height.
-function farmhouse(k, id, w, d, type, frontage) {
+function farmhouse(k, id, w, d, type, frontage, use) {
   const { place, box, dressed, entry, beam, span, windowBay, flowerbox, draw, pole, chimney } = k;
   const style = cottages[type];
   const across = style?.across;
@@ -118,6 +119,7 @@ function farmhouse(k, id, w, d, type, frontage) {
     }
   }
   beam(0, h + rise + 0.24, 0, 0.28, 0.21, length + 1.2);
+  fitRoof(k, use, h + rise);
   for (let i = 0; i < 4; i++) {
     const end = i % 2 === 0,
       gable = across ? !end : end,
@@ -215,8 +217,8 @@ function farmhouse(k, id, w, d, type, frontage) {
     }
   }
 }
-function dwelling(k, id, w, d, kind, type, frontage) {
-  if (id >= 10) return farmhouse(k, id, w, d, type, frontage);
+function dwelling(k, id, w, d, kind, type, frontage, use) {
+  if (id >= 10) return farmhouse(k, id, w, d, type, frontage, use);
   const { place, box, beam, span, windowBay, ivy, flowerbox, dressed } = k;
   // Alternate low eaves, merchant houses and tall granaries within the shared kit.
   const levels =
@@ -225,6 +227,7 @@ function dwelling(k, id, w, d, kind, type, frontage) {
     peak = [3.25, 4.8, 4.12, 4.95, 4.49, 5, 3.56, 3.9, 5.65, 5.28][id];
   const tint = paint[id];
   k.house(w, d, levels, peak, id, tint, lime[id]);
+  fitRoof(k, use, h + peak);
   place(0, -d / 2, Math.PI);
   box('stone', 0xd3c6af, 0, 1.525, -0.045, w, 3.05, 0.12);
   box('plaster', lime[id], 0, (3.05 + h) / 2, -0.045, w, h - 3.05, 0.12);
@@ -1123,16 +1126,17 @@ export function blocks(scene, mats, cargo, plots) {
       domestic = typeof key === 'number' && p.kind !== 'hall';
     const w = p.cottage ? p.w : domestic ? (p.kind === 'warehouse' ? 10 : 7.8) : p.w,
       d = p.cottage ? p.d : domestic ? (p.kind === 'warehouse' ? 9 : 7) : p.d;
+    const use = roofUse(p, key);
     const style = desert
       ? 'sabratha:' + p.kind + ':' + key
       : p.cottage
         ? p.cottage + ':' + (p.frontage ?? '')
-        : p.kind + ':' + key;
+        : p.kind + ':' + key + use;
     let template = templates.get(style);
     if (!template) {
       if (desert) sabrathaHouse(k, key, w, d, p.kind);
       else if (domestic) {
-        dwelling(k, key, w, d, p.kind, p.cottage, p.frontage);
+        dwelling(k, key, w, d, p.kind, p.cottage, p.frontage, use);
         shopfront(k, key, w, d, p.kind, p.cottage, p.frontage);
       } else landmark(k, key);
       k.finish(String(key));

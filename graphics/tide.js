@@ -364,6 +364,7 @@ export function tide(sea, regional = false) {
     ${
       regional
         ? `
+    float driftPhase;
     {
       // Distort the smaller currents with a broad drifting flow. Preserve
       // coast colour at eye level and when switching to the survey camera.
@@ -372,10 +373,13 @@ export function tide(sea, regional = false) {
       vec2 stream = texture2D(normalSampler,waterUv).rg - .5;
       stream = .55*stream + .45*texture2D(normalSampler, mat2(.62,.43,-.43,.62)*waterUv).rg - .225;
       float current = texture2D(normalSampler,q/158. + stream*.14 - time*.002).r - .5;
+      driftPhase = 5.2*current + 3.6*stream.y;
       float broad = smoothstep(.45,4.,pixel);
       float shoal = exp(-shelf.x*mix(.028,.016,broad))*(1.+.86*current+.5*stream.y);
       vec3 deep = vec3(.008,.037,.064)*(1.+.75*stream.x+.48*current+.68*circulation.y);
-      vec3 seaColour = deep + vec3(.008,.092,.069)*shoal;
+      vec3 shallows = mix(vec3(.008,.092,.069),vec3(.053,.094,.046),
+                          (1.-smoothstep(9.,42.,shelf.y))*(.52+.6*current));
+      vec3 seaColour = deep + shallows*shoal;
       body = mix(body,seaColour,max(aerial,.78*smoothstep(1.,5.,contact)));
       body *= clamp(1.+rollers.x*.54+dot(rollers.yz,sunDirection.xz)*1.6,.65,1.45);
     }`
@@ -405,9 +409,11 @@ export function tide(sea, regional = false) {
         ? `
     // Advancing shallow breakers and sparse offshore whitecaps. Filter
     // the thin edges before they shrink below a pixel in the survey view.
-    float exposure = smoothstep(12.,35.,shelf.y);
-    float wash = cos(.96*shelf.x+time*1.72+1.8*swell.y+3.1*rollers.x);
-    float surf = smoothstep(.32,.98,wash)*(1.-smoothstep(1.,11.+6.*storm,shelf.x));
+    // A headland up-wave shelters this stretch even on the open coast.
+    float fetch = smoothstep(2.,26.,shelfDistances(q+vec2(29.,14.)).x);
+    float exposure = smoothstep(12.,35.,shelf.y)*mix(.18,1.,fetch);
+    float wash = cos(.96*shelf.x+driftPhase+time*1.72+1.8*swell.y+3.1*rollers.x);
+    float surf = smoothstep(.56-.28*gust,.98,wash)*(1.-smoothstep(1.,6.+5.*gust+6.*storm,shelf.x));
     // Wind tears foam from steep, exposed crests. Calm lanes stay clear.
     float crest = rollers.x + .085*swell.y + .04*chop.x;
     float whitecap = smoothstep(.29,.41,crest)*gust*(.32+.46*storm);

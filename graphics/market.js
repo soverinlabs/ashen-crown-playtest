@@ -598,15 +598,16 @@ export function market(scene, materials, cargo, locations) {
     center = site?.z ?? z;
     origin = site ? site.x + side * 4.12 : 0;
     const village = site?.village;
+    const roof = shelters[site?.town] ? site.town : village;
     const wing = side === 1 ? 0 : 1;
     if (village) {
-      shelter(village, wing, w, { board, place, wood, fabric, canopy, bar, V, band });
+      shelter(roof, wing, w, { board, place, wood, fabric, canopy, bar, V, band });
     } else if (site && !h) canopy(w, 3.15, 0x485e70, 0xd4b88f, 1);
     else if (h) canopy(w, h, col, alt, style);
     table(w - 0.23);
     const front = 2.046;
     if (village) {
-      const [, , dye, edging] = shelters[village];
+      const [, , dye, edging] = shelters[roof];
       // Leave the work surface and animated centre bench at the original height.
       if (village === 'grain' || village === 'tarentum') {
         const boards = Math.ceil(w / 0.22),
@@ -751,7 +752,7 @@ export function market(scene, materials, cargo, locations) {
       side = site.shade.side;
       center = site.shade.z;
       origin = site.shade.x + side * 3.93;
-      shelter(site.shade.roof ?? site.town, 1, 2.4, {
+      shelter(shelters[site.town] ? site.town : (site.shade.roof ?? site.town), 1, 2.4, {
         board,
         place,
         wood,
@@ -776,7 +777,7 @@ export function market(scene, materials, cargo, locations) {
       const oak = 0x825038;
       contact(1, 0, 0, 1.4, 0.83, 0.78);
       // Fixed supports and the main cargo stay in the timber or cloth batches
-      // overhead. Small fittings use the existing 35/38 m display cutoff.
+      // overhead. Small fittings remain visible above nearby stalls in the tactical view.
       const loads = fixture.loads ?? 3;
       if (kind === 'timber') {
         for (const x of [0.36, 1.64]) {
@@ -1055,7 +1056,11 @@ export function market(scene, materials, cargo, locations) {
   return (t, eye) => {
     for (const mesh of displays) {
       const center = mesh.geometry.boundingSphere.center;
-      mesh.visible = !eye || center.distanceToSquared(eye) < (mesh.visible ? 38 : 35) ** 2;
+      const range = mesh.visible ? 38 : 35;
+      mesh.visible =
+        !eye ||
+        (eye.x - center.x) ** 2 + (eye.z - center.z) ** 2 + ((eye.y - center.y) * 0.55) ** 2 <
+          range ** 2;
     }
     for (const flap of wind) flap(t, eye);
   };

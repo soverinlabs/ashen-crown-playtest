@@ -4,6 +4,7 @@ import { stalls } from '../graphics/rounds.js';
 import { westernMarkets } from '../graphics/westLife.js';
 import { islandMarkets, islandCounters } from '../graphics/islandLife.js';
 import { market } from '../graphics/market.js';
+import { shelters } from '../graphics/marketRoofs.js';
 
 test('markets differ in layout and built silhouette even without colour or stock labels', () => {
   const layouts = new Set<string>();
@@ -61,4 +62,13 @@ test('markets differ in layout and built silhouette even without colour or stock
   }
   expect(layouts.size).toBe(markets.length);
   expect(profiles.size).toBe(markets.length);
+});
+
+test('regional stalls use their own shelter independently of stock', () => {
+  const profiles = islandMarkets.map(({ id }) => {
+    const profile = shelters[id];
+    expect(profile, id).toBeDefined();
+    return profile.slice(0, 2).join('/');
+  });
+  expect(new Set(profiles).size).toBe(19);
 });

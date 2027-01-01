@@ -230,3 +230,11 @@ For each market, inspect the approach and the central aisles separately. Keep th
 At island height check exposure against a second capture under the same weather. Compare coast, shallows and shadows. Fine wave detail should fade as each pixel covers more water. Keep the broad flow moving. At street height check that exposure returns to 1.22.
 
 Check each market’s paving from overhead. Keep its corner depths inside the street clearance and blend its surface with the incoming roads. Use worn earth for livestock, stone for heavy freight and a clear aisle for customers. Compare the same court before and after an island flight.
+
+### Island review
+
+Run `node scripts/graphics/island-review.cjs https://ashen-crown-playtest.vercel.app/graphics /path/to/new-directory` after the isolated walking test. Use the same command with the local preview before publication when changing the camera. Review all 27 named settlements, the wider views of working land and the recording. Compare matching crops from the previous build. Moving visitors, wind and weather change pixels, so inspect geometry and materials separately. Check the pier and island frame intervals before recording.
+
+Use the town ID for market roofs. Keep the stock template for goods and the seller’s reach. Match roof details to local work in regionalRoofs.js. Keep doors, travel lanes and flat desert roofs clear. Match the two ends of customer trips to working counters and keep the central crossing open. Check the 35 m ground cutoff for fittings and the longer vertical range above them.
+
+When adding farmland, run graphics-holdings.test.ts across the hamlets. Preserve dry land, woodland, cart tracks and road clearance through tile eviction. Check sheltered inlets beside open surf. Wave direction and the up-wave depth sample must agree when a swell changes direction.
