@@ -203,3 +203,7 @@ resolution against the previous build and inspect material detail against the re
 Review recorded market and pier walks for footing, fabric clipping, shadow shimmer and
 ground or sail flicker. Check the live survey flight and return to walking.
 Keep the campaign root byte-identical when packaging a graphics-only preview.
+
+### RTS and foot travel
+
+Run `node scripts/graphics/rts.cjs http://localhost:5994/graphics/ /tmp/ardea-rts` against a preview build. Repeat on the published URL. Compare the market, route and pier views with the walking frames. The traveller must stay in Sabratha while the camera visits Aulon. A pier route must keep the traveller at the market, point toward the pier on foot and show the remaining distance. Scrolling at the widest follow distance must keep foot controls. Check the strike from Harbour orders after reload. This test stages the camera through the UI and does not complete the hike.

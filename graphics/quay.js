@@ -234,6 +234,7 @@ function attach(m) {
   return contacts;
 }
 const player = models[0];
+cam.userData.rtsPreview = !!layout && params.get('view') === 'rts';
 const follow = await traveller(player, cast, cam, attach(player), layout);
 player.root.visible = false;
 document.querySelector('progress').max = positions.length;
@@ -401,7 +402,7 @@ if (layout) {
   const spawn = town?.id === 'sabratha' && params.get('berth') === '1' ? wharf : town;
   player.root.position.set(spawn?.x ?? site?.[1] ?? 42, 0, spawn?.z ?? site?.[2] ?? -37);
   player.root.rotation.y = Math.PI;
-  cam.rotation.set(streetPitch, 0, 0, 'YXZ');
+  cam.rotation.set(cam.userData.rtsPreview ? -0.42 : streetPitch, 0, 0, 'YXZ');
   follow(0.016, 0, 0, 0);
   draw(0, true);
 } else player.root.visible = false;
@@ -432,6 +433,7 @@ function stop() {
   pointers.clear();
   travelX = travelZ = 0;
 }
+if (cam.userData.rtsPreview) document.querySelector('#fly').click();
 onkeydown = (e) => {
   keys.add(e.code);
   hint.style.opacity = 0;

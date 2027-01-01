@@ -597,7 +597,8 @@ export function districtMenu(layout, player, cam) {
   function update(blocked) {
     controls.hidden = cam.userData.survey || !!document.querySelector('#load');
     if (cam.userData.survey) return;
-    harbour.hidden = !city || (distance(pos, city) > 165 && distance(pos, wharf) > 165);
+    harbour.hidden =
+      cam.userData.rtsPreview || !city || (distance(pos, city) > 165 && distance(pos, wharf) > 165);
     controls.style.top = npcGuide.hidden ? '' : '72px';
     target = null;
     if (!blocked) {
@@ -635,5 +636,8 @@ export function districtMenu(layout, player, cam) {
     if (guide.lastElementChild.textContent !== label) guide.lastElementChild.textContent = label;
   }
   update.paused = () => panel.open;
+  update.harbour = () => show(ledger);
+  update.route = work.guide;
+  update.destination = () => goal;
   return update;
 }

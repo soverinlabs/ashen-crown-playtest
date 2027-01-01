@@ -178,6 +178,36 @@
         pointer-events: none;
         z-index: 5;
       }
+      #survey.tactical strong, #survey.tactical > button:not(.live-pin), #survey.tactical i {
+        position: absolute;
+        left: 50%;
+        transform: translate(-50%, -50%);
+      }
+      #survey.tactical strong {
+        bottom: 88px;
+        font: clamp(14px, 3vw, 20px) Georgia;
+        color: #fff3d2;
+        background: #132021ee;
+        padding: 9px 16px;
+        border-block: 1px solid #cba875aa;
+        white-space: nowrap;
+      }
+      #survey.tactical > button:not(.live-pin) {
+        bottom: 25px;
+        background: #f6dba1;
+        color: #172724;
+        border: 2px solid #37342a;
+        min-width: 150px;
+        font-weight: bold;
+      }
+      #survey.tactical i {
+        top: 50%;
+        width: 15px;
+        height: 15px;
+        border: 2px solid #ffe5ad;
+        border-radius: 50%;
+        box-shadow: 0 0 4px #121c1b, inset 0 0 3px #121c1b;
+      }
       #survey nav {
         display: flex;
         justify-content: center;

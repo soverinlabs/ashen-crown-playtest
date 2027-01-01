@@ -1,3 +1,4 @@
+import { wharf } from './sabrathaPort.js';
 import { MathUtils as M, Vector3 } from 'three';
 import { sites, eastRoad } from './islandSites.js';
 import { axis, clusters, scale, dx, dz } from './corridor.js';
@@ -19,6 +20,7 @@ const places = [
 const [left, top] = surveyPoint(0, 0),
   [rightEdge, bottom] = surveyPoint(1120, 640);
 export async function survey(scene, cam, layout, player, follow, area, canvas, stop) {
+  const rts = cam.userData.rtsPreview;
   const plots = [...layout.plots, ...layout.islandPlots];
   const sheet = horizon((i) => pins[i].click(), places),
     pos = player.root.position;
@@ -38,6 +40,39 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
   document.body.append(hud);
   const [back, out, into, city, docks, region, all, western, eastern, walk] =
     hud.querySelectorAll('button');
+  const toggle = document.querySelector('#fly');
+  const hint = hud.querySelector('small');
+  const town = sites.find((s) => s.id === 'sabratha');
+  let orders;
+  if (rts) {
+    toggle.textContent = 'RTS · V';
+    hud.classList.add('tactical');
+    back.textContent = 'Travel on foot · V';
+    region.hidden = western.hidden = eastern.hidden = true;
+    const desert = document.createElement('button');
+    desert.textContent = 'Sabratha';
+    desert.onclick = () => {
+      fly(town.x, town.z, 26);
+    };
+    all.before(desert);
+    const pier = document.createElement('button');
+    pier.textContent = 'Freight pier';
+    pier.onclick = () => fly(wharf.x, wharf.z - 16, 30);
+    all.before(pier);
+    orders = document.createElement('button');
+    orders.textContent = 'Harbour orders';
+    orders.onclick = () => {
+      keys.clear();
+      pointers.clear();
+      area.menu.harbour();
+    };
+    all.after(orders);
+    walk.textContent = 'Set walking route';
+    hud.append(walk);
+    hud.insertAdjacentHTML('beforeend', '<strong></strong><i aria-hidden="true"></i>');
+  }
+  const heading = hud.querySelector('strong'),
+    marker = hud.querySelector('i');
   const pins = places.map(([name, x, z], i) => {
     const b = document.createElement('button');
     b.textContent = name;
@@ -158,7 +193,7 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
     tz += b;
     constrain();
   }
-  document.querySelector('#fly').onclick = () => fly(pos.x, pos.z, 80);
+  toggle.onclick = () => fly(pos.x, pos.z, rts ? 26 : 80);
   back.onclick = leave;
   function landing() {
     if (flight || returning || h < tacticalHeight - 0.1 || h > 100) return;
@@ -182,6 +217,12 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
   walk.onclick = () => {
     const point = landing();
     if (!point) return;
+    if (rts) {
+      const [a, , b] = point;
+      const name = heading.dataset.place;
+      area.menu.route({ x: a, z: b, name });
+      return;
+    }
     pos.set(...point);
     cam.rotation.set(pitch, yaw, 0, 'YXZ');
     follow(0.016, 0, 0, 0);
@@ -205,7 +246,7 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
   canvas.addEventListener(
     'wheel',
     (e) => {
-      if (!cam.userData.survey && (e.deltaY <= 0 || !follow.atLimit())) return;
+      if (!cam.userData.survey && (rts || e.deltaY <= 0 || !follow.atLimit())) return;
       if (!e.deltaY || !start()) return;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -229,6 +270,7 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
         e.code === 'Space'
       )
         return;
+      if (rts && area.menu.paused()) return;
       if (e.code === 'KeyV' && !e.repeat) {
         if (cam.userData.survey) leave();
         else document.querySelector('#fly').click();
@@ -362,7 +404,52 @@ export async function survey(scene, cam, layout, player, follow, area, canvas, s
     const alpha = M.smoothstep(h, overview(), Math.max(1750, overview() + 470));
     cam.userData.fullAtlas = alpha === 1;
     into.disabled = !flight && goal <= tacticalHeight;
-    walk.hidden = !landing();
+    const point = landing();
+    walk.hidden = !point;
+    if (rts) {
+      marker.hidden = !point;
+      if (point) {
+        pin.set(...point).project(cam);
+        marker.style.left = (1 + pin.x) * 50 + '%';
+        marker.style.top = (1 - pin.y) * 50 + '%';
+      }
+      const pier = Math.hypot(x - wharf.x, z - wharf.z) < 85;
+      const nearest = sites.find((s) => Math.hypot(x - s.x, z - s.z) < 105);
+      const title =
+        h > 540
+          ? 'Ardea'
+          : pier
+            ? wharf.name
+            : nearest?.name ||
+              places.find(([, a, b]) => Math.hypot(x - a, z - b) < 105)?.[0] ||
+              'Open country';
+      const label = 'RTS · ' + title + (nearest && h <= 105 ? ' · ' + nearest.trade : '');
+      if (heading.textContent !== label) heading.textContent = label;
+      const local =
+        Math.hypot(pos.x - town.x, pos.z - town.z) < 165 ||
+        Math.hypot(pos.x - wharf.x, pos.z - wharf.z) < 165;
+      orders.hidden = !local || h > 165 || !(pier || nearest === town);
+      const d = point ? Math.round(Math.hypot(point[0] - pos.x, point[2] - pos.z)) : 0;
+      const dest = area.menu.destination();
+      const selected = point && dest && Math.hypot(point[0] - dest.x, point[2] - dest.z) < 1;
+      if (point) {
+        if (heading.dataset.place !== title) heading.dataset.place = title;
+        const action = selected ? 'Route set · ' + d + ' m' : 'Set walking route · ' + d + ' m';
+        if (walk.textContent !== action) walk.textContent = action;
+      }
+      walk.hidden = !point || d < 3;
+      walk.disabled = !!selected;
+      const tip = selected
+        ? 'Press V to follow the route on foot'
+        : h > 100
+          ? 'Zoom in to plan a route'
+          : point
+            ? 'Drag to pan · Scroll to zoom · V to travel'
+            : flight
+              ? 'Moving camera'
+              : 'Pan to open ground';
+      if (hint.textContent !== tip) hint.textContent = tip;
+    }
     sheet(x, z, (h + 1.25) * span, alpha);
     places.forEach(([, a, b], i) => {
       const el = pins[i];

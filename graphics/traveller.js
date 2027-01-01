@@ -31,7 +31,7 @@ export async function traveller(m, cast, cam, contacts, region) {
     speed = 0,
     turn = 0,
     pace = 0,
-    arm = 3.65,
+    arm = cam.userData.rtsPreview ? streetDistance : 3.65,
     zoom = arm;
   if (region) {
     document.querySelector('canvas').addEventListener(

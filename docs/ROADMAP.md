@@ -118,3 +118,10 @@ Do not mark a category finished because its first example exists. The first cach
 The separate `/graphics` entry lets reviewers walk from the quay through the market to the citadel courtyard. Use WASD and drag to look, or use the arrow keys. Hold Shift to run. On touch screens, slide left to move and drag right to look. The preview uses the approved resident rigs and motion set, plus the shared horse and bark assets. It has no campaign state, strategic commands or save writes. The walk covers a bounded waterfront street. The wider island and riding route remain separate work.
 
 The waterfront uses sky visibility baked from street geometry, nearby cobblestone relief, recessed windows, scanned cargo and wind-blown foliage. When buildings or cargo move, regenerate both skyfield.png and pavement.png against the same scene.
+
+## Live RTS and travel preview
+
+- [x] Open `/graphics?place=sabratha&as=Darian&view=rts` above the live market. Keep ordinary graphics links unchanged.
+- [x] Separate inspection from movement. Selecting a town moves the camera. Marking a route changes the walking guide. V follows the same traveller with a wider camera.
+- [x] Expose Sabratha’s existing wage and freight choices overhead. Each trade change reloads the preview and resets the bag.
+- [ ] Connect battle orders and persistent operations to the campaign simulation. The preview does not command armies.
